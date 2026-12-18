@@ -1,0 +1,128 @@
+import fs from "fs";
+import path from "path";
+import os from "os";
+import crypto from "crypto";
+
+export interface FindineAccount {
+  email: string;
+  passwordHash: string;
+  ownerName: string;
+  restName: string;
+  city?: string;
+  phone?: string;
+  verified: boolean;
+  verificationCode?: string;
+  verificationExpiresAt?: string;
+  resetToken?: string;
+  resetExpiresAt?: string;
+  createdAt: string;
+}
+
+const ACCOUNTS_FILE = path.join(os.tmpdir(), "findine_auth_accounts.json");
+
+export function hashPassword(password: string): string {
+  return crypto.createHash("sha256").update(password).digest("hex");
+}
+
+export function readAccounts(): Record<string, FindineAccount> {
+  try {
+    if (fs.existsSync(ACCOUNTS_FILE)) {
+      return JSON.parse(fs.readFileSync(ACCOUNTS_FILE, "utf8"));
+    }
+  } catch {
+    // ignore
+  }
+  return {};
+}
+
+export function writeAccounts(accounts: Record<string, FindineAccount>) {
+  try {
+    fs.writeFileSync(ACCOUNTS_FILE, JSON.stringify(accounts, null, 2), "utf8");
+  } catch {
+    // ignore
+  }
+}
+
+export async function sendResendEmail({
+  to,
+  subject,
+  html,
+  fromOverride,
+  idempotencyKey,
+}: {
+  to: string;
+  subject: string;
+  html: string;
+  fromOverride?: string;
+  idempotencyKey?: string;
+}): Promise<{ sentViaResend: boolean; emailId?: string; fromUsed?: string; error?: string }> {
+  const apiKey = process.env.RESEND_API_KEY;
+  if (!apiKey) {
+    return { sentViaResend: false };
+  }
+
+  const from =
+    fromOverride ||
+    process.env.RESEND_FROM_EMAIL ||
+    "Findine <hello@findine.indevs.in>";
+  const key =
+    idempotencyKey ||
+    `findine-${crypto.createHash("sha256").update(`${to}:${subject}:${Date.now()}`).digest("hex").slice(0, 16)}`;
+
+  let lastError = "";
+  for (let attempt = 0; attempt < 3; attempt++) {
+    try {
+      const res = await fetch("https://api.resend.com/emails", {
+        method: "POST",
+        headers: {
+          Authorization: `Bearer ${apiKey}`,
+          "Content-Type": "application/json",
+          "Idempotency-Key": key,
+        },
+        body: JSON.stringify({ from, to: [to], subject, html }),
+      });
+
+      if (res.ok) {
+        const data = (await res.json()) as { id?: string };
+        return { sentViaResend: true, emailId: data.id, fromUsed: from };
+      }
+
+      const errText = await res.text();
+      lastError = errText;
+      if (res.status === 403 && from !== "Findine <onboarding@resend.dev>") {
+        const fallbackFrom = "Findine <onboarding@resend.dev>";
+        const fallbackRes = await fetch("https://api.resend.com/emails", {
+          method: "POST",
+          headers: {
+            Authorization: `Bearer ${apiKey}`,
+            "Content-Type": "application/json",
+            "Idempotency-Key": `${key}-fb`,
+          },
+          body: JSON.stringify({
+            from: fallbackFrom,
+            to: [to],
+            subject,
+            html,
+          }),
+        });
+        if (fallbackRes.ok) {
+          const fbData = (await fallbackRes.json()) as { id?: string };
+          return { sentViaResend: true, emailId: fbData.id, fromUsed: fallbackFrom };
+        }
+      }
+      if (res.status !== 429 && res.status < 500) {
+        return { sentViaResend: false, error: errText };
+      }
+      const retryAfter = Number(res.headers.get("retry-after") || "1");
+      await new Promise((r) => setTimeout(r, Math.max(500, retryAfter * 1000) * (attempt + 1)));
+    } catch (err) {
+      lastError = err instanceof Error ? err.message : "Resend request failed";
+      await new Promise((r) => setTimeout(r, 500 * (attempt + 1)));
+    }
+  }
+
+  return {
+    sentViaResend: false,
+    error: lastError || "Resend request failed",
+  };
+}

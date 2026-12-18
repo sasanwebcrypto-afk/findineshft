@@ -1,0 +1,589 @@
+"use client";
+
+import React, { useEffect, useState } from "react";
+import { useParams, useRouter } from "next/navigation";
+import { AnimatePresence, motion } from "framer-motion";
+import { useDineos } from "@/lib/store";
+import {
+  DEFAULT_REVIEW_GREED,
+  loadReviewGreedConfig,
+  type ReviewGreedConfig,
+} from "@/lib/reviewGreed";
+import type { Coupon, MenuItem, Order, PaymentMethod } from "@/types/dineos";
+import { QrShell } from "@/components/qr/QrShell";
+import type { QrCartItem, QrCustomerProfile, QrScreen } from "@/components/qr/QrTypes";
+import {
+  QrRegisterScreen,
+  WelcomeScreen,
+  HomeMenuScreen,
+  SearchScreen,
+  ProductDetailScreen,
+} from "@/components/qr/QrDiscoveryScreens";
+import {
+  CartScreen,
+  OrderTypeScreen,
+  CustomerInfoScreen,
+  CouponsScreen,
+  PaymentScreen,
+  ConfirmationScreen,
+} from "@/components/qr/QrCheckoutScreens";
+import {
+  TrackingScreen,
+  OrderHistoryScreen,
+  ProfileScreen,
+  NotificationsScreen,
+  RestaurantInfoScreen,
+  ReviewsFeedbackScreen,
+  HelpSupportScreen,
+} from "@/components/qr/QrAccountScreens";
+
+export default function QrOrderingPage() {
+  const params = useParams<{ token: string }>();
+  const router = useRouter();
+  const {
+    org,
+    activeOutlet,
+    tables,
+    categories,
+    menuItems,
+    addons,
+    coupons,
+    orders,
+    reviews,
+    notifications,
+    createOrder,
+    markOrderPaid,
+    addCustomer,
+  } = useDineos();
+
+  const table = tables.find(
+    (t) => t.qr_token === params?.token && t.organization_id === org.id
+  );
+
+  const storageKey = `dineos_qr_session_${params?.token || "default"}`;
+  const enteredKey = `dineos_qr_entered_${params?.token || "default"}`;
+
+  const [screen, setScreen] = useState<QrScreen>("register");
+  const [redirecting, setRedirecting] = useState(true);
+  const [selectedProduct, setSelectedProduct] = useState<MenuItem | null>(null);
+  const [editingCartLine, setEditingCartLine] = useState<QrCartItem | null>(null);
+  const [orderType, setOrderType] = useState<"dine_in" | "takeaway">("dine_in");
+  const [cart, setCart] = useState<QrCartItem[]>([]);
+  const [favorites, setFavorites] = useState<string[]>([]);
+  const [recentSearches, setRecentSearches] = useState<string[]>([]);
+  const [appliedCoupon, setAppliedCoupon] = useState<string | null>(null);
+  const [customer, setCustomer] = useState<QrCustomerProfile>({
+    name: "",
+    phone: "",
+    email: "",
+    address: "",
+    order_notes: "",
+  });
+  const [confirmedOrderId, setConfirmedOrderId] = useState<string | null>(null);
+  const [trackingOrderId, setTrackingOrderId] = useState<string | null>(null);
+  const [localReviews, setLocalReviews] = useState(reviews);
+  const [hasReviewed, setHasReviewed] = useState(false);
+  const [reviewGreed, setReviewGreed] = useState<ReviewGreedConfig>(DEFAULT_REVIEW_GREED);
+
+  // Check IP & phone session in backend: returning customers skip registration and go directly to order screen.
+  useEffect(() => {
+    setRedirecting(false);
+    setReviewGreed(loadReviewGreedConfig(org.id));
+
+    let savedPhone = "";
+    let hasLocalCustomer = false;
+    try {
+      const raw = localStorage.getItem(storageKey);
+      if (raw) {
+        const parsed = JSON.parse(raw);
+        if (Array.isArray(parsed.cart)) setCart(parsed.cart);
+        if (Array.isArray(parsed.favorites)) setFavorites(parsed.favorites);
+        if (Array.isArray(parsed.recentSearches)) setRecentSearches(parsed.recentSearches);
+        if (parsed.customer) {
+          setCustomer(parsed.customer);
+          if (parsed.customer.phone) savedPhone = parsed.customer.phone;
+          if (parsed.customer.name && parsed.customer.phone) {
+            hasLocalCustomer = true;
+          }
+        }
+        if (parsed.appliedCoupon) setAppliedCoupon(parsed.appliedCoupon);
+      }
+      if (
+        localStorage.getItem(`dineos_reviewed_org_${org.id}`) === "1" ||
+        (savedPhone &&
+          localStorage.getItem(
+            `dineos_reviewed_phone_${savedPhone.replace(/\D/g, "").slice(-10)}`
+          ) === "1")
+      ) {
+        setHasReviewed(true);
+      }
+    } catch {
+      // ignore
+    }
+
+    if (hasLocalCustomer) {
+      setScreen("home");
+    }
+
+    let cancelled = false;
+    const sessionUrl = savedPhone
+      ? `/api/qr/customer-session?phone=${encodeURIComponent(savedPhone)}`
+      : "/api/qr/customer-session";
+    fetch(sessionUrl)
+      .then((r) => r.json())
+      .then((data) => {
+        if (cancelled) return;
+        if (data?.registered && data?.customer) {
+          setCustomer((prev) => ({
+            ...prev,
+            name: data.customer.name || prev.name,
+            phone: data.customer.phone || prev.phone,
+            email: data.customer.email || prev.email,
+          }));
+          if (data.customer.hasReviewed) {
+            setHasReviewed(true);
+          }
+          setScreen("home");
+        } else if (!hasLocalCustomer) {
+          setScreen("register");
+        }
+      })
+      .catch(() => {
+        if (!cancelled && !hasLocalCustomer) setScreen("register");
+      });
+
+    return () => {
+      cancelled = true;
+    };
+  }, [storageKey, org.id]);
+
+  useEffect(() => {
+    try {
+      localStorage.setItem(
+        storageKey,
+        JSON.stringify({ cart, favorites, recentSearches, customer, appliedCoupon })
+      );
+    } catch {
+      // ignore
+    }
+  }, [storageKey, cart, favorites, recentSearches, customer, appliedCoupon]);
+
+  if (redirecting) {
+    return null;
+  }
+
+  if (!table) {
+    return (
+      <div className="min-h-screen bg-[#F8F6F0] text-[#27332B] flex items-center justify-center p-6 max-w-md mx-auto">
+        <div className="rounded-2xl bg-white border border-[#EAE7DE] p-6 text-center space-y-3 shadow-sm">
+          <div className="text-base font-bold text-red-600">
+            Invalid or Expired Table QR Code
+          </div>
+          <p className="text-xs text-[#27332B]/70">
+            This QR token ({params?.token}) does not match any active table at {org.name}.
+          </p>
+        </div>
+      </div>
+    );
+  }
+
+  const cartCount = cart.reduce((s, c) => s + c.quantity, 0);
+  const cartSubtotal = cart.reduce((s, c) => s + c.unit_price * c.quantity, 0);
+
+  const reviewRewardCoupon: Coupon | null =
+    hasReviewed && reviewGreed.enabled
+      ? {
+          id: "review-greed-reward",
+          organization_id: org.id,
+          code: reviewGreed.coupon_code.toUpperCase(),
+          discount_type: reviewGreed.discount_type,
+          discount_value: reviewGreed.discount_value,
+          min_order_amount: reviewGreed.min_order_amount,
+          is_active: true,
+          used_count: 0,
+        }
+      : null;
+
+  const effectiveCoupons: Coupon[] = reviewRewardCoupon
+    ? [
+        reviewRewardCoupon,
+        ...coupons.filter(
+          (c) => c.code.toUpperCase() !== reviewRewardCoupon.code.toUpperCase()
+        ),
+      ]
+    : coupons;
+
+  const cpn = effectiveCoupons.find((c) => c.code === appliedCoupon && c.is_active);
+  const discount =
+    cpn && cartSubtotal >= cpn.min_order_amount
+      ? cpn.discount_type === "percent"
+        ? Math.min((cartSubtotal * cpn.discount_value) / 100, cpn.max_discount || 9999)
+        : cpn.discount_value
+      : 0;
+  const taxable = Math.max(0, cartSubtotal - discount);
+  const gst = activeOutlet.tax_inclusive
+    ? 0
+    : Number(
+        ((taxable * (activeOutlet.cgst_rate + activeOutlet.sgst_rate)) / 100).toFixed(2)
+      );
+  const finalTotal = Number((taxable + gst).toFixed(2));
+
+  const handleAddOrUpdateCart = (line: QrCartItem) => {
+    setCart((prev) => {
+      if (editingCartLine) {
+        return prev.map((c) => (c.key === editingCartLine.key ? line : c));
+      }
+      const existing = prev.find((c) => c.key === line.key);
+      if (existing) {
+        return prev.map((c) =>
+          c.key === line.key ? { ...c, quantity: c.quantity + line.quantity } : c
+        );
+      }
+      return [...prev, line];
+    });
+    setEditingCartLine(null);
+    setScreen("home");
+  };
+
+  const handleQuickAdd = (item: MenuItem) => {
+    handleAddOrUpdateCart({
+      key: `${item.id}_std`,
+      menu_item_id: item.id,
+      name: item.name,
+      image_url: item.image_url,
+      veg_type: item.veg_type,
+      base_price: item.price,
+      unit_price: item.price,
+      quantity: 1,
+      addons: [],
+    });
+  };
+
+  const handlePlaceOrder = (method: PaymentMethod) => {
+    if (cart.length === 0) return;
+    const ord = createOrder({
+      source: "qr",
+      order_type: orderType,
+      table_id: orderType === "dine_in" ? table.id : null,
+      table_number: orderType === "dine_in" ? table.table_number : null,
+      customer_name: customer.name.trim() || "QR Table Guest",
+      discount_amount: discount,
+      coupon_code: appliedCoupon,
+      payment_method: method,
+      mark_paid: method !== "cash",
+      special_instructions: customer.order_notes || undefined,
+      items: cart.map((c) => ({
+        menu_item_id: c.menu_item_id,
+        name: c.name,
+        quantity: c.quantity,
+        unit_price: c.unit_price,
+        variant_name: c.variant_name,
+        addons: c.addons,
+        special_instructions: c.special_instructions,
+        kot_status: "pending",
+        total_price: c.unit_price * c.quantity,
+      })),
+    });
+    if (method !== "cash") {
+      markOrderPaid(ord.id, method);
+    }
+    if (customer.name.trim() && customer.phone.trim()) {
+      fetch("/api/qr/customer-session", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ name: customer.name.trim(), phone: customer.phone.trim() }),
+      }).catch(() => {});
+      addCustomer({ name: customer.name.trim(), phone: customer.phone.trim(), tags: ["QR Guest"] });
+    }
+    setConfirmedOrderId(ord.id);
+    setTrackingOrderId(ord.id);
+    setCart([]);
+    setAppliedCoupon(null);
+    setScreen("confirmation");
+  };
+
+  const handleReorder = (ord: Order) => {
+    const validLines: QrCartItem[] = [];
+    for (const it of ord.items) {
+      const m = menuItems.find((x) => x.id === it.menu_item_id && x.is_available);
+      if (m) {
+        validLines.push({
+          key: `${m.id}_reorder_${it.id}`,
+          menu_item_id: m.id,
+          name: m.name,
+          image_url: m.image_url,
+          veg_type: m.veg_type,
+          base_price: m.price,
+          unit_price: m.price,
+          quantity: it.quantity,
+          variant_name: it.variant_name,
+          addons: it.addons || [],
+        });
+      }
+    }
+    if (validLines.length > 0) {
+      setCart((prev) => [...prev, ...validLines]);
+      setScreen("cart");
+    }
+  };
+
+  const handleCancel = () => {
+    setCart([]);
+    setScreen("welcome");
+    router.push("/");
+  };
+
+  const orgOrders = orders.filter((o) => o.organization_id === org.id);
+  const confirmedOrder =
+    orgOrders.find((o) => o.id === confirmedOrderId) || orgOrders[0];
+  const trackedOrder =
+    orgOrders.find((o) => o.id === trackingOrderId) || orgOrders[0];
+
+  return (
+    <QrShell
+      restaurantName={org.name}
+      tableNumber={table.table_number}
+      screen={screen}
+      onNavigate={setScreen}
+      onCancel={handleCancel}
+      cartCount={cartCount}
+      cartSubtotal={cartSubtotal}
+      unreadNotifs={notifications.filter((n) => !n.is_read).length}
+    >
+      <AnimatePresence mode="wait">
+        <motion.div
+          key={screen}
+          initial={{ opacity: 0, y: 6 }}
+          animate={{ opacity: 1, y: 0 }}
+          exit={{ opacity: 0, y: -6 }}
+          transition={{ duration: 0.16 }}
+        >
+          {screen === "register" && (
+            <QrRegisterScreen
+              org={org}
+              tableNumber={table.table_number}
+              onRegister={async (name, phone, email) => {
+                setCustomer((prev) => ({ ...prev, name, phone, email }));
+                addCustomer({ name, phone, email, tags: ["QR Member"] });
+                try {
+                  await fetch("/api/qr/customer-session", {
+                    method: "POST",
+                    headers: { "Content-Type": "application/json" },
+                    body: JSON.stringify({ name, phone, email, orgId: org.id }),
+                  });
+                } catch {
+                  // ignore
+                }
+                setScreen("home");
+              }}
+            />
+          )}
+
+          {screen === "welcome" && (
+            <WelcomeScreen
+              org={org}
+              outlet={activeOutlet}
+              tableNumber={table.table_number}
+              reviewCount={localReviews.length}
+              onOrderNow={() => {
+                try {
+                  localStorage.setItem(enteredKey, "1");
+                } catch {
+                  // ignore
+                }
+                setScreen("home");
+              }}
+              onCancel={handleCancel}
+            />
+          )}
+
+          {screen === "home" && (
+            <HomeMenuScreen
+              org={org}
+              outlet={activeOutlet}
+              tableNumber={table.table_number}
+              orderType={orderType}
+              categories={categories}
+              menuItems={menuItems}
+              favorites={favorites}
+              onToggleFavorite={(id) =>
+                setFavorites((p) =>
+                  p.includes(id) ? p.filter((x) => x !== id) : [...p, id]
+                )
+              }
+              onSelectProduct={(item) => {
+                setSelectedProduct(item);
+                setEditingCartLine(null);
+                setScreen("product");
+              }}
+              onQuickAdd={handleQuickAdd}
+              onNavigate={setScreen}
+            />
+          )}
+
+          {screen === "search" && (
+            <SearchScreen
+              menuItems={menuItems}
+              recentSearches={recentSearches}
+              onSaveSearch={(q) =>
+                setRecentSearches((p) =>
+                  [q, ...p.filter((x) => x !== q)].slice(0, 5)
+                )
+              }
+              onSelectProduct={(item) => {
+                setSelectedProduct(item);
+                setEditingCartLine(null);
+                setScreen("product");
+              }}
+            />
+          )}
+
+          {screen === "product" && selectedProduct && (
+            <ProductDetailScreen
+              item={selectedProduct}
+              addons={addons}
+              initialCartItem={editingCartLine}
+              onAddToCart={handleAddOrUpdateCart}
+            />
+          )}
+
+          {screen === "cart" && (
+            <CartScreen
+              org={org}
+              outlet={activeOutlet}
+              tableNumber={table.table_number}
+              cart={cart}
+              coupons={coupons}
+              appliedCoupon={appliedCoupon}
+              menuItems={menuItems}
+              onUpdateQty={(key, delta) =>
+                setCart((prev) =>
+                  prev
+                    .map((c) =>
+                      c.key === key ? { ...c, quantity: c.quantity + delta } : c
+                    )
+                    .filter((c) => c.quantity > 0)
+                )
+              }
+              onRemove={(key) => setCart((p) => p.filter((c) => c.key !== key))}
+              onEditItem={(line) => {
+                const m = menuItems.find((x) => x.id === line.menu_item_id);
+                if (m) {
+                  setSelectedProduct(m);
+                  setEditingCartLine(line);
+                  setScreen("product");
+                }
+              }}
+              onQuickAdd={handleQuickAdd}
+              onApplyCoupon={setAppliedCoupon}
+              onNavigate={setScreen}
+            />
+          )}
+
+          {screen === "checkout_type" && (
+            <OrderTypeScreen
+              orderType={orderType}
+              tableNumber={table.table_number}
+              onSelectOrderType={(t) =>
+                setOrderType(t === "delivery" ? "takeaway" : t)
+              }
+              onNext={() => setScreen("checkout_customer")}
+            />
+          )}
+
+          {screen === "checkout_customer" && (
+            <CustomerInfoScreen
+              customer={customer}
+              tableNumber={table.table_number}
+              orderType={orderType}
+              onSaveCustomer={setCustomer}
+              onNext={() => setScreen("payment")}
+            />
+          )}
+
+          {screen === "coupons" && (
+            <CouponsScreen
+              coupons={effectiveCoupons}
+              subtotal={cartSubtotal}
+              appliedCoupon={appliedCoupon}
+              reviewOffer={hasReviewed && reviewGreed.enabled ? reviewGreed : null}
+              onApply={setAppliedCoupon}
+              onBack={() => setScreen("cart")}
+            />
+          )}
+
+          {screen === "payment" && (
+            <PaymentScreen total={finalTotal} onPlaceOrder={handlePlaceOrder} />
+          )}
+
+          {screen === "confirmation" && confirmedOrder && (
+            <ConfirmationScreen
+              order={confirmedOrder}
+              restaurantName={org.name}
+              onTrack={() => setScreen("tracking")}
+              onBackHome={() => setScreen("home")}
+            />
+          )}
+
+          {screen === "tracking" && (
+            <TrackingScreen
+              order={trackedOrder}
+              restaurantName={org.name}
+              onHelp={() => setScreen("help")}
+            />
+          )}
+
+          {screen === "history" && (
+            <OrderHistoryScreen
+              orders={orgOrders}
+              menuItems={menuItems}
+              onTrack={(id) => {
+                setTrackingOrderId(id);
+                setScreen("tracking");
+              }}
+              onReorder={handleReorder}
+            />
+          )}
+
+          {screen === "profile" && (
+            <ProfileScreen
+              customer={customer}
+              favoritesCount={favorites.length}
+              onSave={setCustomer}
+              onNavigate={setScreen}
+            />
+          )}
+
+          {screen === "notifications" && (
+            <NotificationsScreen notifications={notifications} />
+          )}
+
+          {screen === "info" && (
+            <RestaurantInfoScreen org={org} outlet={activeOutlet} />
+          )}
+
+          {screen === "reviews" && (
+            <ReviewsFeedbackScreen
+              reviews={localReviews}
+              onSubmitReview={(rating, comment) =>
+                setLocalReviews((prev) => [
+                  {
+                    id: `rev-${Date.now()}`,
+                    organization_id: org.id,
+                    customer_name: customer.name || "Guest",
+                    rating,
+                    comment,
+                    created_at: new Date().toISOString(),
+                  },
+                  ...prev,
+                ])
+              }
+            />
+          )}
+
+          {screen === "help" && <HelpSupportScreen />}
+        </motion.div>
+      </AnimatePresence>
+    </QrShell>
+  );
+}

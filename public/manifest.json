@@ -1,0 +1,21 @@
+{
+  "name": "Findine Mobile POS & Manager",
+  "short_name": "Findine",
+  "description": "Role-based mobile app for Findine restaurant owners and waiters.",
+  "start_url": "/mobile",
+  "display": "standalone",
+  "background_color": "#f5f6f2",
+  "theme_color": "#176B50",
+  "icons": [
+    {
+      "src": "/findine-logo.png",
+      "sizes": "192x192",
+      "type": "image/png"
+    },
+    {
+      "src": "/findine-logo.png",
+      "sizes": "512x512",
+      "type": "image/png"
+    }
+  ]
+}

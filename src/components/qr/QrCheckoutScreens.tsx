@@ -1,0 +1,707 @@
+"use client";
+
+import React, { useState } from "react";
+import {
+  Plus,
+  Minus,
+  Trash2,
+  TicketPercent,
+  CheckCircle2,
+  ArrowRight,
+  Lock,
+  CreditCard,
+  Smartphone,
+  Banknote,
+  ShieldCheck,
+} from "lucide-react";
+import { formatINR } from "@/lib/utils";
+import type { ReviewGreedConfig } from "@/lib/reviewGreed";
+import type {
+  Coupon,
+  MenuItem,
+  Order,
+  OrderType,
+  Organization,
+  Outlet,
+  PaymentMethod,
+} from "@/types/dineos";
+import type { QrCartItem, QrCustomerProfile, QrScreen } from "./QrTypes";
+
+export function CartScreen({
+  org,
+  outlet,
+  tableNumber,
+  cart,
+  coupons,
+  appliedCoupon,
+  menuItems,
+  onUpdateQty,
+  onRemove,
+  onEditItem,
+  onQuickAdd,
+  onApplyCoupon,
+  onNavigate,
+}: {
+  org: Organization;
+  outlet: Outlet;
+  tableNumber: string;
+  cart: QrCartItem[];
+  coupons: Coupon[];
+  appliedCoupon: string | null;
+  menuItems: MenuItem[];
+  onUpdateQty: (key: string, delta: number) => void;
+  onRemove: (key: string) => void;
+  onEditItem: (line: QrCartItem) => void;
+  onQuickAdd: (item: MenuItem) => void;
+  onApplyCoupon: (code: string | null) => void;
+  onNavigate: (s: QrScreen) => void;
+}) {
+  const subtotal = cart.reduce((s, c) => s + c.unit_price * c.quantity, 0);
+  const cpn = coupons.find((c) => c.code === appliedCoupon && c.is_active);
+  const discount =
+    cpn && subtotal >= cpn.min_order_amount
+      ? cpn.discount_type === "percent"
+        ? Math.min((subtotal * cpn.discount_value) / 100, cpn.max_discount || 9999)
+        : cpn.discount_value
+      : 0;
+  const taxable = Math.max(0, subtotal - discount);
+  const gst = outlet.tax_inclusive
+    ? 0
+    : Number(((taxable * (outlet.cgst_rate + outlet.sgst_rate)) / 100).toFixed(2));
+  const total = Number((taxable + gst).toFixed(2));
+
+  const upsells = menuItems
+    .filter((m) => m.is_available && !cart.some((c) => c.menu_item_id === m.id))
+    .slice(0, 3);
+
+  if (cart.length === 0) {
+    return (
+      <div className="p-6 text-center space-y-4 mt-10">
+        <div
+          className="text-xl font-bold text-[#27332B]"
+          style={{ fontFamily: "var(--font-playfair), serif" }}
+        >
+          Your cart is empty
+        </div>
+        <p className="text-xs text-[#27332B]/65">
+          Explore {org.name}&apos;s menu to add dishes and handcrafted beverages.
+        </p>
+        <button
+          onClick={() => onNavigate("home")}
+          className="px-6 py-3 rounded-xl bg-[#214A35] text-white text-xs font-bold"
+        >
+          Browse Menu
+        </button>
+      </div>
+    );
+  }
+
+  return (
+    <div className="p-4 space-y-4">
+      <div className="flex items-center justify-between">
+        <div>
+          <h2
+            className="text-xl font-bold"
+            style={{ fontFamily: "var(--font-playfair), serif" }}
+          >
+            Your Order
+          </h2>
+          <p className="text-xs text-[#27332B]/60">
+            {org.name} • Table {tableNumber}
+          </p>
+        </div>
+        <button
+          onClick={() => onNavigate("home")}
+          className="text-xs font-bold text-[#214A35] underline"
+        >
+          + Add more
+        </button>
+      </div>
+
+      <div className="space-y-2.5">
+        {cart.map((c) => (
+          <div
+            key={c.key}
+            className="p-3 rounded-2xl bg-white border border-[#EAE7DE] flex items-start justify-between gap-3"
+          >
+            <div className="flex gap-3 min-w-0">
+              {c.image_url && (
+                <img
+                  src={c.image_url}
+                  alt={c.name}
+                  className="w-14 h-14 rounded-xl object-cover shrink-0"
+                />
+              )}
+              <div className="min-w-0">
+                <div className="text-xs font-bold">{c.name}</div>
+                {c.variant_name && (
+                  <div className="text-[11px] text-[#27332B]/65">{c.variant_name}</div>
+                )}
+                {c.addons.length > 0 && (
+                  <div className="text-[11px] text-[#214A35]">
+                    + {c.addons.map((a) => a.name).join(", ")}
+                  </div>
+                )}
+                {c.special_instructions && (
+                  <div className="text-[10px] italic text-[#C49A5A] mt-0.5">
+                    &ldquo;{c.special_instructions}&rdquo;
+                  </div>
+                )}
+                <div className="flex items-center gap-3 mt-1.5">
+                  <span className="text-xs font-bold text-[#214A35]">
+                    {formatINR(c.unit_price * c.quantity)}
+                  </span>
+                  <button
+                    onClick={() => onEditItem(c)}
+                    className="text-[10px] font-semibold underline text-[#27332B]/70"
+                  >
+                    Edit
+                  </button>
+                </div>
+              </div>
+            </div>
+
+            <div className="flex flex-col items-end gap-2 shrink-0">
+              <div className="flex items-center gap-1.5 bg-[#F8F6F0] rounded-lg px-1.5 py-1 border border-[#EAE7DE]">
+                <button onClick={() => onUpdateQty(c.key, -1)} className="p-1">
+                  <Minus className="w-3 h-3" />
+                </button>
+                <span className="text-xs font-bold w-4 text-center">{c.quantity}</span>
+                <button onClick={() => onUpdateQty(c.key, 1)} className="p-1">
+                  <Plus className="w-3 h-3" />
+                </button>
+              </div>
+              <button
+                onClick={() => onRemove(c.key)}
+                className="text-[#27332B]/40 hover:text-red-600"
+              >
+                <Trash2 className="w-3.5 h-3.5" />
+              </button>
+            </div>
+          </div>
+        ))}
+      </div>
+
+      {/* Complementary Pairings */}
+      {upsells.length > 0 && (
+        <div className="space-y-2">
+          <div className="text-[10px] font-bold uppercase tracking-wider text-[#27332B]/60">
+            Suggested Pairings
+          </div>
+          <div className="flex gap-2.5 overflow-x-auto pb-1 [&::-webkit-scrollbar]:hidden [-ms-overflow-style:none] [scrollbar-width:none]">
+            {upsells.map((u) => (
+              <div
+                key={u.id}
+                className="w-40 shrink-0 rounded-xl bg-white border border-[#EAE7DE] p-2.5 flex items-center justify-between gap-2"
+              >
+                <div className="min-w-0">
+                  <div className="text-[11px] font-bold truncate">{u.name}</div>
+                  <div className="text-[10px] text-[#214A35] font-bold">
+                    {formatINR(u.price)}
+                  </div>
+                </div>
+                <button
+                  onClick={() => onQuickAdd(u)}
+                  className="px-2 py-1 rounded-lg bg-[#E8EFE5] text-[#214A35] text-[10px] font-bold"
+                >
+                  + Add
+                </button>
+              </div>
+            ))}
+          </div>
+        </div>
+      )}
+
+      {/* Coupon Row */}
+      <div className="rounded-2xl bg-white border border-[#EAE7DE] p-3.5 flex items-center justify-between">
+        <div className="flex items-center gap-2 text-xs">
+          <TicketPercent className="w-4 h-4 text-[#C49A5A]" />
+          {appliedCoupon ? (
+            <span className="font-bold text-[#214A35]">
+              {appliedCoupon} applied (-{formatINR(discount)})
+            </span>
+          ) : (
+            <span className="font-semibold">Apply a promo coupon</span>
+          )}
+        </div>
+        {appliedCoupon ? (
+          <button
+            onClick={() => onApplyCoupon(null)}
+            className="text-xs font-bold text-red-600"
+          >
+            Remove
+          </button>
+        ) : (
+          <button
+            onClick={() => onNavigate("coupons")}
+            className="text-xs font-bold text-[#214A35] underline"
+          >
+            View Offers
+          </button>
+        )}
+      </div>
+
+      {/* Summary */}
+      <div className="rounded-2xl bg-white border border-[#EAE7DE] p-4 space-y-2 text-xs">
+        <div className="flex justify-between text-[#27332B]/70">
+          <span>Item Subtotal</span>
+          <span>{formatINR(subtotal)}</span>
+        </div>
+        {discount > 0 && (
+          <div className="flex justify-between text-[#214A35] font-semibold">
+            <span>Coupon Discount</span>
+            <span>-{formatINR(discount)}</span>
+          </div>
+        )}
+        <div className="flex justify-between text-[#27332B]/70">
+          <span>GST ({outlet.cgst_rate + outlet.sgst_rate}%)</span>
+          <span>{formatINR(gst)}</span>
+        </div>
+        <div className="flex justify-between text-sm font-bold pt-2 border-t border-[#EAE7DE]">
+          <span>Final Payable</span>
+          <span className="text-[#214A35]">{formatINR(total)}</span>
+        </div>
+      </div>
+
+      <button
+        onClick={() => onNavigate("checkout_type")}
+        className="w-full py-3.5 rounded-2xl bg-[#214A35] text-white text-xs font-bold flex items-center justify-center gap-2 shadow-lg"
+      >
+        PROCEED TO CHECKOUT <ArrowRight className="w-4 h-4 text-[#C49A5A]" />
+      </button>
+    </div>
+  );
+}
+
+export function OrderTypeScreen({
+  orderType,
+  tableNumber,
+  onSelectOrderType,
+  onNext,
+}: {
+  orderType: OrderType;
+  tableNumber: string;
+  onSelectOrderType: (t: OrderType) => void;
+  onNext: () => void;
+}) {
+  return (
+    <div className="p-4 space-y-4">
+      <h2
+        className="text-xl font-bold"
+        style={{ fontFamily: "var(--font-playfair), serif" }}
+      >
+        Select Order Type
+      </h2>
+
+      <button
+        onClick={() => onSelectOrderType("dine_in")}
+        className={`w-full text-left p-4 rounded-2xl border transition ${
+          orderType === "dine_in"
+            ? "bg-[#E8EFE5] border-[#214A35]"
+            : "bg-white border-[#EAE7DE]"
+        }`}
+      >
+        <div className="flex items-center justify-between">
+          <span className="text-sm font-bold text-[#214A35]">Dine In</span>
+          <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-[#214A35] text-white text-[10px] font-bold">
+            <Lock className="w-3 h-3" /> Table {tableNumber}
+          </span>
+        </div>
+        <p className="text-xs text-[#27332B]/70 mt-1">
+          Served directly to your scanned table ({tableNumber}). Table is locked to this QR code.
+        </p>
+      </button>
+
+      <button
+        onClick={() => onSelectOrderType("takeaway")}
+        className={`w-full text-left p-4 rounded-2xl border transition ${
+          orderType === "takeaway"
+            ? "bg-[#E8EFE5] border-[#214A35]"
+            : "bg-white border-[#EAE7DE]"
+        }`}
+      >
+        <div className="flex items-center justify-between">
+          <span className="text-sm font-bold text-[#214A35]">Takeaway</span>
+          <span className="text-[11px] font-semibold text-[#C49A5A]">Est. 12 mins</span>
+        </div>
+        <p className="text-xs text-[#27332B]/70 mt-1">
+          Collect your freshly packed order from the pickup counter.
+        </p>
+      </button>
+
+      <button
+        onClick={onNext}
+        className="w-full py-3.5 rounded-2xl bg-[#214A35] text-white text-xs font-bold flex items-center justify-center gap-2"
+      >
+        Continue to Details <ArrowRight className="w-4 h-4" />
+      </button>
+    </div>
+  );
+}
+
+export function CustomerInfoScreen({
+  customer,
+  tableNumber,
+  orderType,
+  onSaveCustomer,
+  onNext,
+}: {
+  customer: QrCustomerProfile;
+  tableNumber: string;
+  orderType: OrderType;
+  onSaveCustomer: (c: QrCustomerProfile) => void;
+  onNext: () => void;
+}) {
+  const [form, setForm] = useState(customer);
+  const [error, setError] = useState("");
+
+  const handleSubmit = (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!form.name.trim()) {
+      setError("Please enter your name.");
+      return;
+    }
+    const digits = form.phone.replace(/\D/g, "");
+    if (digits.length < 10) {
+      setError("Please enter a valid 10-digit mobile number.");
+      return;
+    }
+    setError("");
+    onSaveCustomer(form);
+    onNext();
+  };
+
+  return (
+    <form onSubmit={handleSubmit} className="p-4 space-y-4">
+      <h2
+        className="text-xl font-bold"
+        style={{ fontFamily: "var(--font-playfair), serif" }}
+      >
+        Guest Details
+      </h2>
+      <p className="text-xs text-[#27332B]/65">
+        Quick guest checkout — no account required.
+      </p>
+
+      {error && (
+        <div className="p-3 rounded-xl bg-red-50 border border-red-200 text-xs text-red-700 font-semibold">
+          {error}
+        </div>
+      )}
+
+      <div className="space-y-3 rounded-2xl bg-white border border-[#EAE7DE] p-4">
+        <input
+          value={form.name}
+          onChange={(e) => setForm({ ...form, name: e.target.value })}
+          placeholder="Your Name *"
+          className="w-full rounded-xl bg-[#F8F6F0] border border-[#EAE7DE] px-3.5 py-2.5 text-xs"
+        />
+        <input
+          type="tel"
+          value={form.phone}
+          onChange={(e) => setForm({ ...form, phone: e.target.value })}
+          placeholder="Mobile Number (10 digits) *"
+          className="w-full rounded-xl bg-[#F8F6F0] border border-[#EAE7DE] px-3.5 py-2.5 text-xs"
+        />
+        <input
+          type="email"
+          value={form.email}
+          onChange={(e) => setForm({ ...form, email: e.target.value })}
+          placeholder="Email (optional, for digital receipt)"
+          className="w-full rounded-xl bg-[#F8F6F0] border border-[#EAE7DE] px-3.5 py-2.5 text-xs"
+        />
+        {orderType === "dine_in" && (
+          <div className="px-3.5 py-2.5 rounded-xl bg-[#E8EFE5] text-xs font-bold text-[#214A35] flex items-center justify-between">
+            <span>Locked Table</span>
+            <span>Table {tableNumber}</span>
+          </div>
+        )}
+        <textarea
+          rows={2}
+          value={form.order_notes}
+          onChange={(e) => setForm({ ...form, order_notes: e.target.value })}
+          placeholder="Special order instructions (optional)"
+          className="w-full rounded-xl bg-[#F8F6F0] border border-[#EAE7DE] px-3.5 py-2.5 text-xs"
+        />
+      </div>
+
+      <button
+        type="submit"
+        className="w-full py-3.5 rounded-2xl bg-[#214A35] text-white text-xs font-bold flex items-center justify-center gap-2"
+      >
+        Continue to Payment <ArrowRight className="w-4 h-4" />
+      </button>
+    </form>
+  );
+}
+
+export function CouponsScreen({
+  coupons,
+  subtotal,
+  appliedCoupon,
+  reviewOffer,
+  onApply,
+  onBack,
+}: {
+  coupons: Coupon[];
+  subtotal: number;
+  appliedCoupon: string | null;
+  reviewOffer?: ReviewGreedConfig | null;
+  onApply: (code: string) => void;
+  onBack: () => void;
+}) {
+  const [manual, setManual] = useState("");
+  const [msg, setMsg] = useState("");
+
+  const tryApply = (code: string) => {
+    const clean = code.trim().toUpperCase();
+    const found = coupons.find((c) => c.code === clean && c.is_active);
+    if (!found) {
+      setMsg("Invalid or expired coupon code.");
+      return;
+    }
+    if (subtotal < found.min_order_amount) {
+      setMsg(`Minimum order of ${formatINR(found.min_order_amount)} required.`);
+      return;
+    }
+    setMsg("");
+    onApply(found.code);
+    onBack();
+  };
+
+  return (
+    <div className="p-4 space-y-4">
+      <h2
+        className="text-xl font-bold"
+        style={{ fontFamily: "var(--font-playfair), serif" }}
+      >
+        Offers &amp; Coupons
+      </h2>
+
+      <div className="flex gap-2">
+        <input
+          value={manual}
+          onChange={(e) => setManual(e.target.value)}
+          placeholder="Enter promo code"
+          className="flex-1 rounded-xl bg-white border border-[#EAE7DE] px-3.5 py-2.5 text-xs uppercase"
+        />
+        <button
+          onClick={() => tryApply(manual)}
+          className="px-4 py-2.5 rounded-xl bg-[#214A35] text-white text-xs font-bold"
+        >
+          Apply
+        </button>
+      </div>
+
+      {msg && (
+        <div className="text-xs text-red-600 font-semibold">{msg}</div>
+      )}
+
+      {reviewOffer && (
+        <div className="rounded-2xl bg-[#E8EFE5] border border-[#214A35]/30 p-4 space-y-2.5">
+          <div className="flex items-center justify-between gap-2">
+            <span className="px-2.5 py-0.5 rounded-full bg-[#214A35] text-white text-[10px] font-bold uppercase tracking-wider">
+              Google Review Reward Unlocked
+            </span>
+            <span className="text-xs font-mono font-bold text-[#214A35]">
+              {reviewOffer.coupon_code}
+            </span>
+          </div>
+          <div className="text-sm font-bold text-[#27332B]">{reviewOffer.headline}</div>
+          <div className="flex items-center justify-between gap-2">
+            <span className="text-[11px] text-[#27332B]/75">
+              {reviewOffer.discount_type === "percent"
+                ? `${reviewOffer.discount_value}% OFF`
+                : `${formatINR(reviewOffer.discount_value)} OFF`}{" "}
+              • Min order {formatINR(reviewOffer.min_order_amount)}
+            </span>
+            <button
+              onClick={() => tryApply(reviewOffer.coupon_code)}
+              className={`px-3.5 py-1.5 rounded-xl text-xs font-bold ${
+                appliedCoupon === reviewOffer.coupon_code.toUpperCase()
+                  ? "bg-[#193A29] text-white"
+                  : "bg-[#214A35] text-white"
+              }`}
+            >
+              {appliedCoupon === reviewOffer.coupon_code.toUpperCase() ? "Applied" : "Apply Offer"}
+            </button>
+          </div>
+        </div>
+      )}
+
+      <div className="space-y-2.5">
+        {coupons
+          .filter((c) => c.is_active)
+          .map((c) => (
+            <div
+              key={c.id}
+              className="rounded-2xl bg-white border border-[#EAE7DE] p-4 flex items-center justify-between"
+            >
+              <div>
+                <div className="text-sm font-bold text-[#214A35]">{c.code}</div>
+                <div className="text-xs text-[#27332B]/70 mt-0.5">
+                  {c.discount_type === "percent"
+                    ? `${c.discount_value}% OFF`
+                    : `${formatINR(c.discount_value)} OFF`}{" "}
+                  • Min order {formatINR(c.min_order_amount)}
+                </div>
+              </div>
+              <button
+                onClick={() => tryApply(c.code)}
+                className="px-3.5 py-1.5 rounded-xl bg-[#E8EFE5] text-[#214A35] text-xs font-bold"
+              >
+                {appliedCoupon === c.code ? "Applied ✓" : "Apply"}
+              </button>
+            </div>
+          ))}
+      </div>
+    </div>
+  );
+}
+
+export function PaymentScreen({
+  total,
+  onPlaceOrder,
+}: {
+  total: number;
+  onPlaceOrder: (method: PaymentMethod) => void;
+}) {
+  const [method, setMethod] = useState<PaymentMethod>("upi");
+  const [status, setStatus] = useState<"idle" | "processing">("idle");
+
+  const handlePay = () => {
+    setStatus("processing");
+    setTimeout(() => {
+      onPlaceOrder(method);
+      setStatus("idle");
+    }, 500);
+  };
+
+  return (
+    <div className="p-4 space-y-4">
+      <h2
+        className="text-xl font-bold"
+        style={{ fontFamily: "var(--font-playfair), serif" }}
+      >
+        Checkout &amp; Payment
+      </h2>
+
+      <div className="rounded-2xl bg-white border border-[#EAE7DE] p-4 flex items-center justify-between">
+        <span className="text-xs font-semibold text-[#27332B]/70">Final Payable</span>
+        <span className="text-xl font-bold text-[#214A35]">{formatINR(total)}</span>
+      </div>
+
+      <div className="space-y-2.5">
+        {[
+          { key: "upi" as const, label: "UPI (GPay / PhonePe / Paytm)", icon: Smartphone },
+          { key: "card" as const, label: "Credit / Debit Card", icon: CreditCard },
+          { key: "cash" as const, label: "Pay at Restaurant Counter", icon: Banknote },
+        ].map((opt) => {
+          const Icon = opt.icon;
+          return (
+            <button
+              key={opt.key}
+              onClick={() => setMethod(opt.key)}
+              className={`w-full p-4 rounded-2xl border flex items-center justify-between text-xs font-bold ${
+                method === opt.key
+                  ? "bg-[#E8EFE5] border-[#214A35] text-[#214A35]"
+                  : "bg-white border-[#EAE7DE] text-[#27332B]"
+              }`}
+            >
+              <span className="flex items-center gap-2.5">
+                <Icon className="w-4 h-4" />
+                {opt.label}
+              </span>
+              {method === opt.key && <CheckCircle2 className="w-4 h-4" />}
+            </button>
+          );
+        })}
+      </div>
+
+      <div className="flex items-center gap-2 text-[11px] text-[#27332B]/60 justify-center">
+        <ShieldCheck className="w-4 h-4 text-[#214A35]" /> Encrypted restaurant checkout
+      </div>
+
+      <button
+        disabled={status === "processing"}
+        onClick={handlePay}
+        className="w-full py-4 rounded-2xl bg-[#214A35] text-white text-sm font-bold shadow-lg disabled:opacity-60"
+      >
+        {status === "processing"
+          ? "Sending to Kitchen..."
+          : method === "cash"
+          ? `Place Order (${formatINR(total)})`
+          : `Confirm & Place Order • ${formatINR(total)}`}
+      </button>
+    </div>
+  );
+}
+
+export function ConfirmationScreen({
+  order,
+  restaurantName,
+  onTrack,
+  onBackHome,
+}: {
+  order: Order;
+  restaurantName: string;
+  onTrack: () => void;
+  onBackHome: () => void;
+}) {
+  return (
+    <div className="p-6 text-center space-y-5 mt-6">
+      <div className="w-16 h-16 rounded-full bg-[#E8EFE5] text-[#214A35] flex items-center justify-center mx-auto">
+        <CheckCircle2 className="w-9 h-9" />
+      </div>
+      <div>
+        <h2
+          className="text-2xl font-bold text-[#27332B]"
+          style={{ fontFamily: "var(--font-playfair), serif" }}
+        >
+          Order Confirmed
+        </h2>
+        <p className="text-xs text-[#27332B]/70 mt-1">
+          Sent directly to {restaurantName}&apos;s kitchen display.
+        </p>
+      </div>
+
+      <div className="rounded-2xl bg-white border border-[#EAE7DE] p-4 space-y-2 text-xs text-left">
+        <div className="flex justify-between">
+          <span className="text-[#27332B]/60">Order Number</span>
+          <strong className="text-[#214A35]">{order.order_number}</strong>
+        </div>
+        <div className="flex justify-between">
+          <span className="text-[#27332B]/60">Type</span>
+          <strong>
+            {order.order_type === "dine_in"
+              ? `Dine-In • Table ${order.table_number}`
+              : "Takeaway"}
+          </strong>
+        </div>
+        <div className="flex justify-between">
+          <span className="text-[#27332B]/60">Estimated Prep</span>
+          <strong>12–15 mins</strong>
+        </div>
+        <div className="flex justify-between pt-2 border-t border-[#EAE7DE]">
+          <span className="text-[#27332B]/60">Total</span>
+          <strong className="text-[#214A35]">{formatINR(order.total_amount)}</strong>
+        </div>
+      </div>
+
+      <div className="space-y-2.5">
+        <button
+          onClick={onTrack}
+          className="w-full py-3.5 rounded-2xl bg-[#214A35] text-white text-xs font-bold"
+        >
+          Track Live Order Status
+        </button>
+        <button
+          onClick={onBackHome}
+          className="w-full py-3 rounded-2xl bg-white border border-[#EAE7DE] text-xs font-bold"
+        >
+          Back to Menu
+        </button>
+      </div>
+    </div>
+  );
+}

@@ -1,0 +1,526 @@
+"use client";
+
+import React, { useState, useEffect } from "react";
+import Link from "next/link";
+import { usePathname, useRouter } from "next/navigation";
+import {
+  LayoutDashboard,
+  ShoppingCart,
+  ShoppingBag,
+  Utensils,
+  FileText,
+  ChefHat,
+  Package,
+  FlaskConical,
+  Truck,
+  Users,
+  QrCode,
+  TicketPercent,
+  Star,
+  BarChart3,
+  Settings2,
+  CircleHelp,
+  Store,
+  Wallet,
+  ChevronDown,
+  ChevronRight,
+  Search,
+  Bell,
+  Menu,
+  X,
+  Phone,
+  Mail,
+  MoreHorizontal,
+} from "lucide-react";
+import { useDineos } from "@/lib/store";
+import { TimeAgo } from "@/components/TimeAgo";
+import "@/app/dashboard/dashboard.css";
+
+interface NavItem {
+  label: string;
+  href: string;
+  icon: React.ComponentType<{ size?: number; strokeWidth?: number }>;
+  group: "WORKSPACE" | "MANAGE" | "GROW" | "PREFERENCES";
+  badge?: string;
+}
+
+export function DashboardShell({ children }: { children: React.ReactNode }) {
+  const pathname = usePathname();
+  const router = useRouter();
+  const {
+    org,
+    outlets,
+    activeOutlet,
+    tables,
+    outstandingPlatformFee,
+    daysSinceBillingCycle,
+    isBillingOverdue,
+    settlePlatformFees,
+    setActiveOutletId,
+    orders,
+    notifications,
+    markNotificationsRead,
+  } = useDineos();
+
+  const [mobileNav, setMobileNav] = useState(false);
+  const [showOutlet, setShowOutlet] = useState(false);
+  const [showNotifications, setShowNotifications] = useState(false);
+  const [searchOpen, setSearchOpen] = useState(false);
+  const [searchQuery, setSearchQuery] = useState("");
+  const [helpOpen, setHelpOpen] = useState(false);
+  const [blockedCode, setBlockedCode] = useState<string | null>(null);
+  const [billingPopupDismissed, setBillingPopupDismissed] = useState(false);
+
+  useEffect(() => {
+    const params = new URLSearchParams(window.location.search);
+    const codeParam = params.get("code");
+    if (
+      codeParam &&
+      org.tenant_code &&
+      codeParam.trim().toUpperCase() !== org.tenant_code.toUpperCase()
+    ) {
+      setBlockedCode(codeParam.trim().toUpperCase());
+    } else {
+      setBlockedCode(null);
+    }
+  }, [org.tenant_code, pathname]);
+
+  const activeOrderCount = orders.filter(
+    (o) => !["completed", "cancelled", "refunded"].includes(o.status)
+  ).length;
+  const unreadCount = notifications.filter((n) => !n.is_read).length;
+
+  useEffect(() => {
+    const onKeyDown = (e: KeyboardEvent) => {
+      if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === "k") {
+        e.preventDefault();
+        setSearchOpen((p) => !p);
+      }
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, []);
+
+  const navItems: NavItem[] = [
+    { label: "Overview", href: "/dashboard", icon: LayoutDashboard, group: "WORKSPACE" },
+    { label: "Order Counter", href: "/dashboard/pos", icon: ShoppingCart, group: "WORKSPACE" },
+    {
+      label: "Orders",
+      href: "/dashboard/orders",
+      icon: ShoppingBag,
+      group: "WORKSPACE",
+      badge: activeOrderCount > 0 ? String(activeOrderCount) : undefined,
+    },
+    { label: "Table QR", href: "/dashboard/tables", icon: Utensils, group: "WORKSPACE" },
+    {
+      label: "Notifications",
+      href: "/dashboard/notifications",
+      icon: Bell,
+      group: "WORKSPACE",
+      badge: unreadCount > 0 ? String(unreadCount) : undefined,
+    },
+
+    { label: "Menu", href: "/dashboard/menu", icon: FileText, group: "MANAGE" },
+    { label: "Kitchen display", href: "/dashboard/kds", icon: ChefHat, group: "MANAGE" },
+    { label: "Inventory", href: "/dashboard/inventory", icon: Package, group: "MANAGE" },
+    { label: "Recipes", href: "/dashboard/ingredients", icon: FlaskConical, group: "MANAGE" },
+    { label: "Suppliers & POs", href: "/dashboard/suppliers", icon: Truck, group: "MANAGE" },
+
+    { label: "Customers", href: "/dashboard/customers", icon: Users, group: "GROW" },
+    { label: "Coupons", href: "/dashboard/coupons", icon: TicketPercent, group: "GROW" },
+    { label: "Reviews", href: "/dashboard/reviews", icon: Star, group: "GROW" },
+    { label: "Analytics", href: "/dashboard/analytics", icon: BarChart3, group: "GROW" },
+
+    { label: "Staff & roles", href: "/dashboard/staff", icon: Users, group: "PREFERENCES" },
+    { label: "Outlets", href: "/dashboard/outlets", icon: Store, group: "PREFERENCES" },
+    { label: "Settings", href: "/dashboard/settings", icon: Settings2, group: "PREFERENCES" },
+  ];
+
+  const activeLabel =
+    navItems.find((n) => n.href === pathname)?.label || "Overview";
+
+  const filteredNav = navItems.filter((n) =>
+    n.label.toLowerCase().includes(searchQuery.toLowerCase())
+  );
+
+  return (
+    <div className="dineos-shell">
+      {mobileNav && (
+        <button
+          className="mobile-scrim"
+          onClick={() => setMobileNav(false)}
+          aria-label="Close menu"
+        />
+      )}
+
+      <aside className={`dineos-sidebar ${mobileNav ? "sidebar-open" : ""}`}>
+        <div className="brand-lockup">
+          <img
+            src="/findine-logo.png"
+            alt="Findine"
+            className="h-8 w-auto object-contain"
+          />
+          <button
+            className="icon-button sidebar-close"
+            onClick={() => setMobileNav(false)}
+            aria-label="Close sidebar"
+          >
+            <X size={17} />
+          </button>
+        </div>
+
+        <div className="nav-scroll">
+          {(["WORKSPACE", "MANAGE", "GROW", "PREFERENCES"] as const).map(
+            (group) => (
+              <div className="nav-group" key={group}>
+                <div className="nav-label">{group}</div>
+                {navItems
+                  .filter((item) => item.group === group)
+                  .map((item) => {
+                    const Icon = item.icon;
+                    const active = pathname === item.href;
+                    return (
+                      <Link
+                        key={item.href}
+                        href={item.href}
+                        onClick={() => setMobileNav(false)}
+                        className={`nav-link ${active ? "active" : ""}`}
+                      >
+                        <Icon size={16} strokeWidth={1.8} />
+                        <span>{item.label}</span>
+                        {item.badge && (
+                          <span className="nav-count">{item.badge}</span>
+                        )}
+                      </Link>
+                    );
+                  })}
+                {group === "PREFERENCES" && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setMobileNav(false);
+                      setHelpOpen(true);
+                    }}
+                    className="nav-link"
+                  >
+                    <CircleHelp size={16} strokeWidth={1.8} />
+                    <span>Help & support</span>
+                  </button>
+                )}
+              </div>
+            )
+          )}
+        </div>
+
+        <div className="sidebar-bottom">
+          <div className="profile-row">
+            <div className="profile-avatar">
+              {(org.name || "D").charAt(0).toUpperCase()}
+            </div>
+            <div className="profile-copy">
+              <strong>{org.name}</strong>
+              <span>Code: {org.tenant_code}</span>
+            </div>
+            <Link
+              href="/dashboard/settings"
+              className="icon-button"
+              title="Settings"
+            >
+              <MoreHorizontal size={17} />
+            </Link>
+          </div>
+        </div>
+      </aside>
+
+      <main className="main-area">
+        <header className="topbar no-print">
+          <div className="topbar-left">
+            <button
+              className="icon-button mobile-menu"
+              onClick={() => setMobileNav(true)}
+              aria-label="Open menu"
+            >
+              <Menu size={20} />
+            </button>
+            <div className="breadcrumb">
+              <span>Workspace</span>
+              <ChevronRight size={14} />
+              <strong>{activeLabel}</strong>
+            </div>
+          </div>
+
+          <div className="topbar-actions">
+            <div
+              className="search-box cursor-pointer"
+              onClick={() => setSearchOpen(true)}
+            >
+              <Search size={15} />
+              <input
+                readOnly
+                placeholder="Search orders, modules..."
+                onClick={() => setSearchOpen(true)}
+              />
+              <kbd>⌘ K</kbd>
+            </div>
+
+            <div className="relative">
+              <button
+                className="flex items-center gap-2 px-2.5 py-1 rounded-xl bg-white border border-[#e3e7df] hover:bg-[#f7faf7] transition text-left"
+                onClick={() => setShowOutlet((p) => !p)}
+              >
+                <div className="w-7 h-7 rounded-lg bg-[#eaf3ec] text-[#1f694c] flex items-center justify-center shrink-0">
+                  <Store size={15} />
+                </div>
+                <div className="hidden sm:flex flex-col leading-tight">
+                  <strong className="text-xs font-semibold text-[#24342a] whitespace-nowrap">
+                    {activeOutlet.name}
+                  </strong>
+                  <span className="text-[10px] text-[#6f7b72] whitespace-nowrap">
+                    {activeOutlet.city} · Active outlet
+                  </span>
+                </div>
+                <ChevronDown size={14} className="text-[#6f7b72] shrink-0" />
+              </button>
+
+              {showOutlet && (
+                <div className="outlet-menu absolute right-0 top-full mt-1.5 w-60 z-50">
+                  {outlets.map((o) => (
+                    <button
+                      key={o.id}
+                      onClick={() => {
+                        setActiveOutletId(o.id);
+                        setShowOutlet(false);
+                      }}
+                    >
+                      {o.name} · {o.city}
+                    </button>
+                  ))}
+                  <button
+                    onClick={() => {
+                      setShowOutlet(false);
+                      router.push("/dashboard/outlets");
+                    }}
+                  >
+                    + Manage / add outlet
+                  </button>
+                </div>
+              )}
+            </div>
+
+            <Link
+              href="/dashboard/billing"
+              className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border text-xs font-bold transition whitespace-nowrap shadow-xs ${
+                isBillingOverdue
+                  ? "bg-[#DC2626] border-[#B91C1C] text-white hover:bg-[#B91C1C] animate-pulse"
+                  : "bg-[#176B50] border-[#115E43] text-white hover:bg-[#115E43]"
+              }`}
+              title={
+                isBillingOverdue
+                  ? `30-day billing cycle due (${daysSinceBillingCycle} days)`
+                  : `Wallet · Day ${daysSinceBillingCycle} of 30`
+              }
+            >
+              <Wallet size={14} />
+              <span>Wallet</span>
+              <span
+                className={`px-1.5 py-0.5 rounded bg-white text-[10px] font-bold ${
+                  isBillingOverdue ? "text-[#DC2626]" : "text-[#176B50]"
+                }`}
+              >
+                ₹{outstandingPlatformFee.toFixed(2)}
+              </span>
+            </Link>
+          </div>
+        </header>
+
+        <div className="page-content">
+          {blockedCode ? (
+            <div className="dineos-panel max-w-lg mx-auto mt-12 p-8 text-center space-y-4">
+              <div className="w-12 h-12 rounded-2xl bg-red-50 text-red-600 flex items-center justify-center mx-auto font-bold text-lg">
+                !
+              </div>
+              <h2 className="text-lg font-bold text-[#24342a]">
+                Access Denied — Workspace Isolation
+              </h2>
+              <p className="text-xs text-[#6f7b72] leading-relaxed">
+                Workspace code <strong>{blockedCode}</strong> does not match your authenticated account (<strong>{org.tenant_code}</strong>). You cannot access another user&apos;s dashboard.
+              </p>
+              <Link
+                href={`/dashboard?code=${org.tenant_code}`}
+                onClick={() => setBlockedCode(null)}
+                className="dineos-btn dineos-btn-primary"
+              >
+                Return to My Dashboard ({org.tenant_code})
+              </Link>
+            </div>
+          ) : (
+            children
+          )}
+        </div>
+      </main>
+
+      {/* Help & Support Modal */}
+      {helpOpen && (
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 backdrop-blur-sm p-4"
+          onClick={() => setHelpOpen(false)}
+        >
+          <div
+            className="w-full max-w-sm rounded-2xl bg-white border border-[#e9ede7] p-6 space-y-4 shadow-2xl"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="flex items-center justify-between">
+              <div className="flex items-center gap-2">
+                <CircleHelp size={18} className="text-[#246c4f]" />
+                <h3 className="text-sm font-bold text-[#24342a]">Help &amp; Support</h3>
+              </div>
+              <button
+                onClick={() => setHelpOpen(false)}
+                className="text-[#8a948c] hover:text-[#202a24]"
+              >
+                <X size={16} />
+              </button>
+            </div>
+            <p className="text-xs text-[#6f7b72]">
+              Need assistance with your restaurant dashboard? Contact our support team directly:
+            </p>
+            <div className="space-y-2.5">
+              <a
+                href="tel:7359399121"
+                className="flex items-center gap-3 p-3 rounded-xl bg-[#f8f9f5] border border-[#e9ede7] hover:border-[#246c4f] transition"
+              >
+                <div className="w-8 h-8 rounded-lg bg-[#eaf3ec] text-[#1f694c] flex items-center justify-center shrink-0">
+                  <Phone size={15} />
+                </div>
+                <div>
+                  <div className="text-[10px] font-bold uppercase tracking-wider text-[#8a948c]">
+                    Phone
+                  </div>
+                  <div className="text-xs font-bold text-[#24342a]">7359399121</div>
+                </div>
+              </a>
+              <a
+                href="mailto:support.cafeflow@gmail.com"
+                className="flex items-center gap-3 p-3 rounded-xl bg-[#f8f9f5] border border-[#e9ede7] hover:border-[#246c4f] transition"
+              >
+                <div className="w-8 h-8 rounded-lg bg-[#eaf3ec] text-[#1f694c] flex items-center justify-center shrink-0">
+                  <Mail size={15} />
+                </div>
+                <div>
+                  <div className="text-[10px] font-bold uppercase tracking-wider text-[#8a948c]">
+                    Email
+                  </div>
+                  <div className="text-xs font-bold text-[#24342a]">
+                    support.cafeflow@gmail.com
+                  </div>
+                </div>
+              </a>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Command Search Modal */}
+      {searchOpen && (
+        <div
+          className="fixed inset-0 z-50 flex items-start justify-center pt-24 bg-black/40 backdrop-blur-sm p-4"
+          onClick={() => setSearchOpen(false)}
+        >
+          <div
+            className="w-full max-w-lg rounded-2xl bg-white border border-[#e9ede6] shadow-2xl overflow-hidden"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="flex items-center gap-2 px-4 py-3 border-b border-[#edf0eb]">
+              <Search size={16} className="text-[#8a948c]" />
+              <input
+                autoFocus
+                value={searchQuery}
+                onChange={(e) => setSearchQuery(e.target.value)}
+                placeholder="Jump to POS, Orders, KDS, Inventory, Menu..."
+                className="flex-1 bg-transparent text-sm text-[#202a24] focus:outline-none"
+              />
+              <button
+                onClick={() => setSearchOpen(false)}
+                className="text-xs text-[#8a948c]"
+              >
+                ESC
+              </button>
+            </div>
+            <div className="max-h-72 overflow-y-auto p-2">
+              {filteredNav.map((item) => {
+                const Icon = item.icon;
+                return (
+                  <button
+                    key={item.href}
+                    onClick={() => {
+                      router.push(item.href);
+                      setSearchOpen(false);
+                      setSearchQuery("");
+                    }}
+                    className="w-full flex items-center gap-3 px-3 py-2.5 rounded-lg text-sm text-[#202a24] hover:bg-[#eaf3ec] hover:text-[#1f694c] text-left transition"
+                  >
+                    <Icon size={16} />
+                    <span>{item.label}</span>
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+        </div>
+      )}
+
+      {isBillingOverdue && !billingPopupDismissed && (
+        <div className="fixed inset-0 z-50 bg-black/50 backdrop-blur-xs flex items-center justify-center p-4">
+          <div className="w-full max-w-md rounded-2xl bg-white border border-red-200 shadow-2xl overflow-hidden">
+            <div className="bg-[#DC2626] text-white px-6 py-4 flex items-center justify-between">
+              <div className="flex items-center gap-2.5">
+                <Wallet size={18} />
+                <span className="font-bold text-sm">30-Day Software Bill Due</span>
+              </div>
+              <button
+                onClick={() => setBillingPopupDismissed(true)}
+                className="text-white/80 hover:text-white"
+                aria-label="Close billing reminder"
+              >
+                <X size={16} />
+              </button>
+            </div>
+            <div className="p-6 space-y-4">
+              <p className="text-xs text-[#6f7b72] leading-relaxed">
+                Your 30-day billing cycle (<strong>{daysSinceBillingCycle} days</strong>) has completed. Please settle your ₹1 per order software bill to reset your Wallet to green.
+              </p>
+              <div className="rounded-xl bg-red-50 border border-red-100 p-4 flex items-center justify-between">
+                <span className="text-xs font-semibold text-red-900">
+                  Total Software Bill Due
+                </span>
+                <span className="text-xl font-bold text-[#DC2626] tabular-nums">
+                  ₹{outstandingPlatformFee.toFixed(2)}
+                </span>
+              </div>
+              <div className="flex flex-wrap items-center justify-end gap-2 pt-1">
+                <button
+                  onClick={() => {
+                    setBillingPopupDismissed(true);
+                    router.push("/dashboard/billing");
+                  }}
+                  className="px-4 py-2 rounded-lg border border-[#e3e7df] text-xs font-semibold text-[#24342a] hover:bg-[#f7faf7] transition"
+                >
+                  View Bill Details
+                </button>
+                <button
+                  onClick={() => {
+                    settlePlatformFees();
+                    setBillingPopupDismissed(true);
+                  }}
+                  className="px-4 py-2 rounded-lg bg-[#176B50] text-white text-xs font-semibold hover:bg-[#115E43] transition"
+                >
+                  Pay ₹{outstandingPlatformFee.toFixed(2)} Now
+                </button>
+              </div>
+            </div>
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}

@@ -1,0 +1,95 @@
+@import "tailwindcss";
+
+:root {
+  --background: #F8F8F5;
+  --foreground: #171A19;
+  --forest: #176B50;
+  --mint: #DDF3E8;
+  --border-neutral: #E8EBE7;
+}
+
+@theme inline {
+  --color-background: var(--background);
+  --color-foreground: var(--foreground);
+  --font-sans: var(--font-plus-jakarta), var(--font-inter), system-ui, sans-serif;
+  --font-mono: var(--font-geist-mono), monospace;
+}
+
+body {
+  background: var(--background);
+  color: var(--foreground);
+  font-family: var(--font-plus-jakarta), var(--font-inter), system-ui, sans-serif;
+}
+
+/* CafeFlow-inspired OLED dark dashboard scrollbar & print rules */
+.dark-scroll::-webkit-scrollbar {
+  width: 6px;
+  height: 6px;
+}
+.dark-scroll::-webkit-scrollbar-track {
+  background: #09090B;
+}
+.dark-scroll::-webkit-scrollbar-thumb {
+  background: #27272A;
+  border-radius: 9999px;
+}
+
+/* Hide Next.js DevTools floating portal overlay */
+nextjs-portal {
+  display: none !important;
+}
+
+@keyframes fx-marquee {
+  0% {
+    transform: translateX(0%);
+  }
+  100% {
+    transform: translateX(-50%);
+  }
+}
+
+.fx-marquee-track {
+  display: flex;
+  width: max-content;
+  animation: fx-marquee 28s linear infinite;
+}
+
+.fx-marquee-track:hover {
+  animation-play-state: paused;
+}
+
+@keyframes fx-orbit {
+  0% {
+    transform: rotate(0deg);
+  }
+  100% {
+    transform: rotate(360deg);
+  }
+}
+
+@keyframes fx-orbit-reverse {
+  0% {
+    transform: rotate(0deg);
+  }
+  100% {
+    transform: rotate(-360deg);
+  }
+}
+
+.fx-orbit {
+  animation: fx-orbit 26s linear infinite;
+}
+
+.fx-orbit-item {
+  animation: fx-orbit-reverse 26s linear infinite;
+}
+
+@media print {
+  .no-print {
+    display: none !important;
+  }
+  body {
+    background: #ffffff !important;
+    color: #000000 !important;
+  }
+}
