@@ -1,12 +1,14 @@
 "use client";
 
-import React, { useState } from "react";
+import React, { useEffect, useState } from "react";
 import { Plus, Trash2, Sparkles, Link as LinkIcon, ImagePlus, ChefHat, X } from "lucide-react";
 import { useDineos } from "@/lib/store";
 import { formatINR } from "@/lib/utils";
 
 export default function MenuManagementPage() {
   const {
+    org,
+    tables,
     categories,
     menuItems,
     addons,
@@ -21,6 +23,23 @@ export default function MenuManagementPage() {
     addIngredient,
     linkRecipe,
   } = useDineos();
+
+  useEffect(() => {
+    if (!org?.id) return;
+    fetch("/api/menu", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        org_id: org.id,
+        org_name: org.name,
+        tenant_code: org.tenant_code,
+        qr_tokens: tables.map((t) => t.qr_token),
+        categories,
+        menuItems,
+        addons,
+      }),
+    }).catch(() => {});
+  }, [org.id, org.name, org.tenant_code, tables, categories, menuItems, addons]);
 
   const [tab, setTab] = useState<"items" | "addons">("items");
   const [catName, setCatName] = useState("");
@@ -56,10 +75,31 @@ export default function MenuManagementPage() {
     if (!file) return;
     const reader = new FileReader();
     reader.onload = () => {
-      if (typeof reader.result === "string") {
-        setItemImageUrl(reader.result);
+      if (typeof reader.result !== "string") return;
+      const rawUrl = reader.result;
+      const img = new Image();
+      img.onload = () => {
+        const maxDim = 640;
+        const scale = Math.min(1, maxDim / Math.max(img.width || 1, img.height || 1));
+        const w = Math.max(1, Math.round(img.width * scale));
+        const h = Math.max(1, Math.round(img.height * scale));
+        const canvas = document.createElement("canvas");
+        canvas.width = w;
+        canvas.height = h;
+        const ctx = canvas.getContext("2d");
+        if (ctx) {
+          ctx.drawImage(img, 0, 0, w, h);
+          setItemImageUrl(canvas.toDataURL("image/jpeg", 0.82));
+        } else {
+          setItemImageUrl(rawUrl);
+        }
         setItemError("");
-      }
+      };
+      img.onerror = () => {
+        setItemImageUrl(rawUrl);
+        setItemError("");
+      };
+      img.src = rawUrl;
     };
     reader.readAsDataURL(file);
   };

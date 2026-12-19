@@ -50,7 +50,7 @@ export function QrShell({
 
   return (
     <div
-      className="min-h-screen bg-[#F8F6F0] text-[#27332B] max-w-md mx-auto shadow-2xl border-x border-[#EAE7DE] flex flex-col relative overflow-x-hidden"
+      className="min-h-dvh w-full bg-[#F8F6F0] text-[#27332B] sm:max-w-md sm:mx-auto sm:shadow-2xl sm:border-x sm:border-[#EAE7DE] flex flex-col relative overflow-x-hidden"
       style={{ fontFamily: "var(--font-dm-sans), sans-serif" }}
     >
       {showChrome && (
@@ -108,7 +108,7 @@ export function QrShell({
 
       {/* Floating Cart Button */}
       {showFloatingCart && (
-        <div className="fixed bottom-20 left-1/2 -translate-x-1/2 w-[calc(100%-2rem)] max-w-[26rem] z-30">
+        <div className="fixed bottom-20 left-3 right-3 sm:left-1/2 sm:right-auto sm:-translate-x-1/2 sm:w-[calc(100%-2rem)] sm:max-w-[26rem] z-30">
           <button
             onClick={() => onNavigate("cart")}
             className="w-full py-3.5 px-5 rounded-2xl bg-[#214A35] text-white flex items-center justify-between shadow-xl border border-[#C49A5A]/40"
@@ -126,7 +126,7 @@ export function QrShell({
 
       {/* Bottom Navigation */}
       {showChrome && (
-        <nav className="fixed bottom-0 left-1/2 -translate-x-1/2 w-full max-w-md bg-white/95 backdrop-blur border-t border-[#EAE7DE] px-4 py-2 flex items-center justify-around z-30">
+        <nav className="fixed bottom-0 left-0 right-0 sm:left-1/2 sm:right-auto sm:-translate-x-1/2 w-full sm:max-w-md bg-white/95 backdrop-blur border-t border-[#EAE7DE] px-4 py-2 flex items-center justify-around z-30">
           {MAIN_TABS.map((t) => {
             const Icon = t.icon;
             const active = screen === t.key;

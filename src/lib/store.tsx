@@ -381,30 +381,55 @@ export function DineosProvider({ children }: { children: React.ReactNode }) {
     }));
   }, []);
 
-  const addCategory = useCallback((name: string, description?: string) => {
-    setState((s) => ({
-      ...s,
-      categories: [
-        ...s.categories,
-        {
-          id: `cat-${Date.now()}`,
-          organization_id: s.org.id,
-          outlet_id: s.activeOutletId,
-          name,
-          description,
-          sort_order: s.categories.length + 1,
-          is_active: true,
-        },
-      ],
-    }));
+  const syncMenuSnapshot = useCallback((next: DineosState) => {
+    if (!next.org?.id) return;
+    fetch("/api/menu", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        org_id: next.org.id,
+        org_name: next.org.name,
+        tenant_code: next.org.tenant_code,
+        qr_tokens: next.tables.map((t) => t.qr_token),
+        categories: next.categories,
+        menuItems: next.menuItems,
+        addons: next.addons,
+      }),
+    }).catch(() => {});
   }, []);
 
+  const addCategory = useCallback((name: string, description = "") => {
+    setState((s) => {
+      const next: DineosState = {
+        ...s,
+        categories: [
+          ...s.categories,
+          {
+            id: `cat-${Date.now()}`,
+            organization_id: s.org.id,
+            outlet_id: s.activeOutletId,
+            name,
+            description,
+            sort_order: s.categories.length + 1,
+            is_active: true,
+          },
+        ],
+      };
+      syncMenuSnapshot(next);
+      return next;
+    });
+  }, [syncMenuSnapshot]);
+
   const deleteCategory = useCallback((id: string) => {
-    setState((s) => ({
-      ...s,
-      categories: s.categories.filter((c) => c.id !== id),
-    }));
-  }, []);
+    setState((s) => {
+      const next: DineosState = {
+        ...s,
+        categories: s.categories.filter((c) => c.id !== id),
+      };
+      syncMenuSnapshot(next);
+      return next;
+    });
+  }, [syncMenuSnapshot]);
 
   const addMenuItem = useCallback((item: Omit<MenuItem, "id" | "organization_id">) => {
     const created: MenuItem = {
@@ -412,36 +437,52 @@ export function DineosProvider({ children }: { children: React.ReactNode }) {
       id: `item-${Date.now()}`,
       organization_id: state.org.id,
     };
-    setState((s) => ({
-      ...s,
-      menuItems: [created, ...s.menuItems],
-    }));
+    setState((s) => {
+      const next: DineosState = {
+        ...s,
+        menuItems: [created, ...s.menuItems],
+      };
+      syncMenuSnapshot(next);
+      return next;
+    });
     return created;
-  }, [state.org.id]);
+  }, [state.org.id, syncMenuSnapshot]);
 
   const updateMenuItem = useCallback((id: string, patch: Partial<MenuItem>) => {
-    setState((s) => ({
-      ...s,
-      menuItems: s.menuItems.map((m) => (m.id === id ? { ...m, ...patch } : m)),
-    }));
-  }, []);
+    setState((s) => {
+      const next: DineosState = {
+        ...s,
+        menuItems: s.menuItems.map((m) => (m.id === id ? { ...m, ...patch } : m)),
+      };
+      syncMenuSnapshot(next);
+      return next;
+    });
+  }, [syncMenuSnapshot]);
 
   const deleteMenuItem = useCallback((id: string) => {
-    setState((s) => ({
-      ...s,
-      menuItems: s.menuItems.filter((m) => m.id !== id),
-    }));
-  }, []);
+    setState((s) => {
+      const next: DineosState = {
+        ...s,
+        menuItems: s.menuItems.filter((m) => m.id !== id),
+      };
+      syncMenuSnapshot(next);
+      return next;
+    });
+  }, [syncMenuSnapshot]);
 
   const addAddon = useCallback((name: string, price: number) => {
-    setState((s) => ({
-      ...s,
-      addons: [
-        ...s.addons,
-        { id: `addon-${Date.now()}`, organization_id: s.org.id, name, price, is_active: true },
-      ],
-    }));
-  }, []);
+    setState((s) => {
+      const next: DineosState = {
+        ...s,
+        addons: [
+          ...s.addons,
+          { id: `addon-${Date.now()}`, organization_id: s.org.id, name, price, is_active: true },
+        ],
+      };
+      syncMenuSnapshot(next);
+      return next;
+    });
+  }, [syncMenuSnapshot]);
 
   const addIngredient = useCallback(
     (ing: Omit<Ingredient, "id" | "organization_id" | "updated_at">) => {

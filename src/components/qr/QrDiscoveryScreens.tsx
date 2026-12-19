@@ -66,14 +66,31 @@ export function QrRegisterScreen({
   };
 
   return (
-    <div className="min-h-screen flex flex-col justify-between bg-[#F8F6F0] p-6">
-      <div className="space-y-6 mt-6">
-        <div className="space-y-2.5">
+    <div className="min-h-dvh w-full flex flex-col justify-between bg-[#F8F6F0]">
+      <header className="sticky top-0 z-20 bg-[#F8F6F0]/95 backdrop-blur border-b border-[#EAE7DE] px-4 py-3 flex items-center gap-2.5">
+        <div className="w-8 h-8 rounded-xl bg-[#214A35] text-[#F8F6F0] font-bold text-sm flex items-center justify-center shrink-0">
+          {org.name.charAt(0).toUpperCase()}
+        </div>
+        <div className="min-w-0">
+          <div
+            className="text-sm font-bold text-[#27332B] truncate"
+            style={{ fontFamily: "var(--font-playfair), serif" }}
+          >
+            {org.name}
+          </div>
+          <div className="text-[10px] font-semibold uppercase tracking-wider text-[#214A35]">
+            Table {tableNumber} • QR Ordering
+          </div>
+        </div>
+      </header>
+
+      <div className="flex-1 px-4 py-4 space-y-5">
+        <div className="space-y-2">
           <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-[#E8EFE5] text-[#214A35] text-[10px] font-bold uppercase tracking-wider">
             <Sparkles className="w-3 h-3 text-[#C49A5A]" /> Table {tableNumber} • Exclusive Member Offer
           </span>
           <h1
-            className="text-3xl font-bold text-[#27332B] leading-tight"
+            className="text-2xl sm:text-3xl font-bold text-[#27332B] leading-tight"
             style={{ fontFamily: "var(--font-playfair), serif" }}
           >
             Register for Maximum Discount
@@ -98,7 +115,7 @@ export function QrRegisterScreen({
               value={name}
               onChange={(e) => setName(e.target.value)}
               placeholder="e.g. Aarav Mehta"
-              className="w-full rounded-xl bg-[#F8F6F0] border border-[#EAE7DE] px-3.5 py-2.5 text-sm text-[#27332B]"
+              className="w-full rounded-xl bg-[#F8F6F0] border border-[#EAE7DE] px-3.5 py-2.5 text-base text-[#27332B]"
             />
           </div>
 
@@ -111,7 +128,7 @@ export function QrRegisterScreen({
               value={phone}
               onChange={(e) => setPhone(e.target.value)}
               placeholder="10-digit mobile number"
-              className="w-full rounded-xl bg-[#F8F6F0] border border-[#EAE7DE] px-3.5 py-2.5 text-sm text-[#27332B]"
+              className="w-full rounded-xl bg-[#F8F6F0] border border-[#EAE7DE] px-3.5 py-2.5 text-base text-[#27332B]"
             />
           </div>
 
@@ -124,7 +141,7 @@ export function QrRegisterScreen({
               value={email}
               onChange={(e) => setEmail(e.target.value)}
               placeholder="e.g. aarav@example.com"
-              className="w-full rounded-xl bg-[#F8F6F0] border border-[#EAE7DE] px-3.5 py-2.5 text-sm text-[#27332B]"
+              className="w-full rounded-xl bg-[#F8F6F0] border border-[#EAE7DE] px-3.5 py-2.5 text-base text-[#27332B]"
             />
           </div>
 
@@ -138,7 +155,7 @@ export function QrRegisterScreen({
         </form>
       </div>
 
-      <div className="text-center text-[11px] text-[#27332B]/50">
+      <div className="px-4 py-3 text-center text-[11px] text-[#27332B]/50">
         {org.name} • Direct Table Ordering
       </div>
     </div>
@@ -160,7 +177,7 @@ export function WelcomeScreen({
   onCancel?: () => void;
 }) {
   return (
-    <div className="min-h-screen flex flex-col justify-between bg-[#F8F6F0]">
+    <div className="min-h-dvh w-full flex flex-col justify-between bg-[#F8F6F0]">
       <div>
         <div className="relative h-72 w-full overflow-hidden">
           <img
@@ -169,6 +186,12 @@ export function WelcomeScreen({
             className="w-full h-full object-cover"
           />
           <div className="absolute inset-0 bg-gradient-to-t from-[#214A35] via-[#214A35]/40 to-transparent" />
+          <div className="absolute top-3.5 left-4 flex items-center gap-2 bg-[#F8F6F0]/95 backdrop-blur px-3 py-1.5 rounded-full shadow-sm">
+            <div className="w-5 h-5 rounded-full bg-[#214A35] text-white text-[10px] font-bold flex items-center justify-center">
+              {org.name.charAt(0).toUpperCase()}
+            </div>
+            <span className="text-xs font-bold text-[#27332B]">{org.name}</span>
+          </div>
           <div className="absolute bottom-5 left-5 right-5 text-white space-y-2">
             <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-[#C49A5A] text-white text-[11px] font-bold tracking-wide">
               TABLE {tableNumber} • QR VERIFIED

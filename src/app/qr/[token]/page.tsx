@@ -84,6 +84,53 @@ export default function QrOrderingPage() {
   const [localReviews, setLocalReviews] = useState(reviews);
   const [hasReviewed, setHasReviewed] = useState(false);
   const [reviewGreed, setReviewGreed] = useState<ReviewGreedConfig>(DEFAULT_REVIEW_GREED);
+  const [remoteMenu, setRemoteMenu] = useState<{
+    org_name?: string;
+    categories: typeof categories;
+    menuItems: typeof menuItems;
+    addons: typeof addons;
+  } | null>(null);
+
+  useEffect(() => {
+    let cancelled = false;
+    const loadMenu = () => {
+      fetch(
+        `/api/menu?qr_token=${encodeURIComponent(
+          params?.token || ""
+        )}&org_id=${encodeURIComponent(org?.id || "")}&tenant_code=${encodeURIComponent(
+          org?.tenant_code || ""
+        )}`,
+        { cache: "no-store" }
+      )
+        .then((r) => r.json())
+        .then((data) => {
+          if (cancelled || !data?.found) return;
+          setRemoteMenu({
+            org_name: data.org_name,
+            categories: Array.isArray(data.categories) ? data.categories : [],
+            menuItems: Array.isArray(data.menuItems) ? data.menuItems : [],
+            addons: Array.isArray(data.addons) ? data.addons : [],
+          });
+        })
+        .catch(() => {});
+    };
+
+    loadMenu();
+    const interval = setInterval(loadMenu, 5000);
+    const onFocus = () => loadMenu();
+    window.addEventListener("focus", onFocus);
+    document.addEventListener("visibilitychange", onFocus);
+    return () => {
+      cancelled = true;
+      clearInterval(interval);
+      window.removeEventListener("focus", onFocus);
+      document.removeEventListener("visibilitychange", onFocus);
+    };
+  }, [params?.token, org?.id, org?.tenant_code]);
+
+  const effectiveCategories = remoteMenu ? remoteMenu.categories : categories;
+  const effectiveMenuItems = remoteMenu ? remoteMenu.menuItems : menuItems;
+  const effectiveAddons = remoteMenu ? remoteMenu.addons : addons;
 
   // Check IP & phone session in backend: returning customers skip registration and go directly to order screen.
   useEffect(() => {
@@ -403,8 +450,8 @@ export default function QrOrderingPage() {
               outlet={activeOutlet}
               tableNumber={table.table_number}
               orderType={orderType}
-              categories={categories}
-              menuItems={menuItems}
+              categories={effectiveCategories}
+              menuItems={effectiveMenuItems}
               favorites={favorites}
               onToggleFavorite={(id) =>
                 setFavorites((p) =>
@@ -423,7 +470,7 @@ export default function QrOrderingPage() {
 
           {screen === "search" && (
             <SearchScreen
-              menuItems={menuItems}
+              menuItems={effectiveMenuItems}
               recentSearches={recentSearches}
               onSaveSearch={(q) =>
                 setRecentSearches((p) =>
@@ -441,7 +488,7 @@ export default function QrOrderingPage() {
           {screen === "product" && selectedProduct && (
             <ProductDetailScreen
               item={selectedProduct}
-              addons={addons}
+              addons={effectiveAddons}
               initialCartItem={editingCartLine}
               onAddToCart={handleAddOrUpdateCart}
             />
@@ -455,7 +502,7 @@ export default function QrOrderingPage() {
               cart={cart}
               coupons={coupons}
               appliedCoupon={appliedCoupon}
-              menuItems={menuItems}
+              menuItems={effectiveMenuItems}
               onUpdateQty={(key, delta) =>
                 setCart((prev) =>
                   prev
@@ -467,7 +514,7 @@ export default function QrOrderingPage() {
               }
               onRemove={(key) => setCart((p) => p.filter((c) => c.key !== key))}
               onEditItem={(line) => {
-                const m = menuItems.find((x) => x.id === line.menu_item_id);
+                const m = effectiveMenuItems.find((x) => x.id === line.menu_item_id);
                 if (m) {
                   setSelectedProduct(m);
                   setEditingCartLine(line);
