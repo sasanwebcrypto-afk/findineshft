@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { hashPassword, readAccounts, writeAccounts } from "@/lib/authStore";
+import { upsertAdminTenant } from "@/lib/tenantAdminStore";
 
 export async function POST(req: NextRequest) {
   try {
@@ -48,6 +49,14 @@ export async function POST(req: NextRequest) {
       verificationExpiresAt: undefined,
     };
     writeAccounts(accounts);
+
+    upsertAdminTenant({
+      email: cleanEmail,
+      owner_name: accounts[cleanEmail].ownerName,
+      restaurant_name: accounts[cleanEmail].restName,
+      city: accounts[cleanEmail].city,
+      phone: accounts[cleanEmail].phone,
+    });
 
     return NextResponse.json({
       ok: true,

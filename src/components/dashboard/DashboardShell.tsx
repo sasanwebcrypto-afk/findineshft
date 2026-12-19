@@ -33,6 +33,7 @@ import {
   MoreHorizontal,
 } from "lucide-react";
 import { useDineos } from "@/lib/store";
+import { FindineLoader } from "@/components/FindineLoader";
 import { TimeAgo } from "@/components/TimeAgo";
 import "@/app/dashboard/dashboard.css";
 
@@ -69,7 +70,100 @@ export function DashboardShell({ children }: { children: React.ReactNode }) {
   const [searchQuery, setSearchQuery] = useState("");
   const [helpOpen, setHelpOpen] = useState(false);
   const [blockedCode, setBlockedCode] = useState<string | null>(null);
+  const [adminBlocked, setAdminBlocked] = useState(false);
   const [billingPopupDismissed, setBillingPopupDismissed] = useState(false);
+  const [pendingHref, setPendingHref] = useState<string | null>(null);
+  const [initialLoading, setInitialLoading] = useState(true);
+  const [showSlowOverlay, setShowSlowOverlay] = useState(false);
+
+  useEffect(() => {
+    const t = setTimeout(() => setInitialLoading(false), 220);
+    return () => clearTimeout(t);
+  }, []);
+
+  useEffect(() => {
+    setPendingHref(null);
+    setShowSlowOverlay(false);
+  }, [pathname]);
+
+  useEffect(() => {
+    if (!pendingHref) {
+      setShowSlowOverlay(false);
+      return;
+    }
+    const slowTimer = setTimeout(() => setShowSlowOverlay(true), 180);
+    const maxWait = setTimeout(() => {
+      setPendingHref(null);
+      setShowSlowOverlay(false);
+    }, 850);
+    return () => {
+      clearTimeout(slowTimer);
+      clearTimeout(maxWait);
+    };
+  }, [pendingHref]);
+
+  useEffect(() => {
+    const routes = [
+      "/dashboard",
+      "/dashboard/pos",
+      "/dashboard/orders",
+      "/dashboard/tables",
+      "/dashboard/kds",
+      "/dashboard/notifications",
+      "/dashboard/menu",
+      "/dashboard/inventory",
+      "/dashboard/ingredients",
+      "/dashboard/suppliers",
+      "/dashboard/customers",
+      "/dashboard/coupons",
+      "/dashboard/reviews",
+      "/dashboard/analytics",
+      "/dashboard/staff",
+      "/dashboard/outlets",
+      "/dashboard/settings",
+      "/dashboard/billing",
+    ];
+    const timers: ReturnType<typeof setTimeout>[] = [];
+    routes.forEach((href, idx) => {
+      timers.push(setTimeout(() => router.prefetch(href), 350 + idx * 90));
+    });
+    return () => timers.forEach(clearTimeout);
+  }, [router]);
+
+  useEffect(() => {
+    const emailParam = org.email ? `email=${encodeURIComponent(org.email)}` : "";
+    const codeParam = org.tenant_code ? `tenant_code=${encodeURIComponent(org.tenant_code)}` : "";
+    const qs = [emailParam, codeParam].filter(Boolean).join("&");
+    if (!qs) return;
+
+    fetch(`/api/admin/tenants?${qs}`)
+      .then((r) => r.json())
+      .then((d) => {
+        if (d?.blocked) setAdminBlocked(true);
+      })
+      .catch(() => {});
+
+    // Sync live order/income/pending metrics to Admin Panel
+    const settledCount = orders.filter((o) => o.status !== "cancelled" && o.status !== "refunded").length;
+    const paidAmount = Math.max(0, settledCount - outstandingPlatformFee);
+    if (org.email) {
+      fetch("/api/admin/tenants", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          id: org.id,
+          tenant_code: org.tenant_code,
+          restaurant_name: org.name,
+          email: org.email,
+          phone: org.phone || "",
+          city: activeOutlet.city,
+          total_orders: orders.length,
+          settled_income: paidAmount,
+          pending_payment: outstandingPlatformFee,
+        }),
+      }).catch(() => {});
+    }
+  }, [org.id, org.tenant_code, org.name, org.email, org.phone, activeOutlet.city, orders.length, outstandingPlatformFee]);
 
   useEffect(() => {
     const params = new URLSearchParams(window.location.search);
@@ -143,6 +237,10 @@ export function DashboardShell({ children }: { children: React.ReactNode }) {
     n.label.toLowerCase().includes(searchQuery.toLowerCase())
   );
 
+  if (initialLoading) {
+    return <FindineLoader label="Opening Restaurant Workspace..." />;
+  }
+
   return (
     <div className="dineos-shell">
       {mobileNav && (
@@ -178,18 +276,33 @@ export function DashboardShell({ children }: { children: React.ReactNode }) {
                   .filter((item) => item.group === group)
                   .map((item) => {
                     const Icon = item.icon;
-                    const active = pathname === item.href;
+                    const active = (pendingHref ?? pathname) === item.href;
+                    const isLoadingThis = pendingHref === item.href && pathname !== item.href;
                     return (
                       <Link
                         key={item.href}
                         href={item.href}
-                        onClick={() => setMobileNav(false)}
-                        className={`nav-link ${active ? "active" : ""}`}
+                        prefetch={true}
+                        onMouseEnter={() => router.prefetch(item.href)}
+                        onFocus={() => router.prefetch(item.href)}
+                        onClick={(e) => {
+                          e.preventDefault();
+                          setMobileNav(false);
+                          setShowOutlet(false);
+                          setShowNotifications(false);
+                          if (pathname !== item.href) {
+                            setPendingHref(item.href);
+                            router.push(item.href);
+                          }
+                        }}
+                        className={`nav-link cursor-pointer select-none ${active ? "active" : ""}`}
                       >
                         <Icon size={16} strokeWidth={1.8} />
                         <span>{item.label}</span>
-                        {item.badge && (
-                          <span className="nav-count">{item.badge}</span>
+                        {isLoadingThis ? (
+                          <span className="nav-count">...</span>
+                        ) : (
+                          item.badge && <span className="nav-count">{item.badge}</span>
                         )}
                       </Link>
                     );
@@ -334,7 +447,19 @@ export function DashboardShell({ children }: { children: React.ReactNode }) {
         </header>
 
         <div className="page-content">
-          {blockedCode ? (
+          {adminBlocked ? (
+            <div className="dineos-panel max-w-lg mx-auto mt-12 p-8 text-center space-y-4 border-red-200">
+              <div className="w-12 h-12 rounded-2xl bg-red-50 text-red-600 flex items-center justify-center mx-auto font-bold text-lg">
+                !
+              </div>
+              <h2 className="text-lg font-bold text-red-700">
+                Account Blocked by Findine Admin
+              </h2>
+              <p className="text-xs text-[#6f7b72] leading-relaxed">
+                Access for <strong>{org.name}</strong> ({org.email}) has been suspended by the platform administrator. Please contact 7359399121 or support.cafeflow@gmail.com.
+              </p>
+            </div>
+          ) : blockedCode ? (
             <div className="dineos-panel max-w-lg mx-auto mt-12 p-8 text-center space-y-4">
               <div className="w-12 h-12 rounded-2xl bg-red-50 text-red-600 flex items-center justify-center mx-auto font-bold text-lg">
                 !
@@ -354,7 +479,39 @@ export function DashboardShell({ children }: { children: React.ReactNode }) {
               </Link>
             </div>
           ) : (
-            children
+            <div className="relative">
+              {pendingHref && pendingHref !== pathname && (
+                <div className="fixed top-0 left-0 right-0 z-50 h-[3px] bg-[#E8EFE5] overflow-hidden pointer-events-none">
+                  <div className="h-full w-2/5 bg-[#176B50] animate-[dashBar_0.65s_ease-in-out_infinite]" />
+                </div>
+              )}
+              {showSlowOverlay && pendingHref && pendingHref !== pathname && (
+                <div className="fixed inset-0 z-40 bg-[#F8F8F5]/70 backdrop-blur-[2px] flex items-center justify-center pointer-events-none transition-opacity duration-150">
+                  <FindineLoader
+                    embedded
+                    label={`Opening ${
+                      navItems.find((n) => n.href === pendingHref)?.label || "Page"
+                    }...`}
+                  />
+                </div>
+              )}
+              <div
+                key={pathname}
+                className="animate-[dashPageEnter_180ms_cubic-bezier(0.22,1,0.36,1)]"
+              >
+                {children}
+              </div>
+              <style>{`
+                @keyframes dashPageEnter {
+                  from { opacity: 0.72; transform: translateY(4px); }
+                  to { opacity: 1; transform: translateY(0); }
+                }
+                @keyframes dashBar {
+                  0% { transform: translateX(-100%); }
+                  100% { transform: translateX(300%); }
+                }
+              `}</style>
+            </div>
           )}
         </div>
       </main>

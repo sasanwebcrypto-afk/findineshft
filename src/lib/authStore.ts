@@ -8,6 +8,7 @@ export interface FindineAccount {
   passwordHash: string;
   ownerName: string;
   restName: string;
+  role?: string;
   city?: string;
   phone?: string;
   verified: boolean;

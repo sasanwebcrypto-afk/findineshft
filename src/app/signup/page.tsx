@@ -111,7 +111,7 @@ export default function SignupPage() {
         await supabase.auth.signUp({ email: email.trim(), password }).catch(() => {});
       }
 
-      registerOrganization(restName.trim() || "My Cafe", email.trim());
+      const newOrg = registerOrganization(restName.trim() || "My Cafe", email.trim());
       updateOrg({
         phone: phone.trim() || undefined,
         onboarding_completed: true,
@@ -119,6 +119,20 @@ export default function SignupPage() {
       updateOutlet(activeOutlet.id, {
         city: city.trim() || activeOutlet.city,
       });
+
+      await fetch("/api/admin/tenants", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          id: newOrg.id,
+          tenant_code: newOrg.tenant_code,
+          restaurant_name: newOrg.name,
+          owner_name: ownerName.trim(),
+          email: email.trim(),
+          phone: phone.trim(),
+          city: city.trim(),
+        }),
+      }).catch(() => {});
 
       router.push("/dashboard");
     } catch {

@@ -25,7 +25,6 @@ import {
   Compass,
   Newspaper,
   HelpCircle,
-  Download,
   Headphones,
   Store,
 } from "lucide-react";
@@ -179,12 +178,6 @@ const RESOURCES_ITEMS: DropdownItem[] = [
     icon: HelpCircle,
   },
   {
-    title: "Download Software",
-    description: "Launch your cloud workspace in minutes",
-    href: "/download",
-    icon: Download,
-  },
-  {
     title: "Contact & 24/7 Support",
     description: "Call 7359399121 or email our team",
     href: "/contact",
@@ -324,13 +317,6 @@ export function PublicHeader() {
               Pricing
             </Link>
             <Link
-              href="/download"
-              onMouseEnter={() => setActiveDropdown(null)}
-              className="px-3 py-1.5 rounded-full hover:text-[#0B1714] hover:bg-[#EBF5EF]/70 transition-colors"
-            >
-              Download
-            </Link>
-            <Link
               href="/contact"
               onMouseEnter={() => setActiveDropdown(null)}
               className="px-3 py-1.5 rounded-full hover:text-[#0B1714] hover:bg-[#EBF5EF]/70 transition-colors"
@@ -365,13 +351,14 @@ export function PublicHeader() {
         </div>
       </div>
 
-      {/* Desktop Glass Dropdown Panel */}
+      {/* Desktop Glass Dropdown Panel (floating overlay — never pushes page content down) */}
       {activeDropdown && (
-        <div
-          onMouseEnter={() => openMenu(activeDropdown)}
-          onMouseLeave={scheduleClose}
-          className="hidden lg:block max-w-4xl mx-auto mt-2.5 rounded-3xl bg-white/90 backdrop-blur-xl border border-white/60 p-5 shadow-[0_20px_50px_rgba(0,45,35,0.12)] ring-1 ring-[#002D23]/5 pointer-events-auto"
-        >
+        <div className="hidden lg:block absolute left-0 right-0 top-full pt-2.5 px-3.5 sm:px-6 lg:px-8 pointer-events-none">
+          <div
+            onMouseEnter={() => openMenu(activeDropdown)}
+            onMouseLeave={scheduleClose}
+            className="max-w-4xl mx-auto rounded-3xl bg-white/95 backdrop-blur-xl border border-white/60 p-5 shadow-[0_20px_50px_rgba(0,45,35,0.12)] ring-1 ring-[#002D23]/5 pointer-events-auto"
+          >
           <div className="grid grid-cols-2 xl:grid-cols-3 gap-2">
             {currentItems.map((item) => {
               const Icon = item.icon;
@@ -397,12 +384,14 @@ export function PublicHeader() {
               );
             })}
           </div>
+          </div>
         </div>
       )}
 
-      {/* Mobile Hamburger Drawer */}
+      {/* Mobile Hamburger Drawer (floating overlay) */}
       {open && (
-        <div className="lg:hidden max-w-6xl mx-auto mt-2 rounded-3xl bg-white/95 backdrop-blur-xl border border-[#DCE7E1] shadow-2xl p-4 space-y-2 text-sm font-medium text-[#0B1714] pointer-events-auto max-h-[80vh] overflow-y-auto">
+        <div className="lg:hidden absolute left-0 right-0 top-full pt-2 px-3.5 sm:px-6 pointer-events-none">
+          <div className="max-w-6xl mx-auto rounded-3xl bg-white/95 backdrop-blur-xl border border-[#DCE7E1] shadow-2xl p-4 space-y-2 text-sm font-medium text-[#0B1714] pointer-events-auto max-h-[80vh] overflow-y-auto">
           <Link
             href="/"
             onClick={() => setOpen(false)}
@@ -478,13 +467,6 @@ export function PublicHeader() {
             Pricing
           </Link>
           <Link
-            href="/download"
-            onClick={() => setOpen(false)}
-            className="block px-3.5 py-2.5 rounded-xl hover:bg-[#EBF5EF] font-semibold"
-          >
-            Download
-          </Link>
-          <Link
             href="/contact"
             onClick={() => setOpen(false)}
             className="block px-3.5 py-2.5 rounded-xl hover:bg-[#EBF5EF] font-semibold"
@@ -507,6 +489,7 @@ export function PublicHeader() {
             >
               Get started free
             </Link>
+          </div>
           </div>
         </div>
       )}

@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useState } from "react";
+import React, { useEffect, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { motion } from "framer-motion";
@@ -17,6 +17,22 @@ export default function LoginPage() {
   const [password, setPassword] = useState("");
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
+
+  // Auto re-login if this IP has an active authenticated session
+  useEffect(() => {
+    let cancelled = false;
+    fetch("/api/auth/ip-session")
+      .then((r) => r.json())
+      .then((d) => {
+        if (!cancelled && d?.authenticated && d?.session) {
+          router.replace(`/dashboard?code=${org.tenant_code}`);
+        }
+      })
+      .catch(() => {});
+    return () => {
+      cancelled = true;
+    };
+  }, [org.tenant_code, router]);
 
   const handleLogin = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -45,6 +61,17 @@ export default function LoginPage() {
           return;
         }
       }
+
+      await fetch("/api/auth/ip-session", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          email: email.trim(),
+          name: data.account?.ownerName || "Owner",
+          role: data.account?.role || "owner",
+          tenant_code: org.tenant_code,
+        }),
+      }).catch(() => {});
 
       router.push(`/dashboard?code=${org.tenant_code}`);
     } catch {

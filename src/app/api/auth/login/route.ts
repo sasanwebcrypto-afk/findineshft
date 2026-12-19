@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { hashPassword, readAccounts } from "@/lib/authStore";
+import { readAdminTenants } from "@/lib/tenantAdminStore";
 
 export async function POST(req: NextRequest) {
   try {
@@ -12,6 +13,20 @@ export async function POST(req: NextRequest) {
       return NextResponse.json(
         { ok: false, error: "Email and password are required." },
         { status: 400 }
+      );
+    }
+
+    const blockedTenant = readAdminTenants().find(
+      (t) => t.email.toLowerCase() === cleanEmail && t.blocked
+    );
+    if (blockedTenant) {
+      return NextResponse.json(
+        {
+          ok: false,
+          error:
+            "Your account has been blocked by Findine Admin. Contact support at 7359399121.",
+        },
+        { status: 403 }
       );
     }
 
@@ -32,7 +47,12 @@ export async function POST(req: NextRequest) {
       }
       return NextResponse.json({
         ok: true,
-        account: { email: rec.email, ownerName: rec.ownerName, restName: rec.restName },
+        account: {
+          email: rec.email,
+          ownerName: rec.ownerName,
+          restName: rec.restName,
+          role: rec.role || "owner",
+        },
       });
     }
 

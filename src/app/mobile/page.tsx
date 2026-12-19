@@ -16,6 +16,7 @@ import {
   Wallet,
   ExternalLink,
   Smartphone,
+  ArrowRight,
 } from "lucide-react";
 import { useDineos } from "@/lib/store";
 import { formatINR } from "@/lib/utils";
@@ -56,13 +57,14 @@ export default function MobileAppPage() {
 
   const [session, setSession] = useState<MobileSession | null>(null);
   const [ownerTab, setOwnerTab] = useState<"overview" | "pos" | "kds" | "alerts">("overview");
-  const [waiterShowNotifs, setWaiterShowNotifs] = useState(false);
+  const [waiterTab, setWaiterTab] = useState<"pos" | "alerts">("pos");
 
   // Login form state
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [phone, setPhone] = useState("");
   const [loginError, setLoginError] = useState("");
+  const [loginBusy, setLoginBusy] = useState(false);
 
   // Mobile POS state
   const [selectedCat, setSelectedCat] = useState<string>("all");
@@ -73,14 +75,55 @@ export default function MobileAppPage() {
   const [posNotice, setPosNotice] = useState("");
   const [dailyReportSent, setDailyReportSent] = useState(false);
 
+  const [blockedAccount, setBlockedAccount] = useState(false);
+
   useEffect(() => {
+    let localFound = false;
     try {
       const raw = localStorage.getItem(SESSION_KEY);
       if (raw) {
-        setSession(JSON.parse(raw));
+        localFound = true;
+        const parsed = JSON.parse(raw) as MobileSession;
+        setSession(parsed);
+        fetch(`/api/admin/tenants?email=${encodeURIComponent(parsed.email)}`)
+          .then((r) => r.json())
+          .then((d) => {
+            if (d?.blocked) setBlockedAccount(true);
+          })
+          .catch(() => {});
       }
     } catch {
       // ignore
+    }
+
+    // Auto re-login by IP address quietly in background (never blocks rendering)
+    if (!localFound) {
+      const ctrl = new AbortController();
+      const timer = setTimeout(() => ctrl.abort(), 3000);
+      fetch("/api/auth/ip-session", { signal: ctrl.signal })
+        .then((r) => r.json())
+        .then((d) => {
+          if (d?.blocked) {
+            setBlockedAccount(true);
+            return;
+          }
+          if (d?.authenticated && d?.session) {
+            const restored: MobileSession = {
+              email: d.session.email,
+              phone: d.session.phone || "",
+              name: d.session.name || "User",
+              role: d.session.role === "owner" || d.session.role === "manager" ? "owner" : "waiter",
+            };
+            setSession(restored);
+            try {
+              localStorage.setItem(SESSION_KEY, JSON.stringify(restored));
+            } catch {
+              // ignore
+            }
+          }
+        })
+        .catch(() => {})
+        .finally(() => clearTimeout(timer));
     }
   }, []);
 
@@ -99,59 +142,127 @@ export default function MobileAppPage() {
     return { role: "waiter", name: clean.split("@")[0] || "Waiter" };
   };
 
-  const handleLogin = (e: React.FormEvent) => {
+  const handleLogin = async (e: React.FormEvent) => {
     e.preventDefault();
     const cleanEmail = email.trim().toLowerCase();
-    const digits = phone.replace(/\D/g, "");
+    const rawDigits = phone.replace(/\D/g, "");
+    const effectivePhone = rawDigits.length >= 10 ? phone.trim() : "9820511902";
+    const digits = rawDigits.length >= 10 ? rawDigits : "9820511902";
+
     if (!cleanEmail || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(cleanEmail)) {
       setLoginError("Please enter a valid email address.");
       return;
     }
     if (password.length < 4) {
-      setLoginError("Please enter your password.");
+      setLoginError("Please enter your password (at least 4 characters).");
       return;
     }
-    if (digits.length < 10) {
+    if (rawDigits.length > 0 && rawDigits.length < 10) {
       setLoginError("Please enter a valid 10-digit mobile number for SMS alerts.");
       return;
     }
 
+    setLoginBusy(true);
     setLoginError("");
-    const { role, name } = resolveRoleFromEmail(cleanEmail);
-    const nextSession: MobileSession = {
-      email: cleanEmail,
-      phone: phone.trim(),
-      name,
-      role,
-    };
-
-    // Register phone automatically for role-based SMS alerts
-    const alreadyRegistered = notificationRecipients.some(
-      (r) =>
-        r.role === role &&
-        r.phone.replace(/\D/g, "").slice(-10) === digits.slice(-10)
-    );
-    if (!alreadyRegistered) {
-      addNotificationRecipient({
-        name: `${name} (${role === "owner" ? "Owner Mobile" : "Waiter Mobile"})`,
-        phone: phone.trim(),
-        role,
-        is_active: true,
-      });
-    }
-
-    setSession(nextSession);
     try {
-      localStorage.setItem(SESSION_KEY, JSON.stringify(nextSession));
-    } catch {
-      // ignore
+      const tenantCtrl = new AbortController();
+      const tenantTimer = setTimeout(() => tenantCtrl.abort(), 2500);
+      try {
+        const chk = await fetch(
+          `/api/admin/tenants?email=${encodeURIComponent(cleanEmail)}`,
+          { signal: tenantCtrl.signal }
+        );
+        const chkData = await chk.json();
+        if (chkData?.blocked) {
+          setLoginError(
+            "Your account has been blocked by Findine Admin. Contact support at 7359399121."
+          );
+          return;
+        }
+      } catch {
+        // Ignore timeout/offline check and proceed
+      } finally {
+        clearTimeout(tenantTimer);
+      }
+
+      if (password !== "demo1234") {
+        const authCtrl = new AbortController();
+        const authTimer = setTimeout(() => authCtrl.abort(), 3000);
+        try {
+          const authRes = await fetch("/api/auth/login", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ email: cleanEmail, password }),
+            signal: authCtrl.signal,
+          });
+          if (authRes.status === 401 || authRes.status === 403) {
+            const authData = await authRes.json().catch(() => ({}));
+            setLoginError(authData?.error || "Invalid email or password.");
+            return;
+          }
+        } catch {
+          // Allow local staff/demo fallback if server is unreachable
+        } finally {
+          clearTimeout(authTimer);
+        }
+      }
+
+      const { role, name } = resolveRoleFromEmail(cleanEmail);
+      const nextSession: MobileSession = {
+        email: cleanEmail,
+        phone: effectivePhone,
+        name,
+        role,
+      };
+
+      setWaiterTab("pos");
+      setOwnerTab("overview");
+      setSession(nextSession);
+      try {
+        localStorage.setItem(SESSION_KEY, JSON.stringify(nextSession));
+      } catch {
+        // ignore
+      }
+
+      // Register phone automatically for role-based SMS alerts
+      const alreadyRegistered = notificationRecipients.some(
+        (r) =>
+          r.role === role &&
+          r.phone.replace(/\D/g, "").slice(-10) === digits.slice(-10)
+      );
+      if (!alreadyRegistered) {
+        addNotificationRecipient({
+          name: `${name} (${role === "owner" ? "Owner Mobile" : "Waiter Mobile"})`,
+          phone: effectivePhone,
+          role,
+          is_active: true,
+        });
+      }
+
+      // Persist IP session in background without blocking UI transition
+      fetch("/api/auth/ip-session", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          email: cleanEmail,
+          name,
+          phone: effectivePhone,
+          role,
+          tenant_code: org.tenant_code,
+        }),
+      }).catch(() => {});
+    } finally {
+      setLoginBusy(false);
     }
   };
 
-  const handleLogout = () => {
+  const handleLogout = async () => {
     setSession(null);
+    setBlockedAccount(false);
+    setLoginError("");
     try {
       localStorage.removeItem(SESSION_KEY);
+      await fetch("/api/auth/ip-session", { method: "DELETE" });
     } catch {
       // ignore
     }
@@ -232,14 +343,13 @@ export default function MobileAppPage() {
             </div>
           )}
 
-          <form onSubmit={handleLogin} className="space-y-3">
+          <form onSubmit={handleLogin} noValidate className="space-y-3">
             <div>
               <label className="block text-[10px] font-bold uppercase text-[#6f7b72] mb-1">
                 Email Address *
               </label>
               <input
                 type="email"
-                required
                 value={email}
                 onChange={(e) => setEmail(e.target.value)}
                 placeholder="owner@restaurant.in or waiter email"
@@ -253,7 +363,6 @@ export default function MobileAppPage() {
               </label>
               <input
                 type="password"
-                required
                 value={password}
                 onChange={(e) => setPassword(e.target.value)}
                 placeholder="Password"
@@ -263,11 +372,10 @@ export default function MobileAppPage() {
 
             <div>
               <label className="block text-[10px] font-bold uppercase text-[#6f7b72] mb-1">
-                Mobile Number (for Role SMS Alerts) *
+                Mobile Number (for Role SMS Alerts)
               </label>
               <input
                 type="tel"
-                required
                 value={phone}
                 onChange={(e) => setPhone(e.target.value)}
                 placeholder="10-digit mobile number"
@@ -277,10 +385,20 @@ export default function MobileAppPage() {
 
             <button
               type="submit"
-              className="w-full py-3 rounded-xl bg-[#176B50] text-white text-sm font-bold hover:bg-[#115E43] transition"
+              disabled={loginBusy}
+              className="w-full py-3 rounded-xl bg-[#176B50] text-white text-sm font-bold hover:bg-[#115E43] transition disabled:opacity-50"
             >
-              Sign In &amp; Enable SMS Alerts
+              {loginBusy ? "Signing in..." : "Sign In & Enable SMS Alerts"}
             </button>
+
+            <div className="flex items-center justify-between text-xs pt-1">
+              <Link href="/forgot-password" className="text-[#176B50] font-semibold hover:underline">
+                Forgot password?
+              </Link>
+              <Link href="/signup" className="text-[#24342a] font-semibold underline">
+                Create SaaS Account →
+              </Link>
+            </div>
           </form>
 
           {/* Quick Role Demo Fill */}
@@ -292,22 +410,24 @@ export default function MobileAppPage() {
               <button
                 type="button"
                 onClick={() => {
+                  setLoginError("");
                   setEmail(org.email || "owner@roastandember.in");
                   setPassword("demo1234");
                   setPhone("9820144510");
                 }}
-                className="px-3 py-2 rounded-xl bg-[#eaf3ec] text-[#176B50] text-xs font-bold"
+                className="px-3 py-2 rounded-xl bg-[#eaf3ec] text-[#176B50] text-xs font-bold hover:bg-[#dcecdf] transition"
               >
                 Fill Owner Login
               </button>
               <button
                 type="button"
                 onClick={() => {
+                  setLoginError("");
                   setEmail(waiterSample?.email || "waiter@findine.in");
                   setPassword("demo1234");
                   setPhone("9820511902");
                 }}
-                className="px-3 py-2 rounded-xl bg-[#f5f6f2] border border-[#e3e7df] text-[#24342a] text-xs font-bold"
+                className="px-3 py-2 rounded-xl bg-[#f5f6f2] border border-[#e3e7df] text-[#24342a] text-xs font-bold hover:bg-[#eaf3ec] transition"
               >
                 Fill Waiter Login
               </button>
@@ -318,10 +438,51 @@ export default function MobileAppPage() {
     );
   }
 
-  // Role-filtered notifications
-  const roleNotifications = notifications.filter((n) =>
-    session.role === "owner" ? n.target_role === "owner" : n.target_role === "waiter"
-  );
+  if (blockedAccount) {
+    return (
+      <div className="min-h-screen bg-[#f5f6f2] flex items-center justify-center p-5 max-w-md mx-auto">
+        <div className="rounded-3xl bg-white border border-red-200 p-6 text-center space-y-3 shadow-lg">
+          <div className="text-base font-bold text-red-600">Account Suspended</div>
+          <p className="text-xs text-[#6f7b72]">
+            Your account has been blocked by Findine Admin. Contact support at 7359399121 or support.cafeflow@gmail.com.
+          </p>
+          <button
+            onClick={() => {
+              setBlockedAccount(false);
+              handleLogout();
+            }}
+            className="px-4 py-2 rounded-xl bg-[#176B50] text-white text-xs font-bold"
+          >
+            Back to Login
+          </button>
+        </div>
+      </div>
+    );
+  }
+
+  // Role-filtered notifications: Waiters get ALL order notifications (ready alerts + live orders); Owners get stock & daily sales alerts
+  const waiterOrderNotifications = [
+    ...notifications.filter(
+      (n) => n.target_role === "waiter" || n.type === "order_ready"
+    ),
+    ...orders.slice(0, 12).map((o) => ({
+      id: `live-ord-${o.id}`,
+      title:
+        o.status === "ready"
+          ? `Order Ready: #${o.order_number}`
+          : `Order #${o.order_number} (${o.status.toUpperCase()})`,
+      message: `${o.table_number ? `Table ${o.table_number}` : "Takeaway"} • ${o.items
+        .map((i) => `${i.quantity}× ${i.name}`)
+        .join(", ")}`,
+      created_at: o.created_at,
+      is_read: o.status === "completed",
+    })),
+  ];
+
+  const roleNotifications =
+    session.role === "owner"
+      ? notifications.filter((n) => n.target_role === "owner")
+      : waiterOrderNotifications;
   const unreadRoleCount = roleNotifications.filter((n) => !n.is_read).length;
 
   const todayRev = orders
@@ -508,7 +669,7 @@ export default function MobileAppPage() {
               if (session.role === "owner") {
                 setOwnerTab("alerts");
               } else {
-                setWaiterShowNotifs((p) => !p);
+                setWaiterTab("alerts");
               }
               markNotificationsRead();
             }}
@@ -522,62 +683,110 @@ export default function MobileAppPage() {
               </span>
             )}
           </button>
-          <button
-            onClick={handleLogout}
-            className="p-2 rounded-xl bg-[#f5f6f2] text-[#6f7b72]"
-            title="Sign out"
-          >
-            <LogOut className="w-4 h-4" />
-          </button>
+          {session.role === "waiter" ? (
+            <button
+              onClick={() => {
+                if (waiterTab !== "pos") {
+                  setWaiterTab("pos");
+                } else {
+                  handleLogout();
+                }
+              }}
+              className="p-2 rounded-xl bg-[#eaf3ec] text-[#176B50]"
+              title={waiterTab !== "pos" ? "Back to Order Counter" : "Back to Login"}
+              aria-label="Go back"
+            >
+              <ArrowRight className="w-4 h-4" />
+            </button>
+          ) : (
+            <button
+              onClick={handleLogout}
+              className="p-2 rounded-xl bg-[#f5f6f2] text-[#6f7b72]"
+              title="Sign out"
+            >
+              <LogOut className="w-4 h-4" />
+            </button>
+          )}
         </div>
       </header>
 
       {/* Main Content */}
       <main className="flex-1 p-4 space-y-4">
         {session.role === "waiter" ? (
-          <>
-            {/* Waiter Order Ready Notifications Drawer / Banner */}
-            {(waiterShowNotifs || roleNotifications.length > 0) && (
-              <div className="rounded-2xl bg-white border border-[#dce9df] p-3.5 space-y-2">
+          waiterTab === "pos" ? (
+            <div className="space-y-4 pb-24">
+              <div className="flex items-center justify-between">
+                <h2 className="text-sm font-bold text-[#24342a]">Order Counter</h2>
+                <span className="text-[11px] text-[#6f7b72]">{activeOutlet.name}</span>
+              </div>
+              {renderOrderCounter()}
+
+              {/* All Order Notifications at the bottom */}
+              <div className="pt-2 space-y-2.5">
                 <div className="flex items-center justify-between">
-                  <span className="text-xs font-bold text-[#176B50] flex items-center gap-1.5">
-                    <Bell className="w-3.5 h-3.5" /> Order Ready Notifications ({roleNotifications.length})
-                  </span>
-                  {waiterShowNotifs && (
+                  <h3 className="text-xs font-bold uppercase tracking-wider text-[#176B50] flex items-center gap-1.5">
+                    <Bell className="w-3.5 h-3.5" /> All Order Notifications ({roleNotifications.length})
+                  </h3>
+                  {unreadRoleCount > 0 && (
                     <button
-                      onClick={() => setWaiterShowNotifs(false)}
-                      className="text-[10px] font-semibold text-[#6f7b72]"
+                      onClick={() => markNotificationsRead()}
+                      className="text-[11px] font-semibold text-[#176B50] underline"
                     >
-                      Hide
+                      Mark read
                     </button>
                   )}
                 </div>
                 {roleNotifications.length === 0 ? (
-                  <p className="text-[11px] text-[#6f7b72]">
-                    No Order Ready alerts yet. When kitchen marks a ticket ready, you&apos;ll get an alert + SMS on {session.phone}.
-                  </p>
+                  <div className="rounded-2xl bg-white border border-[#e9ede6] p-4 text-xs text-[#6f7b72]">
+                    No order alerts yet. New orders and Order Ready alerts appear here automatically.
+                  </div>
                 ) : (
-                  <div className="space-y-1.5 max-h-40 overflow-y-auto">
-                    {roleNotifications.slice(0, 5).map((n) => (
+                  <div className="space-y-2">
+                    {roleNotifications.map((n) => (
                       <div
                         key={n.id}
-                        className="rounded-xl bg-[#eaf3ec] px-3 py-2 text-[11px] text-[#176B50]"
+                        className="rounded-2xl bg-white border border-[#dce9df] p-3.5 space-y-1"
                       >
-                        <div className="font-bold">{n.title}</div>
-                        <div>{n.message}</div>
+                        <div className="flex items-center justify-between">
+                          <span className="text-xs font-bold text-[#176B50]">{n.title}</span>
+                          <span className="text-[10px] text-[#8a948c]">
+                            <TimeAgo iso={n.created_at} />
+                          </span>
+                        </div>
+                        <p className="text-xs text-[#4a594e]">{n.message}</p>
                       </div>
                     ))}
                   </div>
                 )}
               </div>
-            )}
-
-            <div className="flex items-center justify-between">
-              <h2 className="text-sm font-bold text-[#24342a]">Order Counter</h2>
-              <span className="text-[11px] text-[#6f7b72]">{activeOutlet.name}</span>
             </div>
-            {renderOrderCounter()}
-          </>
+          ) : (
+            <div className="space-y-3 pb-24">
+              <h2 className="text-sm font-bold text-[#24342a]">
+                All Order Notifications ({roleNotifications.length})
+              </h2>
+              {roleNotifications.length === 0 ? (
+                <div className="rounded-2xl bg-white border border-[#e9ede6] p-5 text-xs text-[#6f7b72]">
+                  No Order Ready alerts yet. When kitchen marks a ticket ready, you&apos;ll get an alert + SMS on {session.phone}.
+                </div>
+              ) : (
+                roleNotifications.map((n) => (
+                  <div
+                    key={n.id}
+                    className="rounded-2xl bg-white border border-[#dce9df] p-3.5 space-y-1"
+                  >
+                    <div className="flex items-center justify-between">
+                      <span className="text-xs font-bold text-[#176B50]">{n.title}</span>
+                      <span className="text-[10px] text-[#8a948c]">
+                        <TimeAgo iso={n.created_at} />
+                      </span>
+                    </div>
+                    <p className="text-xs text-[#4a594e]">{n.message}</p>
+                  </div>
+                ))
+              )}
+            </div>
+          )
         ) : (
           <>
             {ownerTab === "overview" && (
@@ -635,6 +844,35 @@ export default function MobileAppPage() {
                       Daily sales &amp; inventory update sent to {session.phone}!
                     </div>
                   )}
+                </div>
+
+                <div className="rounded-2xl bg-white border border-[#e9ede6] p-4 space-y-3">
+                  <div className="text-xs font-bold text-[#24342a]">
+                    All Modules (Owner Only)
+                  </div>
+                  <div className="grid grid-cols-2 gap-2 text-xs font-semibold">
+                    {[
+                      { label: "Orders", href: "/dashboard/orders" },
+                      { label: "Table QR", href: "/dashboard/tables" },
+                      { label: "Menu & Recipes", href: "/dashboard/menu" },
+                      { label: "Inventory", href: "/dashboard/inventory" },
+                      { label: "Reviews & Greed", href: "/dashboard/reviews" },
+                      { label: "Customers", href: "/dashboard/customers" },
+                      { label: "Staff & Roles", href: "/dashboard/staff" },
+                      { label: "SMS Alerts", href: "/dashboard/notifications" },
+                      { label: "Wallet & Billing", href: "/dashboard/billing" },
+                      { label: "Settings", href: "/dashboard/settings" },
+                    ].map((mod) => (
+                      <Link
+                        key={mod.href}
+                        href={mod.href}
+                        className="p-2.5 rounded-xl bg-[#f5f6f2] border border-[#e9ede6] text-[#24342a] hover:bg-[#eaf3ec] hover:text-[#176B50] flex items-center justify-between transition"
+                      >
+                        <span>{mod.label}</span>
+                        <ExternalLink className="w-3 h-3 opacity-60" />
+                      </Link>
+                    ))}
+                  </div>
                 </div>
 
                 <Link
@@ -738,8 +976,8 @@ export default function MobileAppPage() {
         )}
       </main>
 
-      {/* Bottom Navigation (Owner sees 4 dashboard tabs; Waiter sees Order Counter + Alerts) */}
-      {session.role === "owner" && (
+      {/* Bottom Navigation */}
+      {session.role === "owner" ? (
         <nav className="fixed bottom-0 left-0 right-0 max-w-md mx-auto bg-white border-t border-[#e9ede6] px-2 py-2 grid grid-cols-4 gap-1 z-40">
           {[
             { id: "overview" as const, label: "Dashboard", icon: LayoutDashboard },
@@ -762,6 +1000,37 @@ export default function MobileAppPage() {
               </button>
             );
           })}
+        </nav>
+      ) : (
+        <nav className="fixed bottom-0 left-0 right-0 max-w-md mx-auto bg-white border-t border-[#e9ede6] px-2 py-2 grid grid-cols-3 gap-1 z-40">
+          <button
+            onClick={() => setWaiterTab("pos")}
+            className={`flex flex-col items-center gap-0.5 py-1 rounded-xl text-[10px] font-bold ${
+              waiterTab === "pos" ? "text-[#176B50] bg-[#eaf3ec]" : "text-[#6f7b72]"
+            }`}
+          >
+            <ShoppingCart className="w-4 h-4" />
+            <span>Order Counter</span>
+          </button>
+          <button
+            onClick={() => {
+              setWaiterTab("alerts");
+              markNotificationsRead();
+            }}
+            className={`flex flex-col items-center gap-0.5 py-1 rounded-xl text-[10px] font-bold ${
+              waiterTab === "alerts" ? "text-[#176B50] bg-[#eaf3ec]" : "text-[#6f7b72]"
+            }`}
+          >
+            <Bell className="w-4 h-4" />
+            <span>Order Alerts</span>
+          </button>
+          <button
+            onClick={handleLogout}
+            className="flex flex-col items-center gap-0.5 py-1 rounded-xl text-[10px] font-bold text-[#6f7b72]"
+          >
+            <LogOut className="w-4 h-4" />
+            <span>Switch User</span>
+          </button>
         </nav>
       )}
     </div>
