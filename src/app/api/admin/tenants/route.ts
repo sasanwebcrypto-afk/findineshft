@@ -1,14 +1,61 @@
 import { NextRequest, NextResponse } from "next/server";
+import fs from "fs";
+import path from "path";
 import {
+  listAdminTenantsDb,
+  upsertAdminTenantDb,
+  writeAdminTenantsDb,
   readAdminTenants,
-  upsertAdminTenant,
-  writeAdminTenants,
 } from "@/lib/tenantAdminStore";
+import { listAccountsDb } from "@/lib/authStore";
+import { readAllPaymentConfigs } from "@/app/api/payments/config/route";
+import { getSupabaseAdmin } from "@/lib/supabase/admin";
+
+function readTenantStatesMap(): Record<
+  string,
+  {
+    outlets?: unknown[];
+    menuItems?: unknown[];
+    orders?: unknown[];
+    customers?: unknown[];
+    tables?: unknown[];
+  }
+> {
+  try {
+    const file = path.join(process.cwd(), ".findine-tenant-states.json");
+    if (!fs.existsSync(file)) return {};
+    return JSON.parse(fs.readFileSync(file, "utf8")) || {};
+  } catch {
+    return {};
+  }
+}
 
 export async function GET(req: NextRequest) {
   const email = req.nextUrl.searchParams.get("email")?.trim().toLowerCase();
   const code = req.nextUrl.searchParams.get("tenant_code")?.trim().toUpperCase();
-  const tenants = readAdminTenants();
+  let tenants = await listAdminTenantsDb();
+
+  // Ensure all verified accounts appear in Admin
+  const accounts = (await listAccountsDb()).filter((a) => a.verified);
+  for (const a of accounts) {
+    const exists = tenants.some(
+      (t) =>
+        t.email.toLowerCase() === a.email.toLowerCase() ||
+        (a.tenant_code && t.tenant_code.toUpperCase() === a.tenant_code.toUpperCase())
+    );
+    if (!exists && a.tenant_code) {
+      const created = await upsertAdminTenantDb({
+        id: a.org_id,
+        tenant_code: a.tenant_code,
+        restaurant_name: a.restName,
+        owner_name: a.ownerName,
+        email: a.email,
+        phone: a.phone,
+        city: a.city,
+      });
+      tenants = [...tenants, created];
+    }
+  }
 
   if (email || code) {
     const match = tenants.find(
@@ -24,7 +71,53 @@ export async function GET(req: NextRequest) {
     });
   }
 
-  return NextResponse.json({ ok: true, tenants });
+  let statesMap = readTenantStatesMap();
+  let payConfigs = readAllPaymentConfigs();
+  const sb = getSupabaseAdmin();
+  if (sb) {
+    try {
+      const [{ data: stRows }, { data: payRows }] = await Promise.all([
+        sb.from("findine_tenant_states").select("tenant_code, state"),
+        sb.from("findine_payment_configs").select("*"),
+      ]);
+      if (Array.isArray(stRows) && stRows.length > 0) {
+        const dbStates: typeof statesMap = {};
+        for (const r of stRows) {
+          if (r.tenant_code && r.state) dbStates[String(r.tenant_code).toUpperCase()] = r.state;
+        }
+        statesMap = { ...statesMap, ...dbStates };
+      }
+      if (Array.isArray(payRows) && payRows.length > 0) {
+        const dbPay: typeof payConfigs = {};
+        for (const p of payRows) {
+          if (p.org_id) dbPay[String(p.org_id)] = p;
+        }
+        payConfigs = { ...payConfigs, ...dbPay };
+      }
+    } catch {
+      // fallback to local
+    }
+  }
+  const enriched = tenants.map((t) => {
+    const st = statesMap[t.tenant_code?.toUpperCase()] || {};
+    const payCfg =
+      payConfigs[t.id] ||
+      Object.values(payConfigs).find(
+        (p) => p.tenant_code?.toUpperCase() === t.tenant_code?.toUpperCase()
+      );
+    return {
+      ...t,
+      branches_count: Array.isArray(st.outlets) ? st.outlets.length : 1,
+      menu_items_count: Array.isArray(st.menuItems) ? st.menuItems.length : 0,
+      tables_count: Array.isArray(st.tables) ? st.tables.length : 0,
+      customers_count: Array.isArray(st.customers) ? st.customers.length : 0,
+      live_orders_count: Array.isArray(st.orders) ? st.orders.length : t.total_orders,
+      upi_vpa: payCfg?.upi_vpa || "",
+      upi_enabled: Boolean(payCfg?.enabled && payCfg?.upi_vpa),
+    };
+  });
+
+  return NextResponse.json({ ok: true, tenants: enriched });
 }
 
 export async function POST(req: NextRequest) {
@@ -36,7 +129,7 @@ export async function POST(req: NextRequest) {
         { status: 400 }
       );
     }
-    const tenant = upsertAdminTenant(body);
+    const tenant = await upsertAdminTenantDb(body);
     return NextResponse.json({ ok: true, tenant });
   } catch (err) {
     return NextResponse.json(
@@ -62,7 +155,7 @@ export async function PATCH(req: NextRequest) {
       return NextResponse.json({ ok: false, error: "id is required" }, { status: 400 });
     }
 
-    const tenants = readAdminTenants();
+    const tenants = await listAdminTenantsDb();
     let updatedTenant = null;
     const next = tenants.map((t) => {
       if (t.id !== id) return t;
@@ -92,7 +185,7 @@ export async function PATCH(req: NextRequest) {
     if (!updatedTenant) {
       return NextResponse.json({ ok: false, error: "Tenant not found" }, { status: 404 });
     }
-    writeAdminTenants(next);
+    await writeAdminTenantsDb(next);
     return NextResponse.json({ ok: true, tenant: updatedTenant });
   } catch (err) {
     return NextResponse.json(

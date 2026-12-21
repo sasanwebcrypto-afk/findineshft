@@ -179,7 +179,7 @@
   font-weight: 600;
   margin: 2px 0;
   text-align: left;
-  transition: 0.18s;
+  transition: background-color 0.12s ease, color 0.12s ease;
   text-decoration: none;
 }
 .nav-link:hover {

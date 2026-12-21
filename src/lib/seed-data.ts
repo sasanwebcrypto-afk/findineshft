@@ -19,415 +19,51 @@ import type {
 } from "@/types/dineos";
 
 export const SEED_ORG: Organization = {
-  id: "org-1",
-  name: "Roast & Ember Bistro",
-  slug: "roast-ember",
-  tenant_code: "DN-104829",
-  business_category: "Cafe & Bistro",
-  gstin: "27AABCR1234F1Z5",
-  fssai_license: "11523098000412",
-  phone: "+91 98201 44510",
-  email: "owner@roastandember.in",
-  onboarding_step: 12,
-  onboarding_completed: true,
-  created_at: "2026-12-01T08:00:00Z",
+  id: "org-new",
+  name: "My Restaurant",
+  slug: "my-restaurant",
+  tenant_code: "FN-000000",
+  business_category: "Cafe & Restaurant",
+  gstin: "",
+  fssai_license: "",
+  phone: "",
+  email: "",
+  onboarding_step: 1,
+  onboarding_completed: false,
+  created_at: new Date().toISOString(),
 };
 
 export const SEED_OUTLETS: Outlet[] = [
   {
-    id: "outlet-1",
-    organization_id: "org-1",
-    name: "Bandra West Flagship",
-    address: "14th Road, Khar-Bandra Link, Mumbai 400050",
-    city: "Mumbai",
-    phone: "+91 98201 44510",
-    gstin: "27AABCR1234F1Z5",
+    id: "outlet-main",
+    organization_id: "org-new",
+    name: "Main Branch",
+    address: "",
+    city: "",
+    phone: "",
+    gstin: "",
     cgst_rate: 2.5,
     sgst_rate: 2.5,
     igst_rate: 5.0,
     tax_inclusive: false,
-    upi_id: "roastember@okicici",
-    printer_width: "80mm",
-    is_active: true,
-  },
-  {
-    id: "outlet-2",
-    organization_id: "org-1",
-    name: "Indiranagar Roastery",
-    address: "100 Feet Road, Indiranagar, Bengaluru 560038",
-    city: "Bengaluru",
-    phone: "+91 98450 88211",
-    gstin: "29AABCR1234F1Z1",
-    cgst_rate: 2.5,
-    sgst_rate: 2.5,
-    igst_rate: 5.0,
-    tax_inclusive: false,
-    upi_id: "roastblr@okicici",
+    upi_id: "",
     printer_width: "80mm",
     is_active: true,
   },
 ];
 
-export const SEED_CATEGORIES: MenuCategory[] = [
-  { id: "cat-1", organization_id: "org-1", outlet_id: "outlet-1", name: "Specialty Coffee", description: "Single-origin espresso & pour-overs", sort_order: 1, is_active: true },
-  { id: "cat-2", organization_id: "org-1", outlet_id: "outlet-1", name: "Cold Brew & Iced", description: "Slow-steeped & craft cold beverages", sort_order: 2, is_active: true },
-  { id: "cat-3", organization_id: "org-1", outlet_id: "outlet-1", name: "Artisan Kitchen", description: "Sourdough toasts, bowls & plates", sort_order: 3, is_active: true },
-  { id: "cat-4", organization_id: "org-1", outlet_id: "outlet-1", name: "Bakery & Desserts", description: "Freshly baked croissants & cakes", sort_order: 4, is_active: true },
-];
-
-export const SEED_ADDONS: ProductAddon[] = [
-  { id: "addon-1", organization_id: "org-1", name: "Oat Milk", price: 50, is_active: true },
-  { id: "addon-2", organization_id: "org-1", name: "Extra Espresso Shot", price: 60, is_active: true },
-  { id: "addon-3", organization_id: "org-1", name: "Hazelnut Syrup", price: 40, is_active: true },
-  { id: "addon-4", organization_id: "org-1", name: "Truffle Oil Drizzle", price: 75, is_active: true },
-];
-
-export const SEED_MENU_ITEMS: MenuItem[] = [
-  {
-    id: "item-1",
-    organization_id: "org-1",
-    outlet_id: "outlet-1",
-    category_id: "cat-1",
-    name: "Signature Cortado",
-    description: "Double ristretto with equal parts velvety steamed milk",
-    price: 220,
-    cost_price: 55,
-    image_url: "https://images.unsplash.com/photo-1514432324607-a09d9b4aefdd?w=400&q=80",
-    veg_type: "veg",
-    hsn_code: "996331",
-    tax_rate: 5,
-    kitchen_station: "Espresso Bar",
-    prep_time_mins: 5,
-    is_available: true,
-    is_featured: true,
-    variants: [
-      { id: "var-1a", menu_item_id: "item-1", name: "Regular (180ml)", price_delta: 0, is_default: true },
-      { id: "var-1b", menu_item_id: "item-1", name: "Double (240ml)", price_delta: 50, is_default: false },
-    ],
-    addon_ids: ["addon-1", "addon-2", "addon-3"],
-  },
-  {
-    id: "item-2",
-    organization_id: "org-1",
-    outlet_id: "outlet-1",
-    category_id: "cat-2",
-    name: "Vietnamese Iced Brew",
-    description: "18-hour cold brew over condensed milk & ice",
-    price: 260,
-    cost_price: 65,
-    image_url: "https://images.unsplash.com/photo-1461023058943-07fcbe16d735?w=400&q=80",
-    veg_type: "veg",
-    hsn_code: "996331",
-    tax_rate: 5,
-    kitchen_station: "Cold Bar",
-    prep_time_mins: 4,
-    is_available: true,
-    is_featured: true,
-    variants: [
-      { id: "var-2a", menu_item_id: "item-2", name: "Tall (350ml)", price_delta: 0, is_default: true },
-      { id: "var-2b", menu_item_id: "item-2", name: "Grande (450ml)", price_delta: 60, is_default: false },
-    ],
-    addon_ids: ["addon-1", "addon-2"],
-  },
-  {
-    id: "item-3",
-    organization_id: "org-1",
-    outlet_id: "outlet-1",
-    category_id: "cat-3",
-    name: "Avocado & Poached Egg Tartine",
-    description: "Country sourdough, smashed avocado, dukkah, poached eggs",
-    price: 420,
-    cost_price: 130,
-    image_url: "https://images.unsplash.com/photo-1525351484163-7529414344d8?w=400&q=80",
-    veg_type: "egg",
-    hsn_code: "996331",
-    tax_rate: 5,
-    kitchen_station: "Main Kitchen",
-    prep_time_mins: 14,
-    is_available: true,
-    is_featured: true,
-    variants: [
-      { id: "var-3a", menu_item_id: "item-3", name: "Single Slice", price_delta: 0, is_default: true },
-      { id: "var-3b", menu_item_id: "item-3", name: "Double Portion", price_delta: 180, is_default: false },
-    ],
-    addon_ids: ["addon-4"],
-  },
-  {
-    id: "item-4",
-    organization_id: "org-1",
-    outlet_id: "outlet-1",
-    category_id: "cat-3",
-    name: "Truffle Mushroom Flatbread",
-    description: "Wood-fired crust, wild mushrooms, mozzarella, thyme",
-    price: 490,
-    cost_price: 145,
-    image_url: "https://images.unsplash.com/photo-1513104890138-7c749659a591?w=400&q=80",
-    veg_type: "veg",
-    hsn_code: "996331",
-    tax_rate: 5,
-    kitchen_station: "Hot Kitchen",
-    prep_time_mins: 16,
-    is_available: true,
-    addon_ids: ["addon-4"],
-  },
-  {
-    id: "item-5",
-    organization_id: "org-1",
-    outlet_id: "outlet-1",
-    category_id: "cat-4",
-    name: "Burnt Basque Cheesecake",
-    description: "Creamy caramelized San Sebastian cheesecake slice",
-    price: 340,
-    cost_price: 95,
-    image_url: "https://images.unsplash.com/photo-1533134242443-d4fd215305ad?w=400&q=80",
-    veg_type: "egg",
-    hsn_code: "996331",
-    tax_rate: 5,
-    kitchen_station: "Bakery",
-    prep_time_mins: 3,
-    is_available: true,
-  },
-  {
-    id: "item-6",
-    organization_id: "org-1",
-    outlet_id: "outlet-1",
-    category_id: "cat-4",
-    name: "Almond Butter Croissant",
-    description: "Twice-baked French butter croissant with frangipane",
-    price: 210,
-    cost_price: 60,
-    image_url: "https://images.unsplash.com/photo-1555507036-ab1f4038808a?w=400&q=80",
-    veg_type: "veg",
-    hsn_code: "996331",
-    tax_rate: 5,
-    kitchen_station: "Bakery",
-    prep_time_mins: 3,
-    is_available: true,
-  },
-];
-
-export const SEED_SUPPLIERS: Supplier[] = [
-  { id: "sup-1", organization_id: "org-1", name: "Blue Tokai Wholesale", contact_name: "Arjun Mehta", phone: "+91 98112 33445", email: "supply@bluetokai.in", gstin: "07AAACB1234C1Z2", address: "Gurugram Roastery" },
-  { id: "sup-2", organization_id: "org-1", name: "Sahyadri Dairy & Organics", contact_name: "Priya Nair", phone: "+91 97654 22110", email: "orders@sahyadridairy.in", gstin: "27AAACS9981K1Z9", address: "Pune Cold Chain Hub" },
-];
-
-export const SEED_INGREDIENTS: Ingredient[] = [
-  { id: "ing-1", organization_id: "org-1", outlet_id: "outlet-1", name: "Arabica Espresso Beans", unit: "g", current_stock: 4200, min_stock_alert: 1000, cost_per_unit: 1.4, supplier_id: "sup-1", updated_at: "2026-12-10T07:00:00Z" },
-  { id: "ing-2", organization_id: "org-1", outlet_id: "outlet-1", name: "Full Cream Milk", unit: "ml", current_stock: 14500, min_stock_alert: 5000, cost_per_unit: 0.07, supplier_id: "sup-2", updated_at: "2026-12-10T07:00:00Z" },
-  { id: "ing-3", organization_id: "org-1", outlet_id: "outlet-1", name: "Hass Avocado", unit: "pcs", current_stock: 8, min_stock_alert: 12, cost_per_unit: 85, supplier_id: "sup-2", updated_at: "2026-12-10T07:00:00Z" },
-  { id: "ing-4", organization_id: "org-1", outlet_id: "outlet-1", name: "Sourdough Loaf", unit: "slices", current_stock: 36, min_stock_alert: 15, cost_per_unit: 22, supplier_id: "sup-2", updated_at: "2026-12-10T07:00:00Z" },
-  { id: "ing-5", organization_id: "org-1", outlet_id: "outlet-1", name: "Oat Milk Barista", unit: "ml", current_stock: 2200, min_stock_alert: 3000, cost_per_unit: 0.28, supplier_id: "sup-2", updated_at: "2026-12-10T07:00:00Z" },
-];
-
-export const SEED_RECIPES: RecipeItem[] = [
-  { id: "rec-1", menu_item_id: "item-1", ingredient_id: "ing-1", quantity_required: 18 },
-  { id: "rec-2", menu_item_id: "item-1", ingredient_id: "ing-2", quantity_required: 120 },
-  { id: "rec-3", menu_item_id: "item-2", ingredient_id: "ing-1", quantity_required: 20 },
-  { id: "rec-4", menu_item_id: "item-3", ingredient_id: "ing-3", quantity_required: 1 },
-  { id: "rec-5", menu_item_id: "item-3", ingredient_id: "ing-4", quantity_required: 2 },
-];
-
-export const SEED_PURCHASE_ORDERS: PurchaseOrder[] = [
-  {
-    id: "po-1",
-    organization_id: "org-1",
-    outlet_id: "outlet-1",
-    supplier_id: "sup-2",
-    po_number: "PO-2026-041",
-    status: "ordered",
-    total_amount: 4250,
-    notes: "Urgent avocado + oat milk restock",
-    items: [
-      { ingredient_id: "ing-3", ingredient_name: "Hass Avocado", quantity: 30, unit_cost: 85 },
-      { ingredient_id: "ing-5", ingredient_name: "Oat Milk Barista", quantity: 6000, unit_cost: 0.28 },
-    ],
-    created_at: "2026-12-10T06:30:00Z",
-  },
-];
-
-export const SEED_TABLES: DiningTable[] = [
-  { id: "tbl-1", organization_id: "org-1", outlet_id: "outlet-1", table_number: "T1", floor_name: "Main Floor", capacity: 2, status: "occupied", qr_token: "dn-104829-o1-t1-9f2a" },
-  { id: "tbl-2", organization_id: "org-1", outlet_id: "outlet-1", table_number: "T2", floor_name: "Main Floor", capacity: 4, status: "available", qr_token: "dn-104829-o1-t2-4c8b" },
-  { id: "tbl-3", organization_id: "org-1", outlet_id: "outlet-1", table_number: "T3", floor_name: "Main Floor", capacity: 4, status: "occupied", qr_token: "dn-104829-o1-t3-7e1d" },
-  { id: "tbl-4", organization_id: "org-1", outlet_id: "outlet-1", table_number: "T4", floor_name: "Patio", capacity: 6, status: "reserved", qr_token: "dn-104829-o1-t4-2a6f" },
-  { id: "tbl-5", organization_id: "org-1", outlet_id: "outlet-1", table_number: "T5", floor_name: "Patio", capacity: 2, status: "available", qr_token: "dn-104829-o1-t5-8b3c" },
-  { id: "tbl-6", organization_id: "org-1", outlet_id: "outlet-1", table_number: "T6", floor_name: "Mezzanine", capacity: 4, status: "cleaning", qr_token: "dn-104829-o1-t6-5d9e" },
-];
-
-export const SEED_CUSTOMERS: Customer[] = [
-  { id: "cust-1", organization_id: "org-1", name: "Rohan Sharma", phone: "+91 98200 11223", email: "rohan.s@gmail.com", loyalty_points: 420, total_spent: 8400, visit_count: 14, tags: ["VIP", "Regular"], created_at: "2026-10-12T10:00:00Z" },
-  { id: "cust-2", organization_id: "org-1", name: "Ananya Kapoor", phone: "+91 98711 55432", email: "ananya.k@outlook.com", loyalty_points: 185, total_spent: 3700, visit_count: 6, tags: ["Coffee Lover"], created_at: "2026-11-04T11:30:00Z" },
-  { id: "cust-3", organization_id: "org-1", name: "Vikram Desai", phone: "+91 99204 77890", email: "vikram@studio.in", loyalty_points: 95, total_spent: 1920, visit_count: 3, tags: ["Weekend"], created_at: "2026-11-22T09:15:00Z" },
-];
-
-export const SEED_COUPONS: Coupon[] = [
-  { id: "cpn-1", organization_id: "org-1", code: "WELCOME10", discount_type: "percent", discount_value: 10, min_order_amount: 300, max_discount: 150, used_count: 42, is_active: true },
-  { id: "cpn-2", organization_id: "org-1", code: "BREW50", discount_type: "flat", discount_value: 50, min_order_amount: 250, max_discount: 50, used_count: 19, is_active: true },
-];
-
-export const SEED_STAFF: StaffMember[] = [
-  { id: "stf-1", organization_id: "org-1", outlet_id: "outlet-1", name: "Kabir Malhotra", email: "owner@roastandember.in", phone: "+91 98201 44510", role: "owner", pin_code: "1001", permissions: { pos: true, orders: true, kds: true, menu: true, inventory: true, analytics: true, billing: true, settings: true }, is_active: true, created_at: "2026-10-01T08:00:00Z" },
-  { id: "stf-2", organization_id: "org-1", outlet_id: "outlet-1", name: "Meera Joshi", email: "meera@roastandember.in", phone: "+91 98205 11902", role: "manager", pin_code: "2022", permissions: { pos: true, orders: true, kds: true, menu: true, inventory: true, analytics: true, billing: false, settings: false }, is_active: true, created_at: "2026-10-15T08:00:00Z" },
-  { id: "stf-3", organization_id: "org-1", outlet_id: "outlet-1", name: "Chef Devendra", email: "kitchen@roastandember.in", phone: "+91 98209 33214", role: "kitchen", pin_code: "3033", permissions: { pos: false, orders: true, kds: true, menu: false, inventory: true, analytics: false, billing: false, settings: false }, is_active: true, created_at: "2026-11-01T08:00:00Z" },
-];
-
-const nowIso = "2026-12-10T08:00:00.000Z";
-const tenMinsAgo = "2026-12-10T07:50:00.000Z";
-const twentyFiveMinsAgo = "2026-12-10T07:35:00.000Z";
-const twoHoursAgo = "2026-12-10T06:00:00.000Z";
-
-export const SEED_ORDERS: Order[] = [
-  {
-    id: "ord-1001",
-    organization_id: "org-1",
-    outlet_id: "outlet-1",
-    order_number: "ORD-1001",
-    source: "qr",
-    order_type: "dine_in",
-    table_id: "tbl-1",
-    table_number: "T1",
-    customer_id: "cust-1",
-    customer_name: "Rohan Sharma",
-    status: "preparing",
-    subtotal: 640,
-    discount_amount: 0,
-    cgst_amount: 16,
-    sgst_amount: 16,
-    igst_amount: 0,
-    total_amount: 672,
-    payment_status: "unpaid",
-    payment_method: "upi",
-    items: [
-      { id: "oi-1", order_id: "ord-1001", menu_item_id: "item-1", name: "Signature Cortado", quantity: 1, unit_price: 220, variant_name: "Regular (180ml)", kot_status: "preparing", total_price: 220 },
-      { id: "oi-2", order_id: "ord-1001", menu_item_id: "item-3", name: "Avocado & Poached Egg Tartine", quantity: 1, unit_price: 420, variant_name: "Single Slice", kot_status: "sent", total_price: 420 },
-    ],
-    created_at: tenMinsAgo,
-    updated_at: tenMinsAgo,
-  },
-  {
-    id: "ord-1002",
-    organization_id: "org-1",
-    outlet_id: "outlet-1",
-    order_number: "ORD-1002",
-    source: "pos",
-    order_type: "dine_in",
-    table_id: "tbl-3",
-    table_number: "T3",
-    customer_id: "cust-2",
-    customer_name: "Ananya Kapoor",
-    status: "preparing",
-    subtotal: 750,
-    discount_amount: 0,
-    cgst_amount: 18.75,
-    sgst_amount: 18.75,
-    igst_amount: 0,
-    total_amount: 787.5,
-    payment_status: "unpaid",
-    payment_method: "card",
-    items: [
-      { id: "oi-3", order_id: "ord-1002", menu_item_id: "item-2", name: "Vietnamese Iced Brew", quantity: 1, unit_price: 260, variant_name: "Tall (350ml)", kot_status: "pending", total_price: 260 },
-      { id: "oi-4", order_id: "ord-1002", menu_item_id: "item-4", name: "Truffle Mushroom Flatbread", quantity: 1, unit_price: 490, kot_status: "pending", total_price: 490 },
-    ],
-    created_at: nowIso,
-    updated_at: nowIso,
-  },
-  {
-    id: "ord-1000",
-    organization_id: "org-1",
-    outlet_id: "outlet-1",
-    order_number: "ORD-1000",
-    source: "pos",
-    order_type: "takeaway",
-    customer_id: "cust-3",
-    customer_name: "Vikram Desai",
-    status: "completed",
-    subtotal: 550,
-    discount_amount: 50,
-    coupon_code: "BREW50",
-    cgst_amount: 12.5,
-    sgst_amount: 12.5,
-    igst_amount: 0,
-    total_amount: 525,
-    payment_status: "paid",
-    payment_method: "upi",
-    completed_at: twentyFiveMinsAgo,
-    items: [
-      { id: "oi-5", order_id: "ord-1000", menu_item_id: "item-5", name: "Burnt Basque Cheesecake", quantity: 1, unit_price: 340, kot_status: "ready", total_price: 340 },
-      { id: "oi-6", order_id: "ord-1000", menu_item_id: "item-6", name: "Almond Butter Croissant", quantity: 1, unit_price: 210, kot_status: "ready", total_price: 210 },
-    ],
-    created_at: twoHoursAgo,
-    updated_at: twentyFiveMinsAgo,
-  },
-];
-
-export const SEED_KOTS: KotTicket[] = [
-  {
-    id: "kot-1",
-    organization_id: "org-1",
-    outlet_id: "outlet-1",
-    order_id: "ord-1001",
-    order_number: "ORD-1001",
-    table_number: "T1",
-    kot_number: "KOT-101",
-    station: "Main Kitchen",
-    items: [
-      { name: "Signature Cortado", quantity: 1, variant_name: "Regular (180ml)" },
-      { name: "Avocado & Poached Egg Tartine", quantity: 1, variant_name: "Single Slice" },
-    ],
-    status: "preparing",
-    created_at: tenMinsAgo,
-  },
-  {
-    id: "kot-2",
-    organization_id: "org-1",
-    outlet_id: "outlet-1",
-    order_id: "ord-1002",
-    order_number: "ORD-1002",
-    table_number: "T3",
-    kot_number: "KOT-102",
-    station: "Main Kitchen",
-    items: [
-      { name: "Vietnamese Iced Brew", quantity: 1, variant_name: "Tall (350ml)" },
-      { name: "Truffle Mushroom Flatbread", quantity: 1 },
-    ],
-    status: "new",
-    created_at: nowIso,
-  },
-];
-
-export const SEED_LEDGER: PlatformFeeEntry[] = [
-  {
-    id: "fee-1",
-    organization_id: "org-1",
-    outlet_id: "outlet-1",
-    order_id: "ord-1000",
-    order_number: "ORD-1000",
-    fee_amount: 2.0, // 2 dishes @ ₹1/dish
-    status: "charged",
-    idempotency_key: "order_fee_ord-1000",
-    billed_at: twentyFiveMinsAgo,
-  },
-];
-
-export const SEED_REVIEWS: Review[] = [
-  {
-    id: "rev-1",
-    organization_id: "org-1",
-    outlet_id: "outlet-1",
-    order_id: "ord-1000",
-    customer_name: "Rohan Sharma",
-    rating: 5,
-    comment: "Best Cortado in Bandra! QR ordering at the table was super fast.",
-    reply: "Thank you Rohan! Always a pleasure hosting you.",
-    created_at: twoHoursAgo,
-  },
-  {
-    id: "rev-2",
-    organization_id: "org-1",
-    outlet_id: "outlet-1",
-    customer_name: "Ananya Kapoor",
-    rating: 4,
-    comment: "Love the sourdough tartine and Basque cheesecake.",
-    created_at: twentyFiveMinsAgo,
-  },
-];
+export const SEED_CATEGORIES: MenuCategory[] = [];
+export const SEED_ADDONS: ProductAddon[] = [];
+export const SEED_MENU_ITEMS: MenuItem[] = [];
+export const SEED_INGREDIENTS: Ingredient[] = [];
+export const SEED_RECIPES: RecipeItem[] = [];
+export const SEED_SUPPLIERS: Supplier[] = [];
+export const SEED_PURCHASE_ORDERS: PurchaseOrder[] = [];
+export const SEED_TABLES: DiningTable[] = [];
+export const SEED_CUSTOMERS: Customer[] = [];
+export const SEED_COUPONS: Coupon[] = [];
+export const SEED_STAFF: StaffMember[] = [];
+export const SEED_ORDERS: Order[] = [];
+export const SEED_KOTS: KotTicket[] = [];
+export const SEED_LEDGER: PlatformFeeEntry[] = [];
+export const SEED_REVIEWS: Review[] = [];

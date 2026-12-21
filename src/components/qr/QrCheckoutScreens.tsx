@@ -1,6 +1,7 @@
 "use client";
 
-import React, { useState } from "react";
+import React, { useEffect, useState } from "react";
+import { QRCodeSVG } from "qrcode.react";
 import {
   Plus,
   Minus,
@@ -561,20 +562,114 @@ export function CouponsScreen({
 
 export function PaymentScreen({
   total,
+  orgId,
+  tenantCode,
+  qrToken,
+  customerName,
+  customerPhone,
   onPlaceOrder,
 }: {
   total: number;
+  orgId?: string;
+  tenantCode?: string;
+  qrToken?: string;
+  customerName?: string;
+  customerPhone?: string;
   onPlaceOrder: (method: PaymentMethod) => void;
 }) {
   const [method, setMethod] = useState<PaymentMethod>("upi");
-  const [status, setStatus] = useState<"idle" | "processing">("idle");
+  const [status, setStatus] = useState<"idle" | "processing" | "awaiting_upi">("idle");
+  const [upiConfig, setUpiConfig] = useState<{
+    enabled: boolean;
+    upi_vpa: string;
+    merchant_name: string;
+  } | null>(null);
+  const [youpiTx, setYoupiTx] = useState<{
+    id: string;
+    upi_uri: string;
+    upi_vpa: string;
+    merchant_name: string;
+    youpi_checkout_url?: string;
+  } | null>(null);
+  const [utr, setUtr] = useState("");
+  const [upiError, setUpiError] = useState("");
 
-  const handlePay = () => {
+  useEffect(() => {
+    fetch(
+      `/api/payments/config?public=1&qr_token=${encodeURIComponent(
+        qrToken || ""
+      )}&org_id=${encodeURIComponent(orgId || "")}&tenant_code=${encodeURIComponent(
+        tenantCode || ""
+      )}`,
+      { cache: "no-store" }
+    )
+      .then((r) => r.json())
+      .then((d) => {
+        if (d?.found && d.config?.enabled && d.config?.upi_vpa) {
+          setUpiConfig(d.config);
+        }
+      })
+      .catch(() => {});
+  }, [qrToken, orgId, tenantCode]);
+
+  const handlePay = async () => {
+    setUpiError("");
+    if (method === "upi") {
+      if (!upiConfig) {
+        setUpiError("Restaurant has not connected YouPI-PG UPI yet. Please select Pay at Counter.");
+        return;
+      }
+      setStatus("processing");
+      try {
+        const res = await fetch("/api/payments/youpi", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            amount: total,
+            org_id: orgId,
+            tenant_code: tenantCode,
+            qr_token: qrToken,
+            customer_name: customerName,
+            customer_phone: customerPhone,
+          }),
+        });
+        const data = await res.json();
+        if (!res.ok || !data?.ok || !data.transaction) {
+          setUpiError(data?.error || "Could not start YouPI-PG UPI session.");
+          setStatus("idle");
+          return;
+        }
+        setYoupiTx(data.transaction);
+        setStatus("awaiting_upi");
+      } catch {
+        setUpiError("Network error starting UPI payment.");
+        setStatus("idle");
+      }
+      return;
+    }
+
     setStatus("processing");
     setTimeout(() => {
       onPlaceOrder(method);
       setStatus("idle");
-    }, 500);
+    }, 350);
+  };
+
+  const handleConfirmUpiPaid = async () => {
+    if (!youpiTx) return;
+    setUpiError("");
+    if (utr.trim().length < 6) {
+      setUpiError("Please enter your UPI Transaction ID / UTR (at least 6 characters).");
+      return;
+    }
+    setStatus("processing");
+    await fetch("/api/payments/youpi", {
+      method: "PATCH",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ id: youpiTx.id, utr: utr.trim() }),
+    }).catch(() => {});
+    onPlaceOrder("upi");
+    setStatus("idle");
   };
 
   return (
@@ -591,48 +686,114 @@ export function PaymentScreen({
         <span className="text-xl font-bold text-[#214A35]">{formatINR(total)}</span>
       </div>
 
-      <div className="space-y-2.5">
-        {[
-          { key: "upi" as const, label: "UPI (GPay / PhonePe / Paytm)", icon: Smartphone },
-          { key: "card" as const, label: "Credit / Debit Card", icon: CreditCard },
-          { key: "cash" as const, label: "Pay at Restaurant Counter", icon: Banknote },
-        ].map((opt) => {
-          const Icon = opt.icon;
-          return (
-            <button
-              key={opt.key}
-              onClick={() => setMethod(opt.key)}
-              className={`w-full p-4 rounded-2xl border flex items-center justify-between text-xs font-bold ${
-                method === opt.key
-                  ? "bg-[#E8EFE5] border-[#214A35] text-[#214A35]"
-                  : "bg-white border-[#EAE7DE] text-[#27332B]"
-              }`}
+      {upiError && (
+        <div className="p-3 rounded-xl bg-red-50 border border-red-200 text-xs text-red-700 font-semibold">
+          {upiError}
+        </div>
+      )}
+
+      {status === "awaiting_upi" && youpiTx ? (
+        <div className="rounded-2xl bg-white border border-[#214A35]/30 p-5 space-y-4 text-center shadow-sm">
+          <div className="text-xs font-bold uppercase tracking-wider text-[#214A35]">
+            YouPI-PG Direct UPI Checkout
+          </div>
+          <div className="inline-block p-3 rounded-2xl bg-white border border-[#EAE7DE]">
+            <QRCodeSVG value={youpiTx.upi_uri} size={172} />
+          </div>
+          <div className="text-xs text-[#27332B]/80">
+            Paying <strong>{formatINR(total)}</strong> to{" "}
+            <strong>{youpiTx.merchant_name}</strong> ({youpiTx.upi_vpa})
+          </div>
+
+          <a
+            href={youpiTx.upi_uri}
+            className="block w-full py-3 rounded-xl bg-[#214A35] text-white text-xs font-bold text-center"
+          >
+            Open UPI App (GPay / PhonePe / Paytm)
+          </a>
+
+          {youpiTx.youpi_checkout_url && (
+            <a
+              href={youpiTx.youpi_checkout_url}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="block w-full py-2.5 rounded-xl bg-[#E8EFE5] text-[#214A35] text-xs font-bold text-center"
             >
-              <span className="flex items-center gap-2.5">
-                <Icon className="w-4 h-4" />
-                {opt.label}
-              </span>
-              {method === opt.key && <CheckCircle2 className="w-4 h-4" />}
-            </button>
-          );
-        })}
-      </div>
+              Open YouPI-PG Checkout Portal
+            </a>
+          )}
 
-      <div className="flex items-center gap-2 text-[11px] text-[#27332B]/60 justify-center">
-        <ShieldCheck className="w-4 h-4 text-[#214A35]" /> Encrypted restaurant checkout
-      </div>
+          <div className="text-left space-y-1.5 pt-2 border-t border-[#EAE7DE]">
+            <label className="block text-[10px] font-bold uppercase text-[#27332B]/65">
+              Enter 12-Digit UPI Reference / UTR *
+            </label>
+            <input
+              value={utr}
+              onChange={(e) => setUtr(e.target.value)}
+              placeholder="e.g. 435612980123"
+              className="w-full rounded-xl bg-[#F8F6F0] border border-[#EAE7DE] px-3.5 py-2.5 text-base text-[#27332B] font-mono"
+            />
+          </div>
 
-      <button
-        disabled={status === "processing"}
-        onClick={handlePay}
-        className="w-full py-4 rounded-2xl bg-[#214A35] text-white text-sm font-bold shadow-lg disabled:opacity-60"
-      >
-        {status === "processing"
-          ? "Sending to Kitchen..."
-          : method === "cash"
-          ? `Place Order (${formatINR(total)})`
-          : `Confirm & Place Order • ${formatINR(total)}`}
-      </button>
+          <button
+            onClick={handleConfirmUpiPaid}
+            className="w-full py-3.5 rounded-2xl bg-[#176B50] text-white text-sm font-bold shadow-lg"
+          >
+            Confirm Paid &amp; Send Order to Kitchen
+          </button>
+        </div>
+      ) : (
+        <>
+          <div className="space-y-2.5">
+            {[
+              {
+                key: "upi" as const,
+                label: upiConfig
+                  ? `UPI via YouPI-PG (${upiConfig.upi_vpa})`
+                  : "UPI (YouPI-PG — Not Connected Yet)",
+                icon: Smartphone,
+              },
+              { key: "card" as const, label: "Card at Counter", icon: CreditCard },
+              { key: "cash" as const, label: "Pay at Restaurant Counter", icon: Banknote },
+            ].map((opt) => {
+              const Icon = opt.icon;
+              return (
+                <button
+                  key={opt.key}
+                  onClick={() => setMethod(opt.key)}
+                  className={`w-full p-4 rounded-2xl border flex items-center justify-between text-xs font-bold ${
+                    method === opt.key
+                      ? "bg-[#E8EFE5] border-[#214A35] text-[#214A35]"
+                      : "bg-white border-[#EAE7DE] text-[#27332B]"
+                  }`}
+                >
+                  <span className="flex items-center gap-2.5">
+                    <Icon className="w-4 h-4" />
+                    {opt.label}
+                  </span>
+                  {method === opt.key && <CheckCircle2 className="w-4 h-4" />}
+                </button>
+              );
+            })}
+          </div>
+
+          <div className="flex items-center gap-2 text-[11px] text-[#27332B]/60 justify-center">
+            <ShieldCheck className="w-4 h-4 text-[#214A35]" /> Powered by YouPI-PG Direct UPI
+          </div>
+
+          <button
+            disabled={status === "processing"}
+            onClick={handlePay}
+            className="w-full py-4 rounded-2xl bg-[#214A35] text-white text-sm font-bold shadow-lg disabled:opacity-60"
+          >
+            {status === "processing"
+              ? "Preparing Checkout..."
+              : method === "upi"
+              ? `Pay ${formatINR(total)} via YouPI-PG UPI`
+              : `Place Order (${formatINR(total)})`}
+          </button>
+        </>
+      )}
     </div>
   );
 }

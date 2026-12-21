@@ -1,3 +1,4 @@
+
 "use client";
 
 import React, { useEffect, useState } from "react";
@@ -90,7 +91,7 @@ export default function MobileAppPage() {
           .then((d) => {
             if (d?.blocked) setBlockedAccount(true);
           })
-          .catch(() => {});
+          .catch(() => { });
       }
     } catch {
       // ignore
@@ -122,7 +123,7 @@ export default function MobileAppPage() {
             }
           }
         })
-        .catch(() => {})
+        .catch(() => { })
         .finally(() => clearTimeout(timer));
     }
   }, []);
@@ -185,29 +186,41 @@ export default function MobileAppPage() {
         clearTimeout(tenantTimer);
       }
 
-      if (password !== "demo1234") {
-        const authCtrl = new AbortController();
-        const authTimer = setTimeout(() => authCtrl.abort(), 3000);
-        try {
-          const authRes = await fetch("/api/auth/login", {
-            method: "POST",
-            headers: { "Content-Type": "application/json" },
-            body: JSON.stringify({ email: cleanEmail, password }),
-            signal: authCtrl.signal,
-          });
-          if (authRes.status === 401 || authRes.status === 403) {
-            const authData = await authRes.json().catch(() => ({}));
-            setLoginError(authData?.error || "Invalid email or password.");
-            return;
-          }
-        } catch {
-          // Allow local staff/demo fallback if server is unreachable
-        } finally {
-          clearTimeout(authTimer);
+      const authCtrl = new AbortController();
+      const authTimer = setTimeout(() => authCtrl.abort(), 4000);
+      let authAcct: {
+        role?: string;
+        ownerName?: string;
+        restName?: string;
+        org_id?: string;
+        tenant_code?: string;
+      } | null = null;
+      try {
+        const authRes = await fetch("/api/auth/login", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ email: cleanEmail, password }),
+          signal: authCtrl.signal,
+        });
+        const authData = await authRes.json().catch(() => ({}));
+        if (!authRes.ok || !authData?.ok) {
+          setLoginError(authData?.error || "Invalid email or password.");
+          return;
         }
+        authAcct = authData.account || null;
+      } catch {
+        setLoginError("Unable to reach authentication server. Please try again.");
+        return;
+      } finally {
+        clearTimeout(authTimer);
       }
 
-      const { role, name } = resolveRoleFromEmail(cleanEmail);
+      const resolved = resolveRoleFromEmail(cleanEmail);
+      const role: MobileRole =
+        authAcct?.role === "waiter" || authAcct?.role === "cashier" || authAcct?.role === "kitchen"
+          ? "waiter"
+          : resolved.role;
+      const name = authAcct?.ownerName || resolved.name;
       const nextSession: MobileSession = {
         email: cleanEmail,
         phone: effectivePhone,
@@ -250,7 +263,7 @@ export default function MobileAppPage() {
           role,
           tenant_code: org.tenant_code,
         }),
-      }).catch(() => {});
+      }).catch(() => { });
     } finally {
       setLoginBusy(false);
     }
@@ -400,39 +413,6 @@ export default function MobileAppPage() {
               </Link>
             </div>
           </form>
-
-          {/* Quick Role Demo Fill */}
-          <div className="pt-3 border-t border-[#e9ede7] space-y-2">
-            <div className="text-[10px] font-bold uppercase text-[#8a948c]">
-              Quick Test Role Login
-            </div>
-            <div className="grid grid-cols-2 gap-2">
-              <button
-                type="button"
-                onClick={() => {
-                  setLoginError("");
-                  setEmail(org.email || "owner@roastandember.in");
-                  setPassword("demo1234");
-                  setPhone("9820144510");
-                }}
-                className="px-3 py-2 rounded-xl bg-[#eaf3ec] text-[#176B50] text-xs font-bold hover:bg-[#dcecdf] transition"
-              >
-                Fill Owner Login
-              </button>
-              <button
-                type="button"
-                onClick={() => {
-                  setLoginError("");
-                  setEmail(waiterSample?.email || "waiter@findine.in");
-                  setPassword("demo1234");
-                  setPhone("9820511902");
-                }}
-                className="px-3 py-2 rounded-xl bg-[#f5f6f2] border border-[#e3e7df] text-[#24342a] text-xs font-bold hover:bg-[#eaf3ec] transition"
-              >
-                Fill Waiter Login
-              </button>
-            </div>
-          </div>
         </div>
       </div>
     );
@@ -507,11 +487,10 @@ export default function MobileAppPage() {
             <button
               key={t}
               onClick={() => setOrderType(t)}
-              className={`py-2 rounded-xl text-xs font-bold border ${
-                orderType === t
+              className={`py-2 rounded-xl text-xs font-bold border ${orderType === t
                   ? "bg-[#176B50] border-[#176B50] text-white"
                   : "bg-[#f8f9f5] border-[#e3e7df] text-[#4a594e]"
-              }`}
+                }`}
             >
               {t === "dine_in" ? "Dine-In Table" : "Takeaway"}
             </button>
@@ -536,11 +515,10 @@ export default function MobileAppPage() {
       <div className="flex gap-2 overflow-x-auto pb-1">
         <button
           onClick={() => setSelectedCat("all")}
-          className={`px-3.5 py-1.5 rounded-full text-xs font-bold whitespace-nowrap ${
-            selectedCat === "all"
+          className={`px-3.5 py-1.5 rounded-full text-xs font-bold whitespace-nowrap ${selectedCat === "all"
               ? "bg-[#176B50] text-white"
               : "bg-white border border-[#e3e7df] text-[#4a594e]"
-          }`}
+            }`}
         >
           All Dishes
         </button>
@@ -548,11 +526,10 @@ export default function MobileAppPage() {
           <button
             key={c.id}
             onClick={() => setSelectedCat(c.id)}
-            className={`px-3.5 py-1.5 rounded-full text-xs font-bold whitespace-nowrap ${
-              selectedCat === c.id
+            className={`px-3.5 py-1.5 rounded-full text-xs font-bold whitespace-nowrap ${selectedCat === c.id
                 ? "bg-[#176B50] text-white"
                 : "bg-white border border-[#e3e7df] text-[#4a594e]"
-            }`}
+              }`}
           >
             {c.name}
           </button>
@@ -619,9 +596,8 @@ export default function MobileAppPage() {
                   <button
                     key={m}
                     onClick={() => setPayMethod(m)}
-                    className={`px-2 py-0.5 rounded uppercase text-[10px] font-bold ${
-                      payMethod === m ? "bg-white text-[#002D23]" : "bg-white/15 text-white"
-                    }`}
+                    className={`px-2 py-0.5 rounded uppercase text-[10px] font-bold ${payMethod === m ? "bg-white text-[#002D23]" : "bg-white/15 text-white"
+                      }`}
                   >
                     {m}
                   </button>
@@ -649,11 +625,10 @@ export default function MobileAppPage() {
           <div className="flex items-center gap-2">
             <span className="text-sm font-bold text-[#24342a]">{org.name}</span>
             <span
-              className={`px-2 py-0.5 rounded-full text-[10px] font-bold uppercase ${
-                session.role === "owner"
+              className={`px-2 py-0.5 rounded-full text-[10px] font-bold uppercase ${session.role === "owner"
                   ? "bg-[#eaf3ec] text-[#176B50]"
                   : "bg-amber-50 text-amber-700"
-              }`}
+                }`}
             >
               {session.role}
             </span>
@@ -991,9 +966,8 @@ export default function MobileAppPage() {
               <button
                 key={t.id}
                 onClick={() => setOwnerTab(t.id)}
-                className={`flex flex-col items-center gap-0.5 py-1 rounded-xl text-[10px] font-bold ${
-                  active ? "text-[#176B50] bg-[#eaf3ec]" : "text-[#6f7b72]"
-                }`}
+                className={`flex flex-col items-center gap-0.5 py-1 rounded-xl text-[10px] font-bold ${active ? "text-[#176B50] bg-[#eaf3ec]" : "text-[#6f7b72]"
+                  }`}
               >
                 <Icon className="w-4 h-4" />
                 <span>{t.label}</span>
@@ -1005,9 +979,8 @@ export default function MobileAppPage() {
         <nav className="fixed bottom-0 left-0 right-0 max-w-md mx-auto bg-white border-t border-[#e9ede6] px-2 py-2 grid grid-cols-3 gap-1 z-40">
           <button
             onClick={() => setWaiterTab("pos")}
-            className={`flex flex-col items-center gap-0.5 py-1 rounded-xl text-[10px] font-bold ${
-              waiterTab === "pos" ? "text-[#176B50] bg-[#eaf3ec]" : "text-[#6f7b72]"
-            }`}
+            className={`flex flex-col items-center gap-0.5 py-1 rounded-xl text-[10px] font-bold ${waiterTab === "pos" ? "text-[#176B50] bg-[#eaf3ec]" : "text-[#6f7b72]"
+              }`}
           >
             <ShoppingCart className="w-4 h-4" />
             <span>Order Counter</span>
@@ -1017,9 +990,8 @@ export default function MobileAppPage() {
               setWaiterTab("alerts");
               markNotificationsRead();
             }}
-            className={`flex flex-col items-center gap-0.5 py-1 rounded-xl text-[10px] font-bold ${
-              waiterTab === "alerts" ? "text-[#176B50] bg-[#eaf3ec]" : "text-[#6f7b72]"
-            }`}
+            className={`flex flex-col items-center gap-0.5 py-1 rounded-xl text-[10px] font-bold ${waiterTab === "alerts" ? "text-[#176B50] bg-[#eaf3ec]" : "text-[#6f7b72]"
+              }`}
           >
             <Bell className="w-4 h-4" />
             <span>Order Alerts</span>

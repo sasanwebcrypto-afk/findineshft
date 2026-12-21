@@ -1,0 +1,6 @@
+.next
+node_modules
+.git
+.env.local
+.findine-*.json
+public/findine-walkthrough.mp4

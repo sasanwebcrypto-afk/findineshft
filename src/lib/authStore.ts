@@ -2,12 +2,15 @@ import fs from "fs";
 import path from "path";
 import os from "os";
 import crypto from "crypto";
+import { getSupabaseAdmin } from "@/lib/supabase/admin";
 
 export interface FindineAccount {
   email: string;
   passwordHash: string;
   ownerName: string;
   restName: string;
+  org_id?: string;
+  tenant_code?: string;
   role?: string;
   city?: string;
   phone?: string;
@@ -19,7 +22,8 @@ export interface FindineAccount {
   createdAt: string;
 }
 
-const ACCOUNTS_FILE = path.join(os.tmpdir(), "findine_auth_accounts.json");
+const ACCOUNTS_FILE = path.join(process.cwd(), ".findine-accounts.json");
+const LEGACY_ACCOUNTS_FILE = path.join(os.tmpdir(), "findine_auth_accounts.json");
 
 export function hashPassword(password: string): string {
   return crypto.createHash("sha256").update(password).digest("hex");
@@ -29,6 +33,9 @@ export function readAccounts(): Record<string, FindineAccount> {
   try {
     if (fs.existsSync(ACCOUNTS_FILE)) {
       return JSON.parse(fs.readFileSync(ACCOUNTS_FILE, "utf8"));
+    }
+    if (fs.existsSync(LEGACY_ACCOUNTS_FILE)) {
+      return JSON.parse(fs.readFileSync(LEGACY_ACCOUNTS_FILE, "utf8"));
     }
   } catch {
     // ignore
@@ -126,4 +133,94 @@ export async function sendResendEmail({
     sentViaResend: false,
     error: lastError || "Resend request failed",
   };
+}
+
+function rowToAccount(r: Record<string, unknown>): FindineAccount {
+  return {
+    email: String(r.email || ""),
+    passwordHash: String(r.password_hash || ""),
+    ownerName: String(r.owner_name || ""),
+    restName: String(r.rest_name || ""),
+    org_id: r.org_id ? String(r.org_id) : undefined,
+    tenant_code: r.tenant_code ? String(r.tenant_code) : undefined,
+    role: r.role ? String(r.role) : "owner",
+    city: r.city ? String(r.city) : undefined,
+    phone: r.phone ? String(r.phone) : undefined,
+    verified: Boolean(r.verified),
+    verificationCode: r.verification_code ? String(r.verification_code) : undefined,
+    verificationExpiresAt: r.verification_expires_at ? String(r.verification_expires_at) : undefined,
+    resetToken: r.reset_token ? String(r.reset_token) : undefined,
+    resetExpiresAt: r.reset_expires_at ? String(r.reset_expires_at) : undefined,
+    createdAt: String(r.created_at || new Date().toISOString()),
+  };
+}
+
+export async function getAccountDb(email: string): Promise<FindineAccount | null> {
+  const clean = email.trim().toLowerCase();
+  const sb = getSupabaseAdmin();
+  if (sb) {
+    try {
+      const { data } = await sb
+        .from("findine_accounts")
+        .select("*")
+        .eq("email", clean)
+        .maybeSingle();
+      if (data) return rowToAccount(data);
+    } catch {
+      // fallback
+    }
+  }
+  const local = readAccounts();
+  return local[clean] || null;
+}
+
+export async function upsertAccountDb(acct: FindineAccount): Promise<void> {
+  const clean = acct.email.trim().toLowerCase();
+  const next = { ...acct, email: clean };
+  const all = readAccounts();
+  all[clean] = next;
+  writeAccounts(all);
+
+  const sb = getSupabaseAdmin();
+  if (sb) {
+    try {
+      await sb.from("findine_accounts").upsert(
+        {
+          email: clean,
+          password_hash: next.passwordHash,
+          owner_name: next.ownerName,
+          rest_name: next.restName,
+          org_id: next.org_id || null,
+          tenant_code: next.tenant_code || null,
+          role: next.role || "owner",
+          city: next.city || null,
+          phone: next.phone || null,
+          verified: next.verified,
+          verification_code: next.verificationCode || null,
+          verification_expires_at: next.verificationExpiresAt || null,
+          reset_token: next.resetToken || null,
+          reset_expires_at: next.resetExpiresAt || null,
+          created_at: next.createdAt || new Date().toISOString(),
+        },
+        { onConflict: "email" }
+      );
+    } catch {
+      // ignore
+    }
+  }
+}
+
+export async function listAccountsDb(): Promise<FindineAccount[]> {
+  const sb = getSupabaseAdmin();
+  if (sb) {
+    try {
+      const { data } = await sb.from("findine_accounts").select("*");
+      if (Array.isArray(data) && data.length > 0) {
+        return data.map(rowToAccount);
+      }
+    } catch {
+      // fallback
+    }
+  }
+  return Object.values(readAccounts());
 }

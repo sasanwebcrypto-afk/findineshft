@@ -13,7 +13,7 @@ const SPRING = { type: "spring" as const, duration: 0.85, bounce: 0 };
 
 export default function SignupPage() {
   const router = useRouter();
-  const { activeOutlet, registerOrganization, updateOutlet, updateOrg } = useDineos();
+  const { switchWorkspace } = useDineos();
 
   const [step, setStep] = useState<1 | 2>(1);
   const [ownerName, setOwnerName] = useState("");
@@ -111,30 +111,30 @@ export default function SignupPage() {
         await supabase.auth.signUp({ email: email.trim(), password }).catch(() => {});
       }
 
-      const newOrg = registerOrganization(restName.trim() || "My Cafe", email.trim());
-      updateOrg({
-        phone: phone.trim() || undefined,
-        onboarding_completed: true,
-      });
-      updateOutlet(activeOutlet.id, {
-        city: city.trim() || activeOutlet.city,
+      const acct = data.account;
+      await switchWorkspace({
+        org_id: acct.org_id,
+        tenant_code: acct.tenant_code,
+        name: acct.restName || restName.trim() || "My Cafe",
+        email: acct.email || email.trim(),
+        phone: acct.phone || phone.trim(),
+        city: acct.city || city.trim(),
+        isNew: true,
       });
 
-      await fetch("/api/admin/tenants", {
+      await fetch("/api/auth/ip-session", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
-          id: newOrg.id,
-          tenant_code: newOrg.tenant_code,
-          restaurant_name: newOrg.name,
-          owner_name: ownerName.trim(),
           email: email.trim(),
+          name: ownerName.trim(),
           phone: phone.trim(),
-          city: city.trim(),
+          role: "owner",
+          tenant_code: acct.tenant_code,
         }),
       }).catch(() => {});
 
-      router.push("/dashboard");
+      router.push(`/dashboard?code=${acct.tenant_code}`);
     } catch {
       setError("Network error while verifying email.");
       setLoading(false);

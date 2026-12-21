@@ -560,7 +560,15 @@ export default function QrOrderingPage() {
           )}
 
           {screen === "payment" && (
-            <PaymentScreen total={finalTotal} onPlaceOrder={handlePlaceOrder} />
+            <PaymentScreen
+              total={finalTotal}
+              orgId={org.id}
+              tenantCode={org.tenant_code}
+              qrToken={params?.token}
+              customerName={customer.name}
+              customerPhone={customer.phone}
+              onPlaceOrder={handlePlaceOrder}
+            />
           )}
 
           {screen === "confirmation" && confirmedOrder && (

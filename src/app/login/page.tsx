@@ -5,14 +5,13 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { motion } from "framer-motion";
 import { PublicHeader } from "@/components/marketing/PublicChrome";
-import { createClient } from "@/lib/supabase/client";
 import { useDineos } from "@/lib/store";
 
 const SPRING = { type: "spring" as const, duration: 0.85, bounce: 0 };
 
 export default function LoginPage() {
   const router = useRouter();
-  const { org } = useDineos();
+  const { org, switchWorkspace } = useDineos();
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [error, setError] = useState<string | null>(null);
@@ -52,28 +51,30 @@ export default function LoginPage() {
         return;
       }
 
-      const supabase = createClient();
-      if (supabase && data.demoFallback) {
-        const { error: err } = await supabase.auth.signInWithPassword({ email, password });
-        if (err) {
-          setError(err.message);
-          setLoading(false);
-          return;
-        }
-      }
+      const acct = data.account || {};
+      const targetCode = acct.tenant_code || org.tenant_code;
+
+      await switchWorkspace({
+        org_id: acct.org_id,
+        tenant_code: targetCode,
+        name: acct.restName,
+        email: acct.email || email.trim(),
+        phone: acct.phone,
+        city: acct.city,
+      });
 
       await fetch("/api/auth/ip-session", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           email: email.trim(),
-          name: data.account?.ownerName || "Owner",
-          role: data.account?.role || "owner",
-          tenant_code: org.tenant_code,
+          name: acct.ownerName || "Owner",
+          role: acct.role || "owner",
+          tenant_code: targetCode,
         }),
       }).catch(() => {});
 
-      router.push(`/dashboard?code=${org.tenant_code}`);
+      router.push(`/dashboard?code=${targetCode}`);
     } catch {
       setError("Network error while signing in.");
       setLoading(false);

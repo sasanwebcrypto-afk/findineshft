@@ -1,69 +1,139 @@
 "use client";
 
 import React, { useState } from "react";
-import { Store, Plus, CheckCircle2 } from "lucide-react";
+import { Store, Plus, CheckCircle2, MapPin, Phone, Receipt } from "lucide-react";
 import { useDineos } from "@/lib/store";
 
-export default function OutletsPage() {
-  const { outlets, activeOutletId, setActiveOutletId, addOutlet } = useDineos();
+export default function BranchesPage() {
+  const { org, outlets, activeOutletId, setActiveOutletId, addOutlet, updateOutlet } = useDineos();
   const [name, setName] = useState("");
   const [city, setCity] = useState("");
   const [address, setAddress] = useState("");
+  const [phone, setPhone] = useState("");
+  const [gstin, setGstin] = useState("");
+  const [cgst, setCgst] = useState("2.5");
+  const [sgst, setSgst] = useState("2.5");
+  const [printer, setPrinter] = useState<"80mm" | "58mm">("80mm");
+  const [notice, setNotice] = useState("");
 
   const handleAdd = (e: React.FormEvent) => {
     e.preventDefault();
     if (!name.trim()) return;
+    const cgstNum = Number(cgst) || 2.5;
+    const sgstNum = Number(sgst) || 2.5;
     addOutlet({
       name: name.trim(),
       city: city.trim() || "Mumbai",
       address: address.trim() || "Main Street",
-      phone: "+91 98000 00000",
-      cgst_rate: 2.5,
-      sgst_rate: 2.5,
-      igst_rate: 5.0,
+      phone: phone.trim() || org.phone || "",
+      gstin: gstin.trim() || org.gstin || "",
+      cgst_rate: cgstNum,
+      sgst_rate: sgstNum,
+      igst_rate: cgstNum + sgstNum,
       tax_inclusive: false,
-      printer_width: "80mm",
+      printer_width: printer,
       is_active: true,
     });
+    setNotice(`Branch "${name.trim()}" added successfully.`);
     setName("");
     setCity("");
     setAddress("");
+    setPhone("");
+    setGstin("");
   };
 
   return (
     <div className="space-y-5">
-      <div>
-        <h1 className="text-lg font-bold text-[#24342a]">Multi-Outlet Management</h1>
-        <p className="text-xs text-[#6f7b72]">
-          Switch active branch or launch a new restaurant outlet under your organization.
-        </p>
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <div>
+          <h1 className="text-lg font-bold text-[#24342a]">Branches &amp; Outlets</h1>
+          <p className="text-xs text-[#6f7b72]">
+            Add new restaurant branches under <strong>{org.name}</strong>, configure branch GST/printer settings, and switch active locations.
+          </p>
+        </div>
+        <span className="px-3 py-1 rounded-full bg-[#eaf3ec] text-[#176B50] text-xs font-bold">
+          {outlets.length} {outlets.length === 1 ? "Branch" : "Branches"}
+        </span>
       </div>
 
-      <form
-        onSubmit={handleAdd}
-        className="dineos-panel grid grid-cols-1 sm:grid-cols-4 gap-2.5"
-      >
-        <input
-          value={name}
-          onChange={(e) => setName(e.target.value)}
-          placeholder="Outlet Name *"
-          className="rounded-lg bg-[#f8f9f5] border border-[#e9ede7] px-3 py-2 text-xs text-[#202a24]"
-        />
-        <input
-          value={city}
-          onChange={(e) => setCity(e.target.value)}
-          placeholder="City"
-          className="rounded-lg bg-[#f8f9f5] border border-[#e9ede7] px-3 py-2 text-xs text-[#202a24]"
-        />
-        <input
-          value={address}
-          onChange={(e) => setAddress(e.target.value)}
-          placeholder="Address"
-          className="rounded-lg bg-[#f8f9f5] border border-[#e9ede7] px-3 py-2 text-xs text-[#202a24]"
-        />
-        <button type="submit" className="dineos-btn dineos-btn-primary justify-center">
-          <Plus className="w-3.5 h-3.5" /> Add Outlet
-        </button>
+      {notice && (
+        <div className="p-3 rounded-xl bg-[#eaf3ec] border border-[#dce9df] text-xs font-semibold text-[#176B50]">
+          {notice}
+        </div>
+      )}
+
+      <form onSubmit={handleAdd} className="dineos-panel space-y-3">
+        <div className="text-xs font-bold uppercase tracking-wider text-[#176B50]">
+          Add New Branch
+        </div>
+        <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
+          <input
+            required
+            value={name}
+            onChange={(e) => setName(e.target.value)}
+            placeholder="Branch Name (e.g. Koramangala Branch) *"
+            className="rounded-lg bg-[#f8f9f5] border border-[#e9ede7] px-3 py-2 text-xs text-[#202a24]"
+          />
+          <input
+            required
+            value={city}
+            onChange={(e) => setCity(e.target.value)}
+            placeholder="City (e.g. Bengaluru) *"
+            className="rounded-lg bg-[#f8f9f5] border border-[#e9ede7] px-3 py-2 text-xs text-[#202a24]"
+          />
+          <input
+            required
+            value={address}
+            onChange={(e) => setAddress(e.target.value)}
+            placeholder="Full Branch Address *"
+            className="rounded-lg bg-[#f8f9f5] border border-[#e9ede7] px-3 py-2 text-xs text-[#202a24]"
+          />
+          <input
+            value={phone}
+            onChange={(e) => setPhone(e.target.value)}
+            placeholder="Branch Phone Number"
+            className="rounded-lg bg-[#f8f9f5] border border-[#e9ede7] px-3 py-2 text-xs text-[#202a24]"
+          />
+          <input
+            value={gstin}
+            onChange={(e) => setGstin(e.target.value)}
+            placeholder="Branch GSTIN (optional)"
+            className="rounded-lg bg-[#f8f9f5] border border-[#e9ede7] px-3 py-2 text-xs text-[#202a24]"
+          />
+          <div className="grid grid-cols-3 gap-2">
+            <input
+              type="number"
+              step="0.5"
+              value={cgst}
+              onChange={(e) => setCgst(e.target.value)}
+              placeholder="CGST %"
+              title="CGST %"
+              className="rounded-lg bg-[#f8f9f5] border border-[#e9ede7] px-2.5 py-2 text-xs text-[#202a24]"
+            />
+            <input
+              type="number"
+              step="0.5"
+              value={sgst}
+              onChange={(e) => setSgst(e.target.value)}
+              placeholder="SGST %"
+              title="SGST %"
+              className="rounded-lg bg-[#f8f9f5] border border-[#e9ede7] px-2.5 py-2 text-xs text-[#202a24]"
+            />
+            <select
+              value={printer}
+              onChange={(e) => setPrinter(e.target.value as "80mm" | "58mm")}
+              className="rounded-lg bg-[#f8f9f5] border border-[#e9ede7] px-2 py-2 text-xs text-[#202a24]"
+            >
+              <option value="80mm">80mm</option>
+              <option value="58mm">58mm</option>
+            </select>
+          </div>
+        </div>
+        <div className="flex justify-end">
+          <button type="submit" className="dineos-btn dineos-btn-primary">
+            <Plus className="w-3.5 h-3.5" /> Create Branch
+          </button>
+        </div>
       </form>
 
       <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
@@ -76,33 +146,53 @@ export default function OutletsPage() {
                 isActive ? "border-[#246c4f] bg-[#f4f8f2]" : ""
               }`}
             >
-              <div className="flex items-start justify-between">
+              <div className="flex items-start justify-between gap-2">
                 <div className="flex items-center gap-2.5">
                   <div className="outlet-avatar">
                     <Store className="w-4 h-4" />
                   </div>
                   <div>
                     <div className="text-sm font-bold text-[#24342a]">{o.name}</div>
-                    <div className="text-xs text-[#6f7b72]">
-                      {o.address}, {o.city}
+                    <div className="text-xs text-[#6f7b72] flex items-center gap-1 mt-0.5">
+                      <MapPin className="w-3 h-3 shrink-0" />
+                      <span>
+                        {o.address || "Address not set"}
+                        {o.city ? `, ${o.city}` : ""}
+                      </span>
                     </div>
                   </div>
                 </div>
                 {isActive ? (
-                  <span className="status-pill status-completed">
+                  <span className="status-pill status-completed shrink-0">
                     <CheckCircle2 className="w-3 h-3" /> ACTIVE
                   </span>
                 ) : (
                   <button
                     onClick={() => setActiveOutletId(o.id)}
-                    className="dineos-btn dineos-btn-primary"
+                    className="dineos-btn dineos-btn-primary shrink-0"
                   >
-                    Switch
+                    Switch Branch
                   </button>
                 )}
               </div>
-              <div className="mt-3 text-[11px] text-[#6f7b72]">
-                GST: {o.cgst_rate}% CGST + {o.sgst_rate}% SGST • Printer: {o.printer_width}
+
+              <div className="mt-3 pt-3 border-t border-[#edf0eb] flex flex-wrap items-center justify-between gap-2 text-[11px] text-[#6f7b72]">
+                <span className="inline-flex items-center gap-1">
+                  <Receipt className="w-3 h-3" /> GST: {o.cgst_rate}% + {o.sgst_rate}% •{" "}
+                  {o.printer_width}
+                </span>
+                {o.phone && (
+                  <span className="inline-flex items-center gap-1">
+                    <Phone className="w-3 h-3" /> {o.phone}
+                  </span>
+                )}
+                <button
+                  type="button"
+                  onClick={() => updateOutlet(o.id, { is_active: !o.is_active })}
+                  className="text-[11px] font-semibold text-[#176B50] underline"
+                >
+                  {o.is_active ? "Open" : "Paused"}
+                </button>
               </div>
             </div>
           );

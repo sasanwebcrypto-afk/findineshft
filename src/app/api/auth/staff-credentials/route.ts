@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
-import { hashPassword, readAccounts, writeAccounts } from "@/lib/authStore";
+import { hashPassword, getAccountDb, upsertAccountDb } from "@/lib/authStore";
 
 export async function POST(req: NextRequest) {
   try {
@@ -25,9 +25,8 @@ export async function POST(req: NextRequest) {
       );
     }
 
-    const accounts = readAccounts();
-    const existing = accounts[cleanEmail];
-    accounts[cleanEmail] = {
+    const existing = await getAccountDb(cleanEmail);
+    await upsertAccountDb({
       ...existing,
       email: cleanEmail,
       passwordHash: hashPassword(password),
@@ -36,8 +35,7 @@ export async function POST(req: NextRequest) {
       role: role || existing?.role || "waiter",
       verified: true,
       createdAt: existing?.createdAt || new Date().toISOString(),
-    };
-    writeAccounts(accounts);
+    });
 
     return NextResponse.json({ ok: true, email: cleanEmail });
   } catch (err) {

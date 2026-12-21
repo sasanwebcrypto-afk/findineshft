@@ -31,6 +31,7 @@ import {
   Phone,
   Mail,
   MoreHorizontal,
+  CreditCard,
 } from "lucide-react";
 import { useDineos } from "@/lib/store";
 import { FindineLoader } from "@/components/FindineLoader";
@@ -74,32 +75,81 @@ export function DashboardShell({ children }: { children: React.ReactNode }) {
   const [billingPopupDismissed, setBillingPopupDismissed] = useState(false);
   const [pendingHref, setPendingHref] = useState<string | null>(null);
   const [initialLoading, setInitialLoading] = useState(true);
-  const [showSlowOverlay, setShowSlowOverlay] = useState(false);
+  const [authChecked, setAuthChecked] = useState(false);
+  const [isAdminViewing, setIsAdminViewing] = useState(false);
 
   useEffect(() => {
-    const t = setTimeout(() => setInitialLoading(false), 220);
+    const t = setTimeout(() => setInitialLoading(false), 180);
     return () => clearTimeout(t);
   }, []);
 
   useEffect(() => {
+    const params = new URLSearchParams(window.location.search);
+    const imp = params.get("impersonate");
+    let savedImp = "";
+    try {
+      savedImp = localStorage.getItem("findine_admin_impersonate") || "";
+    } catch {
+      // ignore
+    }
+
+    if (imp || (savedImp && org.tenant_code?.toUpperCase() === savedImp.toUpperCase())) {
+      fetch("/api/admin/auth", { cache: "no-store" })
+        .then((r) => r.json())
+        .then((a) => {
+          if (a?.isAdmin) {
+            if (imp) {
+              try {
+                localStorage.setItem("findine_admin_impersonate", imp.toUpperCase());
+              } catch {
+                // ignore
+              }
+            }
+            setIsAdminViewing(true);
+            setAuthChecked(true);
+          } else {
+            try {
+              localStorage.removeItem("findine_admin_impersonate");
+            } catch {
+              // ignore
+            }
+            router.replace("/login");
+          }
+        })
+        .catch(() => router.replace("/login"));
+      return;
+    }
+
+    fetch("/api/auth/ip-session", { cache: "no-store" })
+      .then((r) => r.json())
+      .then((d) => {
+        const sessionEmail = d?.session?.email?.trim().toLowerCase();
+        const orgEmail = org.email?.trim().toLowerCase();
+        if (
+          d?.authenticated &&
+          sessionEmail &&
+          orgEmail &&
+          sessionEmail === orgEmail &&
+          org.tenant_code !== "FN-000000"
+        ) {
+          setAuthChecked(true);
+        } else {
+          router.replace("/login");
+        }
+      })
+      .catch(() => router.replace("/login"));
+  }, [org.email, org.tenant_code, router]);
+
+  useEffect(() => {
     setPendingHref(null);
-    setShowSlowOverlay(false);
   }, [pathname]);
 
   useEffect(() => {
-    if (!pendingHref) {
-      setShowSlowOverlay(false);
-      return;
-    }
-    const slowTimer = setTimeout(() => setShowSlowOverlay(true), 180);
+    if (!pendingHref) return;
     const maxWait = setTimeout(() => {
       setPendingHref(null);
-      setShowSlowOverlay(false);
     }, 850);
-    return () => {
-      clearTimeout(slowTimer);
-      clearTimeout(maxWait);
-    };
+    return () => clearTimeout(maxWait);
   }, [pendingHref]);
 
   useEffect(() => {
@@ -120,6 +170,7 @@ export function DashboardShell({ children }: { children: React.ReactNode }) {
       "/dashboard/analytics",
       "/dashboard/staff",
       "/dashboard/outlets",
+      "/dashboard/payments",
       "/dashboard/settings",
       "/dashboard/billing",
     ];
@@ -205,6 +256,7 @@ export function DashboardShell({ children }: { children: React.ReactNode }) {
       group: "WORKSPACE",
       badge: activeOrderCount > 0 ? String(activeOrderCount) : undefined,
     },
+    { label: "Take Payments", href: "/dashboard/payments", icon: CreditCard, group: "WORKSPACE" },
     { label: "Table QR", href: "/dashboard/tables", icon: Utensils, group: "WORKSPACE" },
     {
       label: "Notifications",
@@ -226,7 +278,7 @@ export function DashboardShell({ children }: { children: React.ReactNode }) {
     { label: "Analytics", href: "/dashboard/analytics", icon: BarChart3, group: "GROW" },
 
     { label: "Staff & roles", href: "/dashboard/staff", icon: Users, group: "PREFERENCES" },
-    { label: "Outlets", href: "/dashboard/outlets", icon: Store, group: "PREFERENCES" },
+    { label: "Branches", href: "/dashboard/outlets", icon: Store, group: "PREFERENCES" },
     { label: "Settings", href: "/dashboard/settings", icon: Settings2, group: "PREFERENCES" },
   ];
 
@@ -237,7 +289,7 @@ export function DashboardShell({ children }: { children: React.ReactNode }) {
     n.label.toLowerCase().includes(searchQuery.toLowerCase())
   );
 
-  if (initialLoading) {
+  if (initialLoading || !authChecked) {
     return <FindineLoader label="Opening Restaurant Workspace..." />;
   }
 
@@ -277,7 +329,6 @@ export function DashboardShell({ children }: { children: React.ReactNode }) {
                   .map((item) => {
                     const Icon = item.icon;
                     const active = (pendingHref ?? pathname) === item.href;
-                    const isLoadingThis = pendingHref === item.href && pathname !== item.href;
                     return (
                       <Link
                         key={item.href}
@@ -299,11 +350,7 @@ export function DashboardShell({ children }: { children: React.ReactNode }) {
                       >
                         <Icon size={16} strokeWidth={1.8} />
                         <span>{item.label}</span>
-                        {isLoadingThis ? (
-                          <span className="nav-count">...</span>
-                        ) : (
-                          item.badge && <span className="nav-count">{item.badge}</span>
-                        )}
+                        {item.badge && <span className="nav-count">{item.badge}</span>}
                       </Link>
                     );
                   })}
@@ -481,30 +528,41 @@ export function DashboardShell({ children }: { children: React.ReactNode }) {
           ) : (
             <div className="relative">
               {pendingHref && pendingHref !== pathname && (
-                <div className="fixed top-0 left-0 right-0 z-50 h-[3px] bg-[#E8EFE5] overflow-hidden pointer-events-none">
-                  <div className="h-full w-2/5 bg-[#176B50] animate-[dashBar_0.65s_ease-in-out_infinite]" />
-                </div>
-              )}
-              {showSlowOverlay && pendingHref && pendingHref !== pathname && (
-                <div className="fixed inset-0 z-40 bg-[#F8F8F5]/70 backdrop-blur-[2px] flex items-center justify-center pointer-events-none transition-opacity duration-150">
-                  <FindineLoader
-                    embedded
-                    label={`Opening ${
-                      navItems.find((n) => n.href === pendingHref)?.label || "Page"
-                    }...`}
-                  />
+                <div className="fixed top-0 left-0 right-0 z-50 h-[2.5px] bg-[#E8EFE5] overflow-hidden pointer-events-none">
+                  <div className="h-full w-2/5 bg-[#176B50] animate-[dashBar_0.55s_ease-in-out_infinite]" />
                 </div>
               )}
               <div
                 key={pathname}
-                className="animate-[dashPageEnter_180ms_cubic-bezier(0.22,1,0.36,1)]"
+                className="animate-[dashPageEnter_90ms_ease-out]"
               >
+                {isAdminViewing && (
+                  <div className="mb-4 rounded-xl bg-[#002D23] text-white px-4 py-2.5 flex flex-wrap items-center justify-between gap-2 text-xs">
+                    <span>
+                      <strong>Admin Mode:</strong> Inspecting{" "}
+                      <strong>{org.name}</strong> ({org.tenant_code})
+                    </span>
+                    <button
+                      onClick={() => {
+                        try {
+                          localStorage.removeItem("findine_admin_impersonate");
+                        } catch {
+                          // ignore
+                        }
+                        router.push("/admin");
+                      }}
+                      className="px-3 py-1 rounded-lg bg-white text-[#002D23] font-bold hover:bg-[#eaf3ec] transition"
+                    >
+                      Back to Admin
+                    </button>
+                  </div>
+                )}
                 {children}
               </div>
               <style>{`
                 @keyframes dashPageEnter {
-                  from { opacity: 0.72; transform: translateY(4px); }
-                  to { opacity: 1; transform: translateY(0); }
+                  from { opacity: 0.94; }
+                  to { opacity: 1; }
                 }
                 @keyframes dashBar {
                   0% { transform: translateX(-100%); }

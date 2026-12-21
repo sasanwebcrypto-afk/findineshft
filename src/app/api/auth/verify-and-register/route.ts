@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
-import { hashPassword, readAccounts, writeAccounts } from "@/lib/authStore";
-import { upsertAdminTenant } from "@/lib/tenantAdminStore";
+import crypto from "crypto";
+import { hashPassword, getAccountDb, upsertAccountDb } from "@/lib/authStore";
+import { upsertAdminTenantDb } from "@/lib/tenantAdminStore";
 
 export async function POST(req: NextRequest) {
   try {
@@ -22,8 +23,7 @@ export async function POST(req: NextRequest) {
       );
     }
 
-    const accounts = readAccounts();
-    const rec = accounts[cleanEmail];
+    const rec = await getAccountDb(cleanEmail);
     if (!rec || rec.verificationCode !== code.trim()) {
       return NextResponse.json(
         { ok: false, error: "Invalid verification code. Please check and try again." },
@@ -37,33 +37,47 @@ export async function POST(req: NextRequest) {
       );
     }
 
-    accounts[cleanEmail] = {
+    const orgId = rec.org_id || `org-${crypto.randomBytes(4).toString("hex")}`;
+    const tenantCode =
+      rec.tenant_code || `FN-${100000 + Math.floor(Math.random() * 899999)}`;
+
+    const savedAcct = {
       ...rec,
       ownerName: ownerName?.trim() || rec.ownerName,
       restName: restName?.trim() || rec.restName,
       city: city?.trim() || rec.city,
       phone: phone?.trim() || rec.phone,
+      org_id: orgId,
+      tenant_code: tenantCode,
+      role: rec.role || "owner",
       passwordHash: hashPassword(password),
       verified: true,
       verificationCode: undefined,
       verificationExpiresAt: undefined,
     };
-    writeAccounts(accounts);
+    await upsertAccountDb(savedAcct);
 
-    upsertAdminTenant({
+    await upsertAdminTenantDb({
+      id: orgId,
+      tenant_code: tenantCode,
       email: cleanEmail,
-      owner_name: accounts[cleanEmail].ownerName,
-      restaurant_name: accounts[cleanEmail].restName,
-      city: accounts[cleanEmail].city,
-      phone: accounts[cleanEmail].phone,
+      owner_name: savedAcct.ownerName,
+      restaurant_name: savedAcct.restName,
+      city: savedAcct.city,
+      phone: savedAcct.phone,
     });
 
     return NextResponse.json({
       ok: true,
       account: {
         email: cleanEmail,
-        ownerName: accounts[cleanEmail].ownerName,
-        restName: accounts[cleanEmail].restName,
+        ownerName: savedAcct.ownerName,
+        restName: savedAcct.restName,
+        city: savedAcct.city,
+        phone: savedAcct.phone,
+        org_id: orgId,
+        tenant_code: tenantCode,
+        role: savedAcct.role || "owner",
       },
     });
   } catch (err) {

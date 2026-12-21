@@ -134,6 +134,15 @@ interface DineosContextValue extends DineosState {
   sendDailyOwnerReport: () => void;
   markNotificationsRead: () => void;
   registerOrganization: (name: string, email: string) => Organization;
+  switchWorkspace: (info: {
+    org_id?: string;
+    tenant_code: string;
+    name?: string;
+    email?: string;
+    phone?: string;
+    city?: string;
+    isNew?: boolean;
+  }) => Promise<void>;
   resetDemoData: () => void;
 }
 
@@ -204,66 +213,92 @@ function createRecipeLowStockAlerts(
   return alerts;
 }
 
-const STORAGE_KEY = "dineos_state_v1";
+const ACTIVE_TENANT_KEY = "findine_active_tenant_code";
+const stateKeyFor = (code: string) => `findine_state_${code.toUpperCase()}`;
+
+export function createEmptyWorkspaceState(info?: {
+  org_id?: string;
+  tenant_code?: string;
+  name?: string;
+  email?: string;
+  phone?: string;
+  city?: string;
+}): DineosState {
+  const num = Math.floor(100000 + Math.random() * 900000);
+  const tenantCode = (info?.tenant_code || `FN-${num}`).toUpperCase();
+  const orgId = info?.org_id || `org-${tenantCode.toLowerCase()}`;
+  const name = info?.name?.trim() || "My Restaurant";
+  const slug = `${name.toLowerCase().replace(/[^a-z0-9]+/g, "-")}-${tenantCode.toLowerCase()}`;
+  const mainOutletId = `outlet-${tenantCode.toLowerCase()}-1`;
+
+  return {
+    org: {
+      ...SEED_ORG,
+      id: orgId,
+      name,
+      slug,
+      tenant_code: tenantCode,
+      email: info?.email?.trim().toLowerCase() || "",
+      phone: info?.phone?.trim() || "",
+      onboarding_step: 1,
+      onboarding_completed: true,
+      created_at: new Date().toISOString(),
+    },
+    outlets: [
+      {
+        ...SEED_OUTLETS[0],
+        id: mainOutletId,
+        organization_id: orgId,
+        name: `${name} — Main Branch`,
+        city: info?.city?.trim() || "",
+        phone: info?.phone?.trim() || "",
+        is_active: true,
+      },
+    ],
+    activeOutletId: mainOutletId,
+    categories: [],
+    addons: [],
+    menuItems: [],
+    ingredients: [],
+    recipes: [],
+    suppliers: [],
+    purchaseOrders: [],
+    tables: [],
+    customers: [],
+    coupons: [],
+    staff: [],
+    orders: [],
+    kots: [],
+    ledger: [],
+    reviews: [],
+    notificationRecipients: [],
+    notifications: [],
+    billingCycleStart: new Date().toISOString(),
+  };
+}
 
 function getInitialState(): DineosState {
   return {
     org: SEED_ORG,
     outlets: SEED_OUTLETS,
     activeOutletId: SEED_OUTLETS[0].id,
-    categories: SEED_CATEGORIES,
-    addons: SEED_ADDONS,
-    menuItems: SEED_MENU_ITEMS,
-    ingredients: SEED_INGREDIENTS,
-    recipes: SEED_RECIPES,
-    suppliers: SEED_SUPPLIERS,
-    purchaseOrders: SEED_PURCHASE_ORDERS,
-    tables: SEED_TABLES,
-    customers: SEED_CUSTOMERS,
-    coupons: SEED_COUPONS,
-    staff: SEED_STAFF,
-    orders: SEED_ORDERS,
-    kots: SEED_KOTS,
-    ledger: SEED_LEDGER,
-    reviews: SEED_REVIEWS,
-    notificationRecipients: [
-      {
-        id: "recp-1",
-        name: "Kabir Malhotra (Owner)",
-        phone: "+91 98201 44510",
-        role: "owner",
-        is_active: true,
-        created_at: "2026-12-01T08:00:00.000Z",
-      },
-      {
-        id: "recp-2",
-        name: "Floor Waiter",
-        phone: "+91 98205 11902",
-        role: "waiter",
-        is_active: true,
-        created_at: "2026-12-01T08:00:00.000Z",
-      },
-    ],
-    notifications: [
-      {
-        id: "notif-1",
-        title: "Low Stock Alert",
-        message: "Hass Avocado (8 pcs) is below minimum alert threshold (12 pcs).",
-        target_role: "owner",
-        type: "inventory",
-        created_at: "2026-12-10T07:45:00.000Z",
-        is_read: false,
-      },
-      {
-        id: "notif-2",
-        title: "New QR Order",
-        message: "Table T1 placed order ORD-1001 via QR menu.",
-        target_role: "all",
-        type: "info",
-        created_at: "2026-12-10T07:50:00.000Z",
-        is_read: false,
-      },
-    ],
+    categories: [],
+    addons: [],
+    menuItems: [],
+    ingredients: [],
+    recipes: [],
+    suppliers: [],
+    purchaseOrders: [],
+    tables: [],
+    customers: [],
+    coupons: [],
+    staff: [],
+    orders: [],
+    kots: [],
+    ledger: [],
+    reviews: [],
+    notificationRecipients: [],
+    notifications: [],
   };
 }
 
@@ -276,36 +311,71 @@ export function DineosProvider({ children }: { children: React.ReactNode }) {
   const [hydrated, setHydrated] = useState(false);
 
   useEffect(() => {
+    let activeCode = "";
     try {
-      const raw = localStorage.getItem(STORAGE_KEY);
-      if (raw) {
-        const parsed = JSON.parse(raw) as Partial<DineosState>;
-        if (parsed?.org?.id) {
-          const base = getInitialState();
-          setState({
-            ...base,
-            ...parsed,
-            notificationRecipients:
-              parsed.notificationRecipients || base.notificationRecipients,
-          });
+      const params = new URLSearchParams(window.location.search);
+      const impCode = params.get("impersonate") || "";
+      const isAdminSession = localStorage.getItem("findine_admin_authenticated") === "1";
+      const safeUrlCode = impCode && isAdminSession ? impCode : "";
+      activeCode = (safeUrlCode || localStorage.getItem(ACTIVE_TENANT_KEY) || "")
+        .trim()
+        .toUpperCase();
+      if (activeCode) {
+        localStorage.setItem(ACTIVE_TENANT_KEY, activeCode);
+        const raw = localStorage.getItem(stateKeyFor(activeCode));
+        if (raw) {
+          const parsed = JSON.parse(raw) as Partial<DineosState>;
+          if (parsed?.org?.id) {
+            const base = createEmptyWorkspaceState({
+              org_id: parsed.org.id,
+              tenant_code: parsed.org.tenant_code || activeCode,
+              name: parsed.org.name,
+              email: parsed.org.email ?? undefined,
+            });
+            setState({ ...base, ...parsed });
+          }
         }
       }
     } catch {
       // ignore storage errors
     }
     setHydrated(true);
+
+    if (activeCode && activeCode !== "FN-000000") {
+      fetch(`/api/tenant-state?tenant_code=${encodeURIComponent(activeCode)}`, {
+        cache: "no-store",
+      })
+        .then((r) => r.json())
+        .then((d) => {
+          if (d?.found && d?.state?.org?.id) {
+            setState(d.state as DineosState);
+          }
+        })
+        .catch(() => {});
+    }
   }, []);
 
   useEffect(() => {
     if (!hydrated) return;
+    const code = state.org?.tenant_code;
+    if (!code || code === "FN-000000") return;
     try {
-      localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
+      localStorage.setItem(ACTIVE_TENANT_KEY, code);
+      localStorage.setItem(stateKeyFor(code), JSON.stringify(state));
       const ch = new BroadcastChannel("dineos_realtime");
       ch.postMessage({ type: "SYNC", payload: state });
       ch.close();
     } catch {
       // ignore
     }
+    const timer = setTimeout(() => {
+      fetch("/api/tenant-state", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ tenant_code: code, state }),
+      }).catch(() => {});
+    }, 450);
+    return () => clearTimeout(timer);
   }, [state, hydrated]);
 
   useEffect(() => {
@@ -1152,45 +1222,100 @@ export function DineosProvider({ children }: { children: React.ReactNode }) {
     }));
   }, []);
 
-  const registerOrganization = useCallback((name: string, email: string) => {
-    const num = Math.floor(100000 + Math.random() * 900000);
-    const tenantCode = `DN-${num}`;
-    const slug = `${name.toLowerCase().replace(/[^a-z0-9]+/g, "-")}-${num}`;
-    const newOrg: Organization = {
-      id: `org-${Date.now()}`,
-      name: name.trim(),
-      slug,
-      tenant_code: tenantCode,
-      business_category: "Cafe & Bistro",
-      email: email.trim(),
-      onboarding_step: 1,
-      onboarding_completed: false,
-      created_at: new Date().toISOString(),
-    };
-    setState((s) => ({
-      ...s,
-      org: newOrg,
-      outlets: s.outlets.map((o) => ({ ...o, organization_id: newOrg.id })),
-      tables: s.tables.map((t, idx) => ({
-        ...t,
-        organization_id: newOrg.id,
-        qr_token: `${tenantCode.toLowerCase()}-${t.outlet_id || "o1"}-t${idx + 1}-${Math.random()
-          .toString(36)
-          .slice(2, 6)}`,
-      })),
-    }));
-    return newOrg;
-  }, []);
+  const switchWorkspace = useCallback(
+    async (info: {
+      org_id?: string;
+      tenant_code: string;
+      name?: string;
+      email?: string;
+      phone?: string;
+      city?: string;
+      isNew?: boolean;
+    }) => {
+      const code = info.tenant_code.trim().toUpperCase();
+      try {
+        localStorage.setItem(ACTIVE_TENANT_KEY, code);
+      } catch {
+        // ignore
+      }
 
-  const resetDemoData = useCallback(() => {
-    const fresh = getInitialState();
-    setState(fresh);
+      if (!info.isNew) {
+        try {
+          const res = await fetch(
+            `/api/tenant-state?tenant_code=${encodeURIComponent(code)}`,
+            { cache: "no-store" }
+          );
+          const data = await res.json();
+          if (data?.found && data?.state?.org?.id) {
+            setState(data.state as DineosState);
+            try {
+              localStorage.setItem(stateKeyFor(code), JSON.stringify(data.state));
+            } catch {
+              // ignore
+            }
+            return;
+          }
+        } catch {
+          // fallback to localStorage
+        }
+
+        try {
+          const raw = localStorage.getItem(stateKeyFor(code));
+          if (raw) {
+            const parsed = JSON.parse(raw) as DineosState;
+            if (parsed?.org?.id) {
+              setState(parsed);
+              return;
+            }
+          }
+        } catch {
+          // ignore
+        }
+      }
+
+      const empty = createEmptyWorkspaceState({ ...info, tenant_code: code });
+      setState(empty);
+      try {
+        localStorage.setItem(stateKeyFor(code), JSON.stringify(empty));
+      } catch {
+        // ignore
+      }
+      fetch("/api/tenant-state", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ tenant_code: code, state: empty }),
+      }).catch(() => {});
+    },
+    []
+  );
+
+  const registerOrganization = useCallback((name: string, email: string) => {
+    const empty = createEmptyWorkspaceState({ name, email });
+    setState(empty);
     try {
-      localStorage.setItem(STORAGE_KEY, JSON.stringify(fresh));
+      localStorage.setItem(ACTIVE_TENANT_KEY, empty.org.tenant_code);
+      localStorage.setItem(stateKeyFor(empty.org.tenant_code), JSON.stringify(empty));
     } catch {
       // ignore
     }
+    return empty.org;
   }, []);
+
+  const resetDemoData = useCallback(() => {
+    const fresh = createEmptyWorkspaceState({
+      org_id: state.org.id,
+      tenant_code: state.org.tenant_code,
+      name: state.org.name,
+      email: state.org.email ?? undefined,
+      phone: state.org.phone ?? undefined,
+    });
+    setState(fresh);
+    try {
+      localStorage.setItem(stateKeyFor(fresh.org.tenant_code), JSON.stringify(fresh));
+    } catch {
+      // ignore
+    }
+  }, [state.org]);
 
   return (
     <DineosContext.Provider
@@ -1235,6 +1360,7 @@ export function DineosProvider({ children }: { children: React.ReactNode }) {
         sendDailyOwnerReport,
         markNotificationsRead,
         registerOrganization,
+        switchWorkspace,
         resetDemoData,
       }}
     >

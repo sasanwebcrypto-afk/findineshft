@@ -2,7 +2,8 @@ import { NextRequest, NextResponse } from "next/server";
 import fs from "fs";
 import path from "path";
 import os from "os";
-import { readAdminTenants } from "@/lib/tenantAdminStore";
+import { listAdminTenantsDb } from "@/lib/tenantAdminStore";
+import { getSupabaseAdmin } from "@/lib/supabase/admin";
 
 export interface IpAuthSession {
   ip: string;
@@ -45,14 +46,39 @@ function writeSessions(data: Record<string, IpAuthSession>) {
 
 export async function GET(req: NextRequest) {
   const ip = getClientIp(req);
-  const sessions = readSessions();
-  const sess = sessions[ip];
+  let sess: IpAuthSession | undefined = readSessions()[ip];
+
+  const sb = getSupabaseAdmin();
+  if (sb) {
+    try {
+      const { data } = await sb
+        .from("findine_ip_sessions")
+        .select("*")
+        .eq("ip", ip)
+        .maybeSingle();
+      if (data?.email) {
+        sess = {
+          ip: String(data.ip),
+          email: String(data.email),
+          name: String(data.name || "User"),
+          phone: data.phone ? String(data.phone) : "",
+          role: (data.role as IpAuthSession["role"]) || "owner",
+          tenant_code: data.tenant_code ? String(data.tenant_code) : "",
+          loggedInAt: String(data.updated_at || new Date().toISOString()),
+        };
+      }
+    } catch {
+      // fallback
+    }
+  }
+
   if (!sess) {
     return NextResponse.json({ authenticated: false, ip });
   }
 
-  const blocked = readAdminTenants().some(
-    (t) => t.email.toLowerCase() === sess.email.toLowerCase() && t.blocked
+  const tenants = await listAdminTenantsDb();
+  const blocked = tenants.some(
+    (t) => t.email.toLowerCase() === sess!.email.toLowerCase() && t.blocked
   );
   if (blocked) {
     return NextResponse.json({ authenticated: false, blocked: true, ip });
@@ -83,6 +109,27 @@ export async function POST(req: NextRequest) {
     };
     sessions[ip] = record;
     writeSessions(sessions);
+
+    const sb = getSupabaseAdmin();
+    if (sb) {
+      try {
+        await sb.from("findine_ip_sessions").upsert(
+          {
+            ip,
+            email: record.email,
+            name: record.name,
+            phone: record.phone || "",
+            role: record.role,
+            tenant_code: record.tenant_code || "",
+            updated_at: record.loggedInAt,
+          },
+          { onConflict: "ip" }
+        );
+      } catch {
+        // ignore
+      }
+    }
+
     return NextResponse.json({ ok: true, ip, session: record });
   } catch (err) {
     return NextResponse.json(
@@ -98,6 +145,14 @@ export async function DELETE(req: NextRequest) {
   if (sessions[ip]) {
     delete sessions[ip];
     writeSessions(sessions);
+  }
+  const sb = getSupabaseAdmin();
+  if (sb) {
+    try {
+      await sb.from("findine_ip_sessions").delete().eq("ip", ip);
+    } catch {
+      // ignore
+    }
   }
   return NextResponse.json({ ok: true, ip });
 }

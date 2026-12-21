@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
-import { hashPassword, readAccounts } from "@/lib/authStore";
-import { readAdminTenants } from "@/lib/tenantAdminStore";
+import { hashPassword, getAccountDb } from "@/lib/authStore";
+import { listAdminTenantsDb } from "@/lib/tenantAdminStore";
 
 export async function POST(req: NextRequest) {
   try {
@@ -16,7 +16,8 @@ export async function POST(req: NextRequest) {
       );
     }
 
-    const blockedTenant = readAdminTenants().find(
+    const tenants = await listAdminTenantsDb();
+    const blockedTenant = tenants.find(
       (t) => t.email.toLowerCase() === cleanEmail && t.blocked
     );
     if (blockedTenant) {
@@ -30,8 +31,7 @@ export async function POST(req: NextRequest) {
       );
     }
 
-    const accounts = readAccounts();
-    const rec = accounts[cleanEmail];
+    const rec = await getAccountDb(cleanEmail);
     if (rec) {
       if (!rec.verified) {
         return NextResponse.json(
@@ -52,11 +52,18 @@ export async function POST(req: NextRequest) {
           ownerName: rec.ownerName,
           restName: rec.restName,
           role: rec.role || "owner",
+          city: rec.city || "",
+          phone: rec.phone || "",
+          org_id: rec.org_id || "",
+          tenant_code: rec.tenant_code || "",
         },
       });
     }
 
-    return NextResponse.json({ ok: true, demoFallback: true });
+    return NextResponse.json(
+      { ok: false, error: "No account found for this email. Please sign up first." },
+      { status: 401 }
+    );
   } catch (err) {
     return NextResponse.json(
       { ok: false, error: err instanceof Error ? err.message : "Login failed" },

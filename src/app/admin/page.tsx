@@ -2,6 +2,7 @@
 
 import React, { useEffect, useState } from "react";
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import {
   ShieldCheck,
   Search,
@@ -18,6 +19,7 @@ import {
   Unlock,
   LogOut,
   Lock,
+  ExternalLink,
 } from "lucide-react";
 import { useDineos } from "@/lib/store";
 import { TimeAgo } from "@/components/TimeAgo";
@@ -26,8 +28,19 @@ import type { AdminTenantRecord } from "@/lib/tenantAdminStore";
 
 const ADMIN_SESSION_KEY = "findine_admin_authenticated";
 
+interface EnrichedAdminTenant extends AdminTenantRecord {
+  branches_count?: number;
+  menu_items_count?: number;
+  tables_count?: number;
+  customers_count?: number;
+  live_orders_count?: number;
+  upi_vpa?: string;
+  upi_enabled?: boolean;
+}
+
 export default function AdminPanelPage() {
-  const { org, outlets, orders, outstandingPlatformFee } = useDineos();
+  const router = useRouter();
+  const { org, outlets, orders, outstandingPlatformFee, switchWorkspace } = useDineos();
 
   const [authed, setAuthed] = useState(false);
   const [authEmail, setAuthEmail] = useState("");
@@ -36,7 +49,7 @@ export default function AdminPanelPage() {
   const [authLoading, setAuthLoading] = useState(false);
 
   const [queries, setQueries] = useState<SupportQuery[]>([]);
-  const [tenants, setTenants] = useState<AdminTenantRecord[]>([]);
+  const [tenants, setTenants] = useState<EnrichedAdminTenant[]>([]);
   const [loading, setLoading] = useState(true);
   const [tab, setTab] = useState<"queries" | "users" | "income">("queries");
   const [statusFilter, setStatusFilter] = useState<"all" | QueryStatus>("all");
@@ -109,9 +122,11 @@ export default function AdminPanelPage() {
     setAuthed(false);
     try {
       localStorage.removeItem(ADMIN_SESSION_KEY);
+      localStorage.removeItem("findine_admin_impersonate");
     } catch {
       // ignore
     }
+    fetch("/api/admin/auth", { method: "DELETE" }).catch(() => {});
   };
 
   const updateQuery = async (id: string, patch: { status?: QueryStatus; admin_reply?: string }) => {
@@ -553,26 +568,70 @@ export default function AdminPanelPage() {
                     {t.phone && <span>• {t.phone}</span>}
                     {t.city && <span>• {t.city}</span>}
                   </div>
+                  <div className="text-[11px] text-[#4a594e] flex flex-wrap items-center gap-2 pt-1">
+                    <span className="px-2 py-0.5 rounded bg-[#f5f6f2]">
+                      Branches: <strong>{t.branches_count ?? 1}</strong>
+                    </span>
+                    <span className="px-2 py-0.5 rounded bg-[#f5f6f2]">
+                      Menu: <strong>{t.menu_items_count ?? 0}</strong>
+                    </span>
+                    <span className="px-2 py-0.5 rounded bg-[#f5f6f2]">
+                      Tables: <strong>{t.tables_count ?? 0}</strong>
+                    </span>
+                    <span className="px-2 py-0.5 rounded bg-[#f5f6f2]">
+                      Orders: <strong>{t.live_orders_count ?? t.total_orders}</strong>
+                    </span>
+                    <span className="px-2 py-0.5 rounded bg-[#f5f6f2]">
+                      Customers: <strong>{t.customers_count ?? 0}</strong>
+                    </span>
+                    {t.upi_enabled && (
+                      <span className="px-2 py-0.5 rounded bg-[#eaf3ec] text-[#176B50] font-semibold">
+                        YouPI-PG: {t.upi_vpa}
+                      </span>
+                    )}
+                  </div>
                 </div>
 
-                <button
-                  onClick={() => toggleBlockTenant(t)}
-                  className={`inline-flex items-center gap-1.5 px-4 py-2 rounded-xl text-xs font-bold transition ${
-                    t.blocked
-                      ? "bg-[#176B50] text-white hover:bg-[#115E43]"
-                      : "bg-red-50 border border-red-200 text-red-600 hover:bg-red-100"
-                  }`}
-                >
-                  {t.blocked ? (
-                    <>
-                      <Unlock className="w-3.5 h-3.5" /> Unblock User
-                    </>
-                  ) : (
-                    <>
-                      <Ban className="w-3.5 h-3.5" /> Block User
-                    </>
-                  )}
-                </button>
+                <div className="flex items-center gap-2">
+                  <button
+                    onClick={async () => {
+                      await switchWorkspace({
+                        org_id: t.id,
+                        tenant_code: t.tenant_code,
+                        name: t.restaurant_name,
+                        email: t.email,
+                        phone: t.phone,
+                        city: t.city,
+                      });
+                      router.push(
+                        `/dashboard?code=${encodeURIComponent(
+                          t.tenant_code
+                        )}&impersonate=${encodeURIComponent(t.tenant_code)}`
+                      );
+                    }}
+                    className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-[#002D23] text-white text-xs font-bold hover:bg-[#001F19] transition"
+                  >
+                    <ExternalLink className="w-3.5 h-3.5" /> Open Dashboard
+                  </button>
+                  <button
+                    onClick={() => toggleBlockTenant(t)}
+                    className={`inline-flex items-center gap-1.5 px-4 py-2 rounded-xl text-xs font-bold transition ${
+                      t.blocked
+                        ? "bg-[#176B50] text-white hover:bg-[#115E43]"
+                        : "bg-red-50 border border-red-200 text-red-600 hover:bg-red-100"
+                    }`}
+                  >
+                    {t.blocked ? (
+                      <>
+                        <Unlock className="w-3.5 h-3.5" /> Unblock User
+                      </>
+                    ) : (
+                      <>
+                        <Ban className="w-3.5 h-3.5" /> Block User
+                      </>
+                    )}
+                  </button>
+                </div>
               </div>
             ))}
           </div>

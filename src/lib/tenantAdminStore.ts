@@ -1,6 +1,7 @@
 import fs from "fs";
 import path from "path";
 import os from "os";
+import { getSupabaseAdmin } from "@/lib/supabase/admin";
 
 export interface AdminTenantRecord {
   id: string;
@@ -19,55 +20,9 @@ export interface AdminTenantRecord {
   last_active_at: string;
 }
 
-const TENANTS_FILE = path.join(os.tmpdir(), "findine_admin_tenants.json");
+const TENANTS_FILE = path.join(process.cwd(), ".findine-admin-tenants.json");
 
-const SEED_TENANTS: AdminTenantRecord[] = [
-  {
-    id: "org-1",
-    tenant_code: "DN-104829",
-    restaurant_name: "Roast & Ember Bistro",
-    owner_name: "Kabir Malhotra",
-    email: "owner@roastandember.in",
-    phone: "+91 98201 44510",
-    city: "Mumbai",
-    blocked: false,
-    total_orders: 148,
-    settled_income: 141,
-    pending_payment: 7,
-    created_at: "2026-11-12T09:00:00.000Z",
-    last_active_at: new Date(Date.now() - 1000 * 60 * 12).toISOString(),
-  },
-  {
-    id: "org-2",
-    tenant_code: "DN-209341",
-    restaurant_name: "Bean & Brioche Cafe",
-    owner_name: "Ananya Kapoor",
-    email: "ananya@beanbrioche.in",
-    phone: "+91 98112 77320",
-    city: "Pune",
-    blocked: false,
-    total_orders: 312,
-    settled_income: 270,
-    pending_payment: 42,
-    created_at: "2026-11-20T11:30:00.000Z",
-    last_active_at: new Date(Date.now() - 1000 * 60 * 48).toISOString(),
-  },
-  {
-    id: "org-3",
-    tenant_code: "DN-338105",
-    restaurant_name: "Saffron Crust Kitchen",
-    owner_name: "Meera Joshi",
-    email: "meera@saffroncrust.in",
-    phone: "+91 98450 22911",
-    city: "Bengaluru",
-    blocked: false,
-    total_orders: 540,
-    settled_income: 540,
-    pending_payment: 0,
-    created_at: "2026-10-25T14:15:00.000Z",
-    last_active_at: new Date(Date.now() - 1000 * 60 * 60 * 3).toISOString(),
-  },
-];
+const SEED_TENANTS: AdminTenantRecord[] = [];
 
 export function readAdminTenants(): AdminTenantRecord[] {
   try {
@@ -132,4 +87,46 @@ export function upsertAdminTenant(
   const next = [created, ...items];
   writeAdminTenants(next);
   return created;
+}
+
+export async function listAdminTenantsDb(): Promise<AdminTenantRecord[]> {
+  const sb = getSupabaseAdmin();
+  if (sb) {
+    try {
+      const { data } = await sb.from("findine_admin_tenants").select("*");
+      if (Array.isArray(data) && data.length > 0) {
+        return data as AdminTenantRecord[];
+      }
+    } catch {
+      // fallback
+    }
+  }
+  return readAdminTenants();
+}
+
+export async function upsertAdminTenantDb(
+  patch: Partial<AdminTenantRecord> & { email: string }
+): Promise<AdminTenantRecord> {
+  const rec = upsertAdminTenant(patch);
+  const sb = getSupabaseAdmin();
+  if (sb) {
+    try {
+      await sb.from("findine_admin_tenants").upsert(rec, { onConflict: "id" });
+    } catch {
+      // ignore
+    }
+  }
+  return rec;
+}
+
+export async function writeAdminTenantsDb(items: AdminTenantRecord[]): Promise<void> {
+  writeAdminTenants(items);
+  const sb = getSupabaseAdmin();
+  if (sb && items.length > 0) {
+    try {
+      await sb.from("findine_admin_tenants").upsert(items, { onConflict: "id" });
+    } catch {
+      // ignore
+    }
+  }
 }
