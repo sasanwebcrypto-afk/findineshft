@@ -155,6 +155,31 @@ function dispatchSmsApi(to: string, message: string, role: string) {
   }).catch(() => {});
 }
 
+function collectWaiterRecipients(s: DineosState): { id: string; name: string; phone: string }[] {
+  const seen = new Set<string>();
+  const list: { id: string; name: string; phone: string }[] = [];
+
+  for (const r of s.notificationRecipients) {
+    if (r.role === "waiter" && r.is_active && r.phone?.trim()) {
+      const key = r.phone.replace(/\D/g, "").slice(-10);
+      if (key && !seen.has(key)) {
+        seen.add(key);
+        list.push({ id: r.id, name: r.name, phone: r.phone.trim() });
+      }
+    }
+  }
+  for (const st of s.staff) {
+    if (st.role === "waiter" && st.is_active && st.phone?.trim()) {
+      const key = st.phone.replace(/\D/g, "").slice(-10);
+      if (key && !seen.has(key)) {
+        seen.add(key);
+        list.push({ id: st.id, name: st.name, phone: st.phone.trim() });
+      }
+    }
+  }
+  return list;
+}
+
 function createRecipeLowStockAlerts(
   ingredients: Ingredient[],
   recipes: RecipeItem[],
@@ -929,9 +954,7 @@ export function DineosProvider({ children }: { children: React.ReactNode }) {
         );
       }
       if (status === "ready" && target.status !== "ready") {
-        const waiters = s.notificationRecipients.filter(
-          (r) => r.role === "waiter" && r.is_active
-        );
+        const waiters = collectWaiterRecipients(s);
         const msg = `ORDER READY: ${target.order_number} (${
           target.table_number ? `Table ${target.table_number}` : target.order_type
         }) is ready to serve!`;
@@ -1015,9 +1038,7 @@ export function DineosProvider({ children }: { children: React.ReactNode }) {
 
       const waiterAlerts: AppNotification[] = [];
       if (kot && status === "ready" && kot.status !== "ready") {
-        const waiters = s.notificationRecipients.filter(
-          (r) => r.role === "waiter" && r.is_active
-        );
+        const waiters = collectWaiterRecipients(s);
         const msg = `ORDER READY: ${kot.order_number} (${
           kot.table_number ? `Table ${kot.table_number}` : "Takeaway"
         }) is ready to serve!`;

@@ -6,9 +6,10 @@ import { useDineos } from "@/lib/store";
 import type { StaffRole } from "@/types/dineos";
 
 export default function StaffPage() {
-  const { org, staff, addStaff } = useDineos();
+  const { org, staff, addStaff, notificationRecipients, addNotificationRecipient } = useDineos();
   const [name, setName] = useState("");
   const [email, setEmail] = useState("");
+  const [phone, setPhone] = useState("");
   const [password, setPassword] = useState("");
   const [role, setRole] = useState<StaffRole>("waiter");
   const [notice, setNotice] = useState("");
@@ -42,9 +43,12 @@ export default function StaffPage() {
   const handleInvite = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!name.trim() || !email.trim() || password.length < 4) return;
+    const cleanPhone = phone.trim();
+    const digits = cleanPhone.replace(/\D/g, "");
     addStaff({
       name: name.trim(),
       email: email.trim(),
+      phone: cleanPhone || undefined,
       role,
       permissions: {
         pos: role !== "kitchen",
@@ -58,11 +62,32 @@ export default function StaffPage() {
       },
       is_active: true,
     });
+    if (digits.length >= 10 && (role === "waiter" || role === "owner")) {
+      const targetRole = role === "owner" ? "owner" : "waiter";
+      const exists = notificationRecipients.some(
+        (r) => r.role === targetRole && r.phone.replace(/\D/g, "").slice(-10) === digits.slice(-10)
+      );
+      if (!exists) {
+        addNotificationRecipient({
+          name: name.trim(),
+          phone: cleanPhone,
+          role: targetRole,
+          is_active: true,
+        });
+      }
+    }
     await saveCredentials(name.trim(), email.trim(), password, role);
-    setNotice(`Added ${name.trim()} (${email.trim()}) with login credentials.`);
+    setNotice(
+      `Added ${name.trim()} (${email.trim()})${
+        digits.length >= 10 && (role === "waiter" || role === "owner")
+          ? ` — SMS alerts enabled on ${cleanPhone}`
+          : ""
+      }.`
+    );
     setTimeout(() => setNotice(""), 3500);
     setName("");
     setEmail("");
+    setPhone("");
     setPassword("");
   };
 
@@ -105,7 +130,7 @@ export default function StaffPage() {
 
       <form
         onSubmit={handleInvite}
-        className="dineos-panel grid grid-cols-1 sm:grid-cols-5 gap-2.5"
+        className="dineos-panel grid grid-cols-1 sm:grid-cols-6 gap-2.5"
       >
         <input
           required
@@ -120,6 +145,13 @@ export default function StaffPage() {
           value={email}
           onChange={(e) => setEmail(e.target.value)}
           placeholder="staff@email.com *"
+          className="rounded-lg bg-[#f8f9f5] border border-[#e9ede7] px-3 py-2 text-xs text-[#202a24]"
+        />
+        <input
+          type="tel"
+          value={phone}
+          onChange={(e) => setPhone(e.target.value)}
+          placeholder="Mobile No. (SMS alerts)"
           className="rounded-lg bg-[#f8f9f5] border border-[#e9ede7] px-3 py-2 text-xs text-[#202a24]"
         />
         <input
@@ -160,7 +192,10 @@ export default function StaffPage() {
             <div className="flex flex-wrap items-center justify-between gap-2">
               <div>
                 <div className="text-xs font-bold text-[#24342a]">{m.name}</div>
-                <div className="text-[11px] text-[#6f7b72]">{m.email}</div>
+                <div className="text-[11px] text-[#6f7b72]">
+                  {m.email}
+                  {m.phone ? ` • ${m.phone}` : ""}
+                </div>
               </div>
               <div className="flex items-center gap-2">
                 <button
