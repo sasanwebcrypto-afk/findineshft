@@ -32,6 +32,7 @@ import {
   Mail,
   MoreHorizontal,
   CreditCard,
+  LogOut,
 } from "lucide-react";
 import { useDineos } from "@/lib/store";
 import { FindineLoader } from "@/components/FindineLoader";
@@ -120,7 +121,7 @@ export function DashboardShell({ children }: { children: React.ReactNode }) {
       return;
     }
 
-    fetch("/api/auth/ip-session", { cache: "no-store" })
+    fetch("/api/auth/login", { cache: "no-store" })
       .then((r) => r.json())
       .then((d) => {
         const sessionEmail = d?.session?.email?.trim().toLowerCase();
@@ -355,17 +356,36 @@ export function DashboardShell({ children }: { children: React.ReactNode }) {
                     );
                   })}
                 {group === "PREFERENCES" && (
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setMobileNav(false);
-                      setHelpOpen(true);
-                    }}
-                    className="nav-link"
-                  >
-                    <CircleHelp size={16} strokeWidth={1.8} />
-                    <span>Help & support</span>
-                  </button>
+                  <>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setMobileNav(false);
+                        setHelpOpen(true);
+                      }}
+                      className="nav-link"
+                    >
+                      <CircleHelp size={16} strokeWidth={1.8} />
+                      <span>Help &amp; support</span>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={async () => {
+                        try {
+                          localStorage.removeItem("findine_active_tenant_code");
+                          localStorage.removeItem("findine_admin_impersonate");
+                        } catch {
+                          // ignore
+                        }
+                        await fetch("/api/auth/login", { method: "DELETE" }).catch(() => {});
+                        router.replace("/login");
+                      }}
+                      className="nav-link text-red-600 hover:text-red-700"
+                    >
+                      <LogOut size={16} strokeWidth={1.8} />
+                      <span>Sign Out</span>
+                    </button>
+                  </>
                 )}
               </div>
             )

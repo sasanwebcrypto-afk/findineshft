@@ -17,21 +17,21 @@ export default function LoginPage() {
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
 
-  // Auto re-login if this IP has an active authenticated session
+  // Auto re-login only if this browser has a valid signed HttpOnly session cookie
   useEffect(() => {
     let cancelled = false;
-    fetch("/api/auth/ip-session")
+    fetch("/api/auth/login", { cache: "no-store" })
       .then((r) => r.json())
       .then((d) => {
-        if (!cancelled && d?.authenticated && d?.session) {
-          router.replace(`/dashboard?code=${org.tenant_code}`);
+        if (!cancelled && d?.authenticated && d?.session?.tenant_code) {
+          router.replace(`/dashboard?code=${d.session.tenant_code}`);
         }
       })
       .catch(() => {});
     return () => {
       cancelled = true;
     };
-  }, [org.tenant_code, router]);
+  }, [router]);
 
   const handleLogin = async (e: React.FormEvent) => {
     e.preventDefault();

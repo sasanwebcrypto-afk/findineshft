@@ -1,6 +1,27 @@
 import { NextRequest, NextResponse } from "next/server";
 import { hashPassword, getAccountDb } from "@/lib/authStore";
 import { listAdminTenantsDb } from "@/lib/tenantAdminStore";
+import {
+  SESSION_COOKIE_NAME,
+  signSessionToken,
+  verifySessionToken,
+} from "@/lib/sessionCookie";
+
+export async function GET(req: NextRequest) {
+  const token = req.cookies.get(SESSION_COOKIE_NAME)?.value;
+  const session = await verifySessionToken(token);
+  if (!session) {
+    return NextResponse.json({ authenticated: false }, { status: 401 });
+  }
+  const tenants = await listAdminTenantsDb();
+  const blocked = tenants.some(
+    (t) => t.email.toLowerCase() === session.email.toLowerCase() && t.blocked
+  );
+  if (blocked) {
+    return NextResponse.json({ authenticated: false, blocked: true }, { status: 403 });
+  }
+  return NextResponse.json({ authenticated: true, session });
+}
 
 export async function POST(req: NextRequest) {
   try {
@@ -45,7 +66,14 @@ export async function POST(req: NextRequest) {
           { status: 401 }
         );
       }
-      return NextResponse.json({
+
+      const token = await signSessionToken({
+        email: rec.email,
+        tenant_code: rec.tenant_code || "",
+        role: rec.role || "owner",
+      });
+
+      const res = NextResponse.json({
         ok: true,
         account: {
           email: rec.email,
@@ -58,6 +86,13 @@ export async function POST(req: NextRequest) {
           tenant_code: rec.tenant_code || "",
         },
       });
+      res.cookies.set(SESSION_COOKIE_NAME, token, {
+        httpOnly: true,
+        sameSite: "lax",
+        path: "/",
+        maxAge: 60 * 60 * 24 * 7,
+      });
+      return res;
     }
 
     return NextResponse.json(
@@ -70,4 +105,10 @@ export async function POST(req: NextRequest) {
       { status: 500 }
     );
   }
+}
+
+export async function DELETE() {
+  const res = NextResponse.json({ ok: true });
+  res.cookies.delete(SESSION_COOKIE_NAME);
+  return res;
 }

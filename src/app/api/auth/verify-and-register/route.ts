@@ -3,6 +3,7 @@ import crypto from "crypto";
 import { createClient } from "@supabase/supabase-js";
 import { hashPassword, getAccountDb, upsertAccountDb } from "@/lib/authStore";
 import { upsertAdminTenantDb } from "@/lib/tenantAdminStore";
+import { SESSION_COOKIE_NAME, signSessionToken } from "@/lib/sessionCookie";
 
 export async function POST(req: NextRequest) {
   try {
@@ -98,7 +99,13 @@ export async function POST(req: NextRequest) {
       phone: savedAcct.phone,
     });
 
-    return NextResponse.json({
+    const token = await signSessionToken({
+      email: cleanEmail,
+      tenant_code: tenantCode,
+      role: savedAcct.role || "owner",
+    });
+
+    const res = NextResponse.json({
       ok: true,
       account: {
         email: cleanEmail,
@@ -111,6 +118,13 @@ export async function POST(req: NextRequest) {
         role: savedAcct.role || "owner",
       },
     });
+    res.cookies.set(SESSION_COOKIE_NAME, token, {
+      httpOnly: true,
+      sameSite: "lax",
+      path: "/",
+      maxAge: 60 * 60 * 24 * 7,
+    });
+    return res;
   } catch (err) {
     return NextResponse.json(
       { ok: false, error: err instanceof Error ? err.message : "Verification failed" },
