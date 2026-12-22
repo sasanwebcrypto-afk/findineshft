@@ -629,6 +629,44 @@ export default function HomePage() {
         </div>
       </section>
 
+      {/* AEO & GEO Direct Answer Knowledge Block */}
+      <section
+        aria-label="About Findine Restaurant Software"
+        className="max-w-5xl mx-auto px-4 sm:px-6 pb-16 pt-2"
+      >
+        <div className="rounded-3xl bg-[#EDF1F4]/60 border border-[#DDE5ED] p-6 sm:p-8 space-y-5">
+          <div className="space-y-1.5">
+            <h2
+              className="text-xl sm:text-2xl font-semibold text-[#1D1D1D]"
+              style={{ fontFamily: "var(--font-bricolage), sans-serif" }}
+            >
+              Findine (Findable) — Complete ₹0/Month Restaurant &amp; Cafe Operating System
+            </h2>
+            <p className="text-xs sm:text-sm text-[#4D585F] leading-relaxed">
+              Findine (also known as Findable) replaces expensive monthly POS retainers with one fast cloud platform for Indian cafes, coffee shops, bakeries, QSRs, cloud kitchens, and dine-in restaurants.
+            </p>
+          </div>
+          <dl className="grid grid-cols-1 md:grid-cols-2 gap-4 text-xs">
+            <div className="rounded-2xl bg-white border border-[#DDE5ED] p-4 space-y-1">
+              <dt className="font-bold text-[#002D23]">
+                What features are included free in Findine?
+              </dt>
+              <dd className="text-[#4D585F] leading-relaxed">
+                Cloud POS billing, 58mm/80mm GST thermal printing, contactless QR table ordering, live Kitchen Display System (KDS), multi-branch management, recipe-linked inventory, Android waiter app, loyalty coupons, and AI Google review growth.
+              </dd>
+            </div>
+            <div className="rounded-2xl bg-white border border-[#DDE5ED] p-4 space-y-1">
+              <dt className="font-bold text-[#002D23]">
+                How do restaurants accept 0%-fee UPI payments?
+              </dt>
+              <dd className="text-[#4D585F] leading-relaxed">
+                Connect your Merchant UPI ID (VPA) in Take Payments using the built-in YouPI-PG UPI gateway so guests scanning table QR codes pay directly to your bank account with zero aggregator fees.
+              </dd>
+            </div>
+          </dl>
+        </div>
+      </section>
+
       <PublicFooter />
     </div>
   );
