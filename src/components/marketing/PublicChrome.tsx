@@ -228,11 +228,13 @@ export function PublicHeader() {
       : [];
 
   return (
-    <header
-      ref={headerRef}
-      className="sticky top-3.5 sm:top-5 z-[70] w-full px-3.5 sm:px-6 lg:px-8 pointer-events-none"
-      onMouseLeave={scheduleClose}
-    >
+    <>
+      <div className="h-[72px] sm:h-[78px]" aria-hidden="true" />
+      <header
+        ref={headerRef}
+        className="fixed top-3.5 sm:top-5 left-0 right-0 z-[70] w-full px-3.5 sm:px-6 lg:px-8 pointer-events-none"
+        onMouseLeave={scheduleClose}
+      >
       <div
         className="max-w-6xl mx-auto h-[58px] rounded-[29px] pointer-events-auto relative backdrop-blur-md bg-white/80"
         style={{
@@ -494,6 +496,7 @@ export function PublicHeader() {
         </div>
       )}
     </header>
+    </>
   );
 }
 
