@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
+import { createClient } from "@supabase/supabase-js";
 import { getAccountDb, upsertAccountDb, sendResendEmail } from "@/lib/authStore";
 
 export async function POST(req: NextRequest) {
@@ -52,12 +53,39 @@ export async function POST(req: NextRequest) {
       `,
     });
 
-    return NextResponse.json({
-      ok: true,
-      sentViaResend,
-      resendError: error,
-      demoCode: sentViaResend ? undefined : code,
-    });
+    if (sentViaResend) {
+      return NextResponse.json({
+        ok: true,
+        sentViaResend: true,
+      });
+    }
+
+    // Fallback to Supabase Auth real Email OTP (delivers to any email without Resend domain DNS)
+    const sbUrl = process.env.NEXT_PUBLIC_SUPABASE_URL;
+    const sbAnon = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY;
+    if (sbUrl && sbAnon) {
+      const sb = createClient(sbUrl, sbAnon, { auth: { persistSession: false } });
+      const { error: otpErr } = await sb.auth.signInWithOtp({
+        email: cleanEmail,
+        options: { shouldCreateUser: true },
+      });
+      if (!otpErr) {
+        return NextResponse.json({
+          ok: true,
+          sentViaResend: false,
+          sentViaSupabase: true,
+        });
+      }
+      return NextResponse.json(
+        { ok: false, error: otpErr.message || error || "Failed to send verification email." },
+        { status: 500 }
+      );
+    }
+
+    return NextResponse.json(
+      { ok: false, error: error || "Email service not configured." },
+      { status: 500 }
+    );
   } catch (err) {
     return NextResponse.json(
       { ok: false, error: err instanceof Error ? err.message : "Failed to send verification code" },

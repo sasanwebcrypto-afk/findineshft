@@ -23,7 +23,6 @@ export default function SignupPage() {
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [otp, setOtp] = useState("");
-  const [demoCode, setDemoCode] = useState<string | null>(null);
   const [sentViaResend, setSentViaResend] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
@@ -44,7 +43,6 @@ export default function SignupPage() {
       throw new Error(data.error || "Could not send verification email.");
     }
     setSentViaResend(Boolean(data.sentViaResend));
-    setDemoCode(data.demoCode || null);
   };
 
   const handleStep1 = async (e: React.FormEvent) => {
@@ -256,18 +254,9 @@ export default function SignupPage() {
                 <p className="text-xs text-[#4D585F] mt-1">
                   {sentViaResend
                     ? `We sent a 6-digit verification code via Resend to ${email}.`
-                    : `Enter the 6-digit verification code for ${email}.`}
+                    : `We sent a 6-digit verification code to ${email}. Please check your inbox (and spam folder).`}
                 </p>
               </div>
-
-              {demoCode && (
-                <div className="p-3 rounded-xl bg-[#EBF5EF] border border-[#DCE7E1] text-xs text-[#176B50] flex items-center justify-between">
-                  <span>
-                    Dev Preview (set <code className="font-mono">RESEND_API_KEY</code> for live email):
-                  </span>
-                  <strong className="font-mono text-sm tracking-widest">{demoCode}</strong>
-                </div>
-              )}
 
               {error && (
                 <div className="p-3 rounded-xl bg-red-50 border border-red-200 text-xs text-red-700">

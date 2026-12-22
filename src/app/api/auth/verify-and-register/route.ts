@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import crypto from "crypto";
+import { createClient } from "@supabase/supabase-js";
 import { hashPassword, getAccountDb, upsertAccountDb } from "@/lib/authStore";
 import { upsertAdminTenantDb } from "@/lib/tenantAdminStore";
 
@@ -24,15 +25,45 @@ export async function POST(req: NextRequest) {
     }
 
     const rec = await getAccountDb(cleanEmail);
-    if (!rec || rec.verificationCode !== code.trim()) {
+    if (!rec) {
       return NextResponse.json(
-        { ok: false, error: "Invalid verification code. Please check and try again." },
+        { ok: false, error: "Please request a verification code first." },
         { status: 400 }
       );
     }
-    if (rec.verificationExpiresAt && new Date(rec.verificationExpiresAt).getTime() < Date.now()) {
+
+    let otpValid = Boolean(rec.verificationCode && rec.verificationCode === code.trim());
+    if (
+      otpValid &&
+      rec.verificationExpiresAt &&
+      new Date(rec.verificationExpiresAt).getTime() < Date.now()
+    ) {
       return NextResponse.json(
         { ok: false, error: "Verification code expired. Please resend a new code." },
+        { status: 400 }
+      );
+    }
+
+    // Verify against Supabase real Email OTP if code didn't match local Resend code
+    if (!otpValid) {
+      const sbUrl = process.env.NEXT_PUBLIC_SUPABASE_URL;
+      const sbAnon = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY;
+      if (sbUrl && sbAnon) {
+        const sb = createClient(sbUrl, sbAnon, { auth: { persistSession: false } });
+        const { data: vData, error: vErr } = await sb.auth.verifyOtp({
+          email: cleanEmail,
+          token: code.trim(),
+          type: "email",
+        });
+        if (!vErr && vData?.user) {
+          otpValid = true;
+        }
+      }
+    }
+
+    if (!otpValid) {
+      return NextResponse.json(
+        { ok: false, error: "Invalid or expired verification code. Please check your email and try again." },
         { status: 400 }
       );
     }
