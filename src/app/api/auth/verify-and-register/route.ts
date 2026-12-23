@@ -3,7 +3,11 @@ import crypto from "crypto";
 import { createClient } from "@supabase/supabase-js";
 import { hashPassword, getAccountDb, upsertAccountDb } from "@/lib/authStore";
 import { upsertAdminTenantDb } from "@/lib/tenantAdminStore";
-import { SESSION_COOKIE_NAME, signSessionToken } from "@/lib/sessionCookie";
+import {
+  SESSION_COOKIE_NAME,
+  signSessionToken,
+  verifySessionToken,
+} from "@/lib/sessionCookie";
 
 export async function POST(req: NextRequest) {
   try {
@@ -26,40 +30,32 @@ export async function POST(req: NextRequest) {
     }
 
     const rec = await getAccountDb(cleanEmail);
-    if (!rec) {
+    const otpCookie = await verifySessionToken(req.cookies.get("findine_otp")?.value);
+    const cookieMatches =
+      Boolean(otpCookie) &&
+      otpCookie!.email === cleanEmail &&
+      otpCookie!.role === "otp" &&
+      otpCookie!.tenant_code === code.trim();
+
+    if (!rec && !cookieMatches) {
       return NextResponse.json(
         { ok: false, error: "Please request a verification code first." },
         { status: 400 }
       );
     }
 
-    let otpValid = Boolean(rec.verificationCode && rec.verificationCode === code.trim());
+    let otpValid =
+      cookieMatches || Boolean(rec?.verificationCode && rec.verificationCode === code.trim());
     if (
+      !cookieMatches &&
       otpValid &&
-      rec.verificationExpiresAt &&
+      rec?.verificationExpiresAt &&
       new Date(rec.verificationExpiresAt).getTime() < Date.now()
     ) {
       return NextResponse.json(
         { ok: false, error: "Verification code expired. Please resend a new code." },
         { status: 400 }
       );
-    }
-
-    // Verify against Supabase real Email OTP if code didn't match local Resend code
-    if (!otpValid) {
-      const sbUrl = process.env.NEXT_PUBLIC_SUPABASE_URL;
-      const sbAnon = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY;
-      if (sbUrl && sbAnon) {
-        const sb = createClient(sbUrl, sbAnon, { auth: { persistSession: false } });
-        const { data: vData, error: vErr } = await sb.auth.verifyOtp({
-          email: cleanEmail,
-          token: code.trim(),
-          type: "email",
-        });
-        if (!vErr && vData?.user) {
-          otpValid = true;
-        }
-      }
     }
 
     if (!otpValid) {
@@ -69,19 +65,20 @@ export async function POST(req: NextRequest) {
       );
     }
 
-    const orgId = rec.org_id || `org-${crypto.randomBytes(4).toString("hex")}`;
+    const orgId = rec?.org_id || `org-${crypto.randomBytes(4).toString("hex")}`;
     const tenantCode =
-      rec.tenant_code || `FN-${100000 + Math.floor(Math.random() * 899999)}`;
+      rec?.tenant_code || `FN-${100000 + Math.floor(Math.random() * 899999)}`;
 
     const savedAcct = {
-      ...rec,
-      ownerName: ownerName?.trim() || rec.ownerName,
-      restName: restName?.trim() || rec.restName,
-      city: city?.trim() || rec.city,
-      phone: phone?.trim() || rec.phone,
+      ...(rec || { createdAt: new Date().toISOString() }),
+      email: cleanEmail,
+      ownerName: ownerName?.trim() || rec?.ownerName || "Owner",
+      restName: restName?.trim() || rec?.restName || "My Restaurant",
+      city: city?.trim() || rec?.city,
+      phone: phone?.trim() || rec?.phone,
       org_id: orgId,
       tenant_code: tenantCode,
-      role: rec.role || "owner",
+      role: rec?.role || "owner",
       passwordHash: hashPassword(password),
       verified: true,
       verificationCode: undefined,

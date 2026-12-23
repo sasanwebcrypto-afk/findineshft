@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { getAccountDb, upsertAccountDb, sendResendEmail } from "@/lib/authStore";
+import { signSessionToken } from "@/lib/sessionCookie";
 
 export async function POST(req: NextRequest) {
   try {
@@ -64,10 +65,23 @@ export async function POST(req: NextRequest) {
       );
     }
 
-    return NextResponse.json({
+    const otpToken = await signSessionToken({
+      email: cleanEmail,
+      tenant_code: code,
+      role: "otp",
+    });
+
+    const res = NextResponse.json({
       ok: true,
       sentViaResend: true,
     });
+    res.cookies.set("findine_otp", otpToken, {
+      httpOnly: true,
+      sameSite: "lax",
+      path: "/",
+      maxAge: 60 * 15,
+    });
+    return res;
   } catch (err) {
     return NextResponse.json(
       { ok: false, error: err instanceof Error ? err.message : "Failed to send verification email." },

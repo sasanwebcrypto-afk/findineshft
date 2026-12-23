@@ -23,8 +23,8 @@ export interface FindineAccount {
   createdAt: string;
 }
 
-const ACCOUNTS_FILE = path.join(process.cwd(), ".findine-accounts.json");
-const LEGACY_ACCOUNTS_FILE = path.join(os.tmpdir(), "findine_auth_accounts.json");
+const ACCOUNTS_FILE = path.join(os.tmpdir(), "findine_auth_accounts.json");
+const LEGACY_ACCOUNTS_FILE = path.join(process.cwd(), ".findine-accounts.json");
 
 export function hashPassword(password: string): string {
   return crypto.createHash("sha256").update(password).digest("hex");
