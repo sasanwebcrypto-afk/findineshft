@@ -67,6 +67,7 @@ export const PUBLIC_ROUTES: {
 }[] = [
   { path: "/", priority: 1.0, changeFrequency: "daily" },
   { path: "/features", priority: 0.95, changeFrequency: "weekly" },
+  { path: "/demo", priority: 0.9, changeFrequency: "weekly" },
   { path: "/product", priority: 0.95, changeFrequency: "weekly" },
   { path: "/pricing", priority: 0.95, changeFrequency: "weekly" },
   { path: "/restaurant-management-software", priority: 0.95, changeFrequency: "weekly" },

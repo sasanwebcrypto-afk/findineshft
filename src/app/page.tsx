@@ -170,7 +170,7 @@ export default function HomePage() {
               Get started now <ArrowRight className="w-4 h-4" />
             </Link>
             <Link
-              href="/dashboard"
+              href="/demo"
               className="inline-flex items-center gap-2 px-7 py-3.5 rounded-full bg-white/95 border border-[#DDE5ED] text-[#1D1D1D] text-sm font-semibold shadow-sm hover:bg-[#EDF1F4] transition"
             >
               View live demo
@@ -302,7 +302,7 @@ export default function HomePage() {
               Explore features <ArrowRight className="w-4 h-4" />
             </Link>
             <Link
-              href="/dashboard"
+              href="/demo"
               className="inline-flex items-center gap-2 px-6 py-3 rounded-full bg-[#1D1D1D] text-white text-xs font-semibold"
             >
               Try the live demo

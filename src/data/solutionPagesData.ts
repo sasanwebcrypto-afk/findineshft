@@ -104,7 +104,7 @@ export const SOLUTION_PAGES: Record<string, ProductPageConfig> = {
     subtitle:
       "Manage your dining rooms, waitstaff mobile ordering, multi-station kitchen display routing, recipe inventory, and daily sales analytics with ₹0/month software fees.",
     primaryCta: { label: "Setup Free Restaurant", href: "/signup" },
-    secondaryCta: { label: "Try Live Demo", href: "/dashboard" },
+    secondaryCta: { label: "Try Live Demo", href: "/demo" },
     sectionTitle: "Unify Your Entire Restaurant Operation",
     sectionSubtitle:
       "Synchronize dining tables, bar orders, kitchen stations, and cashier checkouts in real time.",
@@ -163,7 +163,7 @@ export const SOLUTION_PAGES: Record<string, ProductPageConfig> = {
     subtitle:
       "Complete cloud restaurant POS software & billing system: visual table management, split checks, thermal KOT printing, and paperless kitchen displays with ₹0/month software fees.",
     primaryCta: { label: "Start Free Restaurant POS", href: "/signup" },
-    secondaryCta: { label: "Explore Live Demo", href: "/dashboard/pos" },
+    secondaryCta: { label: "Explore Live Demo", href: "/demo" },
     definition: {
       label: "WHAT IS A FREE RESTAURANT POS SOFTWARE & BILLING SYSTEM?",
       text: "A free restaurant POS software & billing system is an end-to-end cloud dining solution that provides table floor plan management, split billing, kitchen order tickets (KOT), and inventory management without charging fixed monthly software subscription retainers.",
@@ -352,7 +352,7 @@ export const SOLUTION_PAGES: Record<string, ProductPageConfig> = {
     subtitle:
       "Starting or scaling a coffee shop? Stop paying ₹2,000–₹4,000 every month in software retainers. Findine gives you counter billing, table QR ordering, live kitchen displays, and recipe inventory with ₹0 monthly software fees.",
     primaryCta: { label: "Start Free Today", href: "/signup" },
-    secondaryCta: { label: "Launch Live Demo", href: "/dashboard" },
+    secondaryCta: { label: "Launch Live Demo", href: "/demo" },
     sectionTitle: "Everything Included for Free",
     sectionSubtitle: "No hidden retainers, no credit card required at sign up, and no artificial feature limits.",
     cards: [

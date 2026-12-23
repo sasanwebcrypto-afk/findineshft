@@ -101,8 +101,8 @@ const PRODUCT_ITEMS: DropdownItem[] = [
   },
   {
     title: "Live Demo",
-    description: "Try the interactive Findine dashboard now",
-    href: "/dashboard",
+    description: "Explore the read-only Findine dashboard",
+    href: "/demo",
     icon: PlayCircle,
   },
 ];
