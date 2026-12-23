@@ -1,7 +1,7 @@
 
 "use client";
 
-import React, { useEffect, useState } from "react";
+import React, { useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import {
   LayoutDashboard,
@@ -127,6 +127,57 @@ export default function MobileAppPage() {
         .finally(() => clearTimeout(timer));
     }
   }, []);
+
+  const seenNotifIdsRef = useRef<Set<string> | null>(null);
+  useEffect(() => {
+    if (!session) return;
+    if (typeof window !== "undefined" && "Notification" in window && Notification.permission === "default") {
+      Notification.requestPermission().catch(() => {});
+    }
+    const relevant = notifications.filter((n) =>
+      session.role === "owner"
+        ? n.target_role === "owner"
+        : n.target_role === "waiter" || n.type === "order_ready"
+    );
+    if (seenNotifIdsRef.current === null) {
+      seenNotifIdsRef.current = new Set(relevant.map((n) => n.id));
+      return;
+    }
+    const fresh = relevant.filter((n) => !n.is_read && !seenNotifIdsRef.current!.has(n.id));
+    if (fresh.length === 0) return;
+    for (const n of fresh) {
+      seenNotifIdsRef.current!.add(n.id);
+    }
+    // Audible chime
+    try {
+      const AudioCtx = window.AudioContext || (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext;
+      if (AudioCtx) {
+        const ctx = new AudioCtx();
+        const osc = ctx.createOscillator();
+        const gain = ctx.createGain();
+        osc.type = "sine";
+        osc.frequency.setValueAtTime(880, ctx.currentTime);
+        osc.frequency.exponentialRampToValueAtTime(1174.66, ctx.currentTime + 0.14);
+        gain.gain.setValueAtTime(0.18, ctx.currentTime);
+        gain.gain.exponentialRampToValueAtTime(0.001, ctx.currentTime + 0.35);
+        osc.connect(gain);
+        gain.connect(ctx.destination);
+        osc.start();
+        osc.stop(ctx.currentTime + 0.36);
+      }
+    } catch {
+      // ignore audio errors
+    }
+    // Native phone/browser push notification
+    if (typeof window !== "undefined" && "Notification" in window && Notification.permission === "granted") {
+      const latest = fresh[0];
+      try {
+        new Notification(latest.title, { body: latest.message });
+      } catch {
+        // ignore
+      }
+    }
+  }, [notifications, session]);
 
   const resolveRoleFromEmail = (inputEmail: string): { role: MobileRole; name: string } => {
     const clean = inputEmail.trim().toLowerCase();

@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
+import nodemailer from "nodemailer";
 
 function normalizeIndianPhone(raw: string): string {
   const trimmed = raw.trim();
@@ -10,10 +11,12 @@ function normalizeIndianPhone(raw: string): string {
 
 export async function POST(req: NextRequest) {
   try {
-    const { to, message, role } = (await req.json()) as {
+    const { to, message, role, email, restaurantName } = (await req.json()) as {
       to?: string;
       message?: string;
       role?: string;
+      email?: string;
+      restaurantName?: string;
     };
 
     if (!to || !message) {
@@ -75,8 +78,38 @@ export async function POST(req: NextRequest) {
       return NextResponse.json({ ok: true, mode: "fast2sms", to: formattedTo, role });
     }
 
-    // 3. Logged fallback when neither Twilio nor Fast2SMS key is configured
-    return NextResponse.json({ ok: true, mode: "logged", to: formattedTo, role });
+    // 3. Instant Email Push Fallback (when no SMS gateway is configured and staff email is available)
+    let emailSent = false;
+    const smtpUser = process.env.SMTP_USER;
+    const smtpPass = process.env.SMTP_PASS;
+    if (email && smtpUser && smtpPass) {
+      try {
+        const transporter = nodemailer.createTransport({
+          host: process.env.SMTP_HOST || "smtp.gmail.com",
+          port: Number(process.env.SMTP_PORT || 465),
+          secure: process.env.SMTP_SECURE !== "false",
+          auth: { user: smtpUser, pass: smtpPass },
+        });
+        await transporter.sendMail({
+          from: `${restaurantName || "Findine"} Alerts <${smtpUser}>`,
+          to: email,
+          subject: `${restaurantName || "Findine"} • ${role === "waiter" ? "Order Ready to Serve" : "Restaurant Alert"}`,
+          text: `${message}\n\nPhone: ${formattedTo}`,
+        });
+        emailSent = true;
+      } catch {
+        // ignore email fallback error
+      }
+    }
+
+    // 4. Logged fallback when neither Twilio nor Fast2SMS key is configured
+    return NextResponse.json({
+      ok: true,
+      mode: emailSent ? "email_fallback" : "logged",
+      to: formattedTo,
+      emailSent,
+      role,
+    });
   } catch (err) {
     return NextResponse.json(
       { ok: false, error: err instanceof Error ? err.message : "SMS error" },

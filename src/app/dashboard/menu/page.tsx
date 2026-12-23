@@ -24,28 +24,12 @@ export default function MenuManagementPage() {
     linkRecipe,
   } = useDineos();
 
-  useEffect(() => {
-    if (!org?.id) return;
-    fetch("/api/menu", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({
-        org_id: org.id,
-        org_name: org.name,
-        tenant_code: org.tenant_code,
-        qr_tokens: tables.map((t) => t.qr_token),
-        categories,
-        menuItems,
-        addons,
-      }),
-    }).catch(() => {});
-  }, [org.id, org.name, org.tenant_code, tables, categories, menuItems, addons]);
-
   const [tab, setTab] = useState<"items" | "addons">("items");
   const [catName, setCatName] = useState("");
+  const [catNotice, setCatNotice] = useState("");
   const [itemName, setItemName] = useState("");
   const [itemPrice, setItemPrice] = useState("");
-  const [itemCat, setItemCat] = useState(categories[0]?.id || "cat-1");
+  const [itemCat, setItemCat] = useState(categories[0]?.id || "");
   const [itemStation, setItemStation] = useState("Main Kitchen");
   const [itemImageUrl, setItemImageUrl] = useState("");
   const [itemError, setItemError] = useState("");
@@ -63,11 +47,20 @@ export default function MenuManagementPage() {
   const [linkIngId, setLinkIngId] = useState(ingredients[0]?.id || "");
   const [linkQty, setLinkQty] = useState("15");
 
+  useEffect(() => {
+    if (categories.length > 0 && !categories.some((c) => c.id === itemCat)) {
+      setItemCat(categories[0].id);
+    }
+  }, [categories, itemCat]);
+
   const handleAddCat = (e: React.FormEvent) => {
     e.preventDefault();
-    if (!catName.trim()) return;
-    addCategory(catName.trim());
+    const trimmed = catName.trim();
+    if (!trimmed) return;
+    addCategory(trimmed);
     setCatName("");
+    setCatNotice(`Added "${trimmed}"`);
+    setTimeout(() => setCatNotice(""), 2000);
   };
 
   const handleImageUpload = (e: React.ChangeEvent<HTMLInputElement>) => {
@@ -220,7 +213,8 @@ export default function MenuManagementPage() {
                 value={catName}
                 onChange={(e) => setCatName(e.target.value)}
                 placeholder="e.g. Specialty Espresso"
-                className="w-full rounded-lg bg-[#f8f9f5] border border-[#e9ede7] px-3 py-2 text-xs text-[#202a24]"
+                autoComplete="off"
+                className="w-full rounded-lg bg-[#f8f9f5] border border-[#e9ede7] px-3 py-2 text-xs text-[#202a24] focus:outline-none focus:border-[#246c4f]"
               />
               <button
                 type="submit"
@@ -228,6 +222,11 @@ export default function MenuManagementPage() {
               >
                 Add Category
               </button>
+              {catNotice && (
+                <div className="text-[11px] font-semibold text-[#1f694c]">
+                  {catNotice}
+                </div>
+              )}
             </form>
 
             <form onSubmit={handleAddItem} className="lg:col-span-2 dineos-panel space-y-3">

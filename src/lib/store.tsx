@@ -146,34 +146,50 @@ interface DineosContextValue extends DineosState {
   resetDemoData: () => void;
 }
 
-function dispatchSmsApi(to: string, message: string, role: string) {
+function dispatchSmsApi(
+  to: string,
+  message: string,
+  role: string,
+  email?: string,
+  restaurantName?: string
+) {
   if (typeof window === "undefined") return;
   fetch("/api/notifications/sms", {
     method: "POST",
     headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ to, message, role }),
+    body: JSON.stringify({ to, message, role, email, restaurantName }),
   }).catch(() => {});
 }
 
-function collectWaiterRecipients(s: DineosState): { id: string; name: string; phone: string }[] {
+function collectWaiterRecipients(
+  s: DineosState
+): { id: string; name: string; phone: string; email?: string }[] {
   const seen = new Set<string>();
-  const list: { id: string; name: string; phone: string }[] = [];
+  const list: { id: string; name: string; phone: string; email?: string }[] = [];
 
-  for (const r of s.notificationRecipients) {
-    if (r.role === "waiter" && r.is_active && r.phone?.trim()) {
-      const key = r.phone.replace(/\D/g, "").slice(-10);
-      if (key && !seen.has(key)) {
-        seen.add(key);
-        list.push({ id: r.id, name: r.name, phone: r.phone.trim() });
-      }
-    }
-  }
   for (const st of s.staff) {
     if (st.role === "waiter" && st.is_active && st.phone?.trim()) {
       const key = st.phone.replace(/\D/g, "").slice(-10);
       if (key && !seen.has(key)) {
         seen.add(key);
-        list.push({ id: st.id, name: st.name, phone: st.phone.trim() });
+        list.push({ id: st.id, name: st.name, phone: st.phone.trim(), email: st.email });
+      }
+    }
+  }
+  for (const r of s.notificationRecipients) {
+    if (r.role === "waiter" && r.is_active && r.phone?.trim()) {
+      const key = r.phone.replace(/\D/g, "").slice(-10);
+      if (key && !seen.has(key)) {
+        seen.add(key);
+        const matchingStaff = s.staff.find(
+          (st) => st.phone?.replace(/\D/g, "").slice(-10) === key
+        );
+        list.push({
+          id: r.id,
+          name: r.name,
+          phone: r.phone.trim(),
+          email: matchingStaff?.email,
+        });
       }
     }
   }
@@ -402,6 +418,46 @@ export function DineosProvider({ children }: { children: React.ReactNode }) {
     }, 450);
     return () => clearTimeout(timer);
   }, [state, hydrated]);
+
+  // Cross-device real-time sync poll (so KDS ready alerts & QR orders appear on mobile/other devices)
+  useEffect(() => {
+    if (!hydrated) return;
+    const code = state.org?.tenant_code;
+    if (!code || code === "FN-000000") return;
+
+    const interval = setInterval(() => {
+      if (typeof document !== "undefined" && document.visibilityState !== "visible") return;
+      fetch(`/api/tenant-state?tenant_code=${encodeURIComponent(code)}`, {
+        cache: "no-store",
+      })
+        .then((r) => r.json())
+        .then((d) => {
+          if (!d?.found || !d?.state?.org?.id) return;
+          const remote = d.state as DineosState;
+          setState((prev) => {
+            const sameCounts =
+              prev.notifications.length === (remote.notifications?.length || 0) &&
+              prev.kots.length === (remote.kots?.length || 0) &&
+              prev.orders.length === (remote.orders?.length || 0) &&
+              prev.kots.map((k) => k.status).join(",") ===
+                (remote.kots || []).map((k) => k.status).join(",") &&
+              prev.orders.map((o) => o.status).join(",") ===
+                (remote.orders || []).map((o) => o.status).join(",");
+            if (sameCounts) return prev;
+            return {
+              ...prev,
+              orders: remote.orders || prev.orders,
+              kots: remote.kots || prev.kots,
+              notifications: remote.notifications || prev.notifications,
+              tables: remote.tables || prev.tables,
+            };
+          });
+        })
+        .catch(() => {});
+    }, 4000);
+
+    return () => clearInterval(interval);
+  }, [hydrated, state.org?.tenant_code]);
 
   useEffect(() => {
     let ch: BroadcastChannel | null = null;
@@ -970,7 +1026,7 @@ export function DineosProvider({ children }: { children: React.ReactNode }) {
           });
         } else {
           for (const w of waiters) {
-            dispatchSmsApi(w.phone, msg, "waiter");
+            dispatchSmsApi(w.phone, msg, "waiter", w.email, s.org.name);
             newAlerts.push({
               id: `notif-ready-${target.id}-${w.id}-${Date.now()}`,
               title: `Waiter SMS • Order Ready`,
@@ -1054,7 +1110,7 @@ export function DineosProvider({ children }: { children: React.ReactNode }) {
           });
         } else {
           for (const w of waiters) {
-            dispatchSmsApi(w.phone, msg, "waiter");
+            dispatchSmsApi(w.phone, msg, "waiter", w.email, s.org.name);
             waiterAlerts.push({
               id: `notif-kot-${kot.id}-${w.id}-${Date.now()}`,
               title: "Waiter SMS • Order Ready",
