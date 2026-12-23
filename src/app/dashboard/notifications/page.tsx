@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useState } from "react";
+import React, { useEffect, useState } from "react";
 import {
   Bell,
   Phone,
@@ -29,6 +29,93 @@ export default function NotificationsPage() {
   const [phone, setPhone] = useState("");
   const [role, setRole] = useState<"owner" | "waiter">("owner");
   const [filter, setFilter] = useState<"all" | "owner" | "waiter">("all");
+  const [serverSmsProvider, setServerSmsProvider] = useState<"twilio" | "fast2sms" | "none">("none");
+  const [fast2smsKey, setFast2smsKey] = useState("");
+  const [twilioSid, setTwilioSid] = useState("");
+  const [twilioToken, setTwilioToken] = useState("");
+  const [twilioFrom, setTwilioFrom] = useState("");
+  const [gatewayNotice, setGatewayNotice] = useState("");
+  const [testingSms, setTestingSms] = useState(false);
+
+  useEffect(() => {
+    fetch("/api/notifications/sms")
+      .then((r) => r.json())
+      .then((d) => {
+        if (d?.provider) setServerSmsProvider(d.provider);
+      })
+      .catch(() => {});
+    try {
+      const raw = localStorage.getItem("findine_sms_gateway");
+      if (raw) {
+        const parsed = JSON.parse(raw) as Record<string, string>;
+        if (parsed.fast2smsKey) setFast2smsKey(parsed.fast2smsKey);
+        if (parsed.twilioSid) setTwilioSid(parsed.twilioSid);
+        if (parsed.twilioToken) setTwilioToken(parsed.twilioToken);
+        if (parsed.twilioFrom) setTwilioFrom(parsed.twilioFrom);
+      }
+    } catch {
+      // ignore
+    }
+  }, []);
+
+  const saveSmsGateway = (e: React.FormEvent) => {
+    e.preventDefault();
+    const payload = {
+      fast2smsKey: fast2smsKey.trim(),
+      twilioSid: twilioSid.trim(),
+      twilioToken: twilioToken.trim(),
+      twilioFrom: twilioFrom.trim(),
+    };
+    try {
+      localStorage.setItem("findine_sms_gateway", JSON.stringify(payload));
+      setGatewayNotice("SMS Gateway saved! KDS Order Ready alerts will now send real SMS.");
+      setTimeout(() => setGatewayNotice(""), 4000);
+    } catch {
+      // ignore
+    }
+  };
+
+  const sendTestWaiterSms = async () => {
+    const waiter = notificationRecipients.find((r) => r.role === "waiter" && r.phone?.trim());
+    const targetPhone = waiter?.phone || phone.trim();
+    if (!targetPhone) {
+      setGatewayNotice("Add a Waiter phone number first to send a test SMS.");
+      return;
+    }
+    setTestingSms(true);
+    setGatewayNotice("");
+    try {
+      const res = await fetch("/api/notifications/sms", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          to: targetPhone,
+          message: "FINDINE TEST: Order #101 (Table 1) is ready to serve!",
+          role: "waiter",
+          gateway: {
+            fast2smsKey: fast2smsKey.trim(),
+            twilioSid: twilioSid.trim(),
+            twilioToken: twilioToken.trim(),
+            twilioFrom: twilioFrom.trim(),
+          },
+        }),
+      });
+      const data = await res.json();
+      if (data?.mode === "fast2sms" || data?.mode === "twilio") {
+        setGatewayNotice(`Real SMS sent via ${data.mode.toUpperCase()} to ${data.to}!`);
+      } else if (data?.error) {
+        setGatewayNotice(`SMS Gateway error: ${data.error}`);
+      } else {
+        setGatewayNotice(
+          `Logged only (no SMS gateway key active). Enter a Fast2SMS API Key or Twilio credentials above to send real carrier SMS to ${data.to}.`
+        );
+      }
+    } catch {
+      setGatewayNotice("Failed to test SMS endpoint.");
+    } finally {
+      setTestingSms(false);
+    }
+  };
 
   const handleAdd = (e: React.FormEvent) => {
     e.preventDefault();
@@ -161,6 +248,79 @@ export default function NotificationsPage() {
           </div>
         </div>
       </div>
+
+      {/* SMS Gateway Setup */}
+      <form onSubmit={saveSmsGateway} className="dineos-panel space-y-3">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <div>
+            <div className="panel-kicker">LIVE CARRIER SMS GATEWAY</div>
+            <p className="text-xs text-[#6f7b72] mt-0.5">
+              Connect <strong>Fast2SMS</strong> (India) or <strong>Twilio</strong> so waiters receive real SMS on their phone number when KDS marks an order Ready.
+            </p>
+          </div>
+          <span
+            className={`px-2.5 py-1 rounded-full text-[11px] font-bold ${
+              serverSmsProvider !== "none" || fast2smsKey.trim() || (twilioSid.trim() && twilioToken.trim() && twilioFrom.trim())
+                ? "bg-[#edf6ef] text-[#2c7957]"
+                : "bg-[#fff4e9] text-[#b77a42]"
+            }`}
+          >
+            {serverSmsProvider !== "none"
+              ? `Server Active (${serverSmsProvider.toUpperCase()})`
+              : fast2smsKey.trim()
+              ? "Fast2SMS Configured"
+              : twilioSid.trim() && twilioToken.trim() && twilioFrom.trim()
+              ? "Twilio Configured"
+              : "Gateway Not Configured"}
+          </span>
+        </div>
+
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-2.5">
+          <input
+            type="password"
+            value={fast2smsKey}
+            onChange={(e) => setFast2smsKey(e.target.value)}
+            placeholder="Fast2SMS API Key (India)"
+            className="rounded-lg bg-[#f8f9f5] border border-[#e9ede7] px-3 py-2 text-xs text-[#202a24]"
+          />
+          <input
+            value={twilioSid}
+            onChange={(e) => setTwilioSid(e.target.value)}
+            placeholder="Twilio Account SID (optional)"
+            className="rounded-lg bg-[#f8f9f5] border border-[#e9ede7] px-3 py-2 text-xs text-[#202a24]"
+          />
+          <input
+            type="password"
+            value={twilioToken}
+            onChange={(e) => setTwilioToken(e.target.value)}
+            placeholder="Twilio Auth Token"
+            className="rounded-lg bg-[#f8f9f5] border border-[#e9ede7] px-3 py-2 text-xs text-[#202a24]"
+          />
+          <input
+            value={twilioFrom}
+            onChange={(e) => setTwilioFrom(e.target.value)}
+            placeholder="Twilio From (+1...)"
+            className="rounded-lg bg-[#f8f9f5] border border-[#e9ede7] px-3 py-2 text-xs text-[#202a24]"
+          />
+        </div>
+
+        <div className="flex flex-wrap items-center gap-2">
+          <button type="submit" className="dineos-btn dineos-btn-primary">
+            Save SMS Gateway
+          </button>
+          <button
+            type="button"
+            onClick={sendTestWaiterSms}
+            disabled={testingSms}
+            className="dineos-btn dineos-btn-secondary"
+          >
+            <Send className="w-3.5 h-3.5" /> {testingSms ? "Sending..." : "Send Test Waiter SMS"}
+          </button>
+          {gatewayNotice && (
+            <span className="text-xs font-semibold text-[#1f694c]">{gatewayNotice}</span>
+          )}
+        </div>
+      </form>
 
       {/* Live Notification Feed */}
       <div className="dineos-panel space-y-3">

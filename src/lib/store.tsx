@@ -154,10 +154,17 @@ function dispatchSmsApi(
   restaurantName?: string
 ) {
   if (typeof window === "undefined") return;
+  let gateway: Record<string, string> | undefined;
+  try {
+    const raw = localStorage.getItem("findine_sms_gateway");
+    if (raw) gateway = JSON.parse(raw) as Record<string, string>;
+  } catch {
+    // ignore
+  }
   fetch("/api/notifications/sms", {
     method: "POST",
     headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ to, message, role, email, restaurantName }),
+    body: JSON.stringify({ to, message, role, email, restaurantName, gateway }),
   }).catch(() => {});
 }
 

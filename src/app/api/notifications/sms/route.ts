@@ -9,14 +9,33 @@ function normalizeIndianPhone(raw: string): string {
   return trimmed.startsWith("+") ? trimmed : `+${digits}`;
 }
 
+export async function GET() {
+  const hasTwilio = Boolean(
+    process.env.TWILIO_ACCOUNT_SID &&
+      process.env.TWILIO_AUTH_TOKEN &&
+      process.env.TWILIO_FROM_NUMBER
+  );
+  const hasFast2 = Boolean(process.env.FAST2SMS_API_KEY);
+  return NextResponse.json({
+    configured: hasTwilio || hasFast2,
+    provider: hasTwilio ? "twilio" : hasFast2 ? "fast2sms" : "none",
+  });
+}
+
 export async function POST(req: NextRequest) {
   try {
-    const { to, message, role, email, restaurantName } = (await req.json()) as {
+    const { to, message, role, email, restaurantName, gateway } = (await req.json()) as {
       to?: string;
       message?: string;
       role?: string;
       email?: string;
       restaurantName?: string;
+      gateway?: {
+        fast2smsKey?: string;
+        twilioSid?: string;
+        twilioToken?: string;
+        twilioFrom?: string;
+      };
     };
 
     if (!to || !message) {
@@ -29,10 +48,10 @@ export async function POST(req: NextRequest) {
     const formattedTo = normalizeIndianPhone(to);
     const digits10 = formattedTo.replace(/\D/g, "").slice(-10);
 
-    // 1. Twilio SMS Gateway (if configured in .env.local)
-    const sid = process.env.TWILIO_ACCOUNT_SID;
-    const token = process.env.TWILIO_AUTH_TOKEN;
-    const from = process.env.TWILIO_FROM_NUMBER;
+    // 1. Twilio SMS Gateway (env or saved tenant gateway)
+    const sid = process.env.TWILIO_ACCOUNT_SID || gateway?.twilioSid;
+    const token = process.env.TWILIO_AUTH_TOKEN || gateway?.twilioToken;
+    const from = process.env.TWILIO_FROM_NUMBER || gateway?.twilioFrom;
 
     if (sid && token && from) {
       const params = new URLSearchParams({ To: formattedTo, From: from, Body: message });
@@ -54,8 +73,8 @@ export async function POST(req: NextRequest) {
       return NextResponse.json({ ok: true, mode: "twilio", to: formattedTo, role });
     }
 
-    // 2. Fast2SMS India Gateway (if FAST2SMS_API_KEY is configured in .env.local)
-    const fast2Key = process.env.FAST2SMS_API_KEY;
+    // 2. Fast2SMS India Gateway (env or saved tenant gateway)
+    const fast2Key = process.env.FAST2SMS_API_KEY || gateway?.fast2smsKey;
     if (fast2Key && digits10.length === 10) {
       const res = await fetch("https://www.fast2sms.com/dev/bulkV2", {
         method: "POST",
