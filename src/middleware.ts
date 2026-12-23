@@ -6,6 +6,17 @@ import {
 } from "@/lib/sessionCookie";
 
 export async function middleware(req: NextRequest) {
+  const host = req.headers.get("host") || req.nextUrl.hostname || "";
+  if (host.includes("-sasan7.vercel.app")) {
+    const canonicalBase =
+      process.env.NEXT_PUBLIC_SITE_URL || "https://findine-two.vercel.app";
+    const canonicalUrl = new URL(
+      req.nextUrl.pathname + req.nextUrl.search,
+      canonicalBase
+    );
+    return NextResponse.redirect(canonicalUrl, 308);
+  }
+
   const { pathname, searchParams } = req.nextUrl;
 
   if (pathname.startsWith("/dashboard")) {
@@ -26,5 +37,5 @@ export async function middleware(req: NextRequest) {
 }
 
 export const config = {
-  matcher: ["/dashboard", "/dashboard/:path*"],
+  matcher: ["/((?!api|_next/static|_next/image|favicon.ico).*)"],
 };
