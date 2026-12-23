@@ -29,15 +29,45 @@ import { formatINR } from "@/lib/utils";
 import { TimeAgo } from "@/components/TimeAgo";
 import type { OrderStatus } from "@/types/dineos";
 
-const WEEKLY_DATA = [
-  { day: "Mon", sales: 18500 },
-  { day: "Tue", sales: 22400 },
-  { day: "Wed", sales: 19800 },
-  { day: "Thu", sales: 27600 },
-  { day: "Fri", sales: 24300 },
-  { day: "Sat", sales: 34800 },
-  { day: "Sun", sales: 31200 },
-];
+const WEEK_DAYS = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
+
+function buildRealChartData(
+  orders: { created_at: string; total_amount: number }[],
+  period: "This week" | "This month"
+) {
+  const now = new Date();
+  if (period === "This week") {
+    const dayOfWeek = (now.getDay() + 6) % 7; // Mon=0 .. Sun=6
+    const weekStart = new Date(now.getFullYear(), now.getMonth(), now.getDate() - dayOfWeek);
+    const weekEnd = new Date(weekStart.getTime() + 7 * 86400000);
+    const totals = [0, 0, 0, 0, 0, 0, 0];
+    for (const o of orders) {
+      const d = new Date(o.created_at);
+      if (d >= weekStart && d < weekEnd) {
+        const idx = (d.getDay() + 6) % 7;
+        totals[idx] += o.total_amount;
+      }
+    }
+    return WEEK_DAYS.map((day, idx) => ({ day, sales: Math.round(totals[idx]) }));
+  }
+
+  const monthStart = new Date(now.getFullYear(), now.getMonth(), 1);
+  const nextMonthStart = new Date(now.getFullYear(), now.getMonth() + 1, 1);
+  const weeks = [0, 0, 0, 0];
+  for (const o of orders) {
+    const d = new Date(o.created_at);
+    if (d >= monthStart && d < nextMonthStart) {
+      const wkIdx = Math.min(3, Math.floor((d.getDate() - 1) / 7));
+      weeks[wkIdx] += o.total_amount;
+    }
+  }
+  return [
+    { day: "Wk 1", sales: Math.round(weeks[0]) },
+    { day: "Wk 2", sales: Math.round(weeks[1]) },
+    { day: "Wk 3", sales: Math.round(weeks[2]) },
+    { day: "Wk 4", sales: Math.round(weeks[3]) },
+  ];
+}
 
 export default function DashboardOverviewPage() {
   const { org, orders, tables, menuItems, updateOrderStatus } = useDineos();
@@ -60,21 +90,14 @@ export default function DashboardOverviewPage() {
   const takeawayPct = Math.round((takeawayCount / totalMix) * 100);
   const qrPct = Math.max(0, 100 - dineInPct - takeawayPct);
 
-  const chartData =
-    period === "This week"
-      ? WEEKLY_DATA.map((d, i) =>
-          i === WEEKLY_DATA.length - 1
-            ? { ...d, sales: Math.max(d.sales, Math.round(totalRevenue)) }
-            : d
-        )
-      : [
-          { day: "Wk 1", sales: 142000 },
-          { day: "Wk 2", sales: 168000 },
-          { day: "Wk 3", sales: 154000 },
-          { day: "Wk 4", sales: 178800 },
-        ];
+  const chartData = buildRealChartData(validOrders, period);
 
   const periodTotal = chartData.reduce((s, d) => s + d.sales, 0);
+  const maxChartSales = Math.max(0, ...chartData.map((d) => d.sales));
+  const sparkSeries =
+    maxChartSales > 0
+      ? chartData.map((d) => Math.max(4, Math.round((d.sales / maxChartSales) * 60)))
+      : [0, 0, 0, 0, 0, 0, 0];
 
   // Top performers
   const prodStats: Record<string, { name: string; category: string; sold: number; revenue: number }> = {};
@@ -138,29 +161,29 @@ export default function DashboardOverviewPage() {
         <MetricCard
           label="Today's revenue"
           value={formatINR(totalRevenue)}
-          change="+12.8%"
+          change={totalRevenue > 0 ? "Live" : "0%"}
           note="incl. GST"
           icon={<Wallet size={18} />}
           tone="green"
-          spark={[18, 25, 20, 34, 29, 44, 38, 52, 46, 62]}
+          spark={sparkSeries}
         />
         <MetricCard
           label="Total orders"
           value={String(orders.length)}
-          change="+8.2%"
+          change={orders.length > 0 ? "Live" : "0%"}
           note="all channels"
           icon={<ShoppingBag size={18} />}
           tone="peach"
-          spark={[22, 18, 30, 26, 37, 33, 48, 42, 55, 62]}
+          spark={sparkSeries}
         />
         <MetricCard
           label="Average order value"
           value={formatINR(aov)}
-          change="+4.6%"
+          change={aov > 0 ? "Live" : "0%"}
           note="per ticket"
           icon={<TrendingUp size={18} />}
           tone="lavender"
-          spark={[28, 35, 31, 38, 34, 46, 41, 51, 48, 59]}
+          spark={sparkSeries}
         />
         <MetricCard
           label="Tables occupied"
@@ -169,7 +192,7 @@ export default function DashboardOverviewPage() {
           note={`${tables.length - occupiedTables} available`}
           icon={<Utensils size={18} />}
           tone="blue"
-          spark={[20, 28, 24, 38, 33, 46, 41, 53, 49, 58]}
+          spark={sparkSeries}
         />
       </section>
 
@@ -198,20 +221,20 @@ export default function DashboardOverviewPage() {
           <div className="chart-summary">
             <strong>{formatINR(periodTotal)}</strong>
             <span className="trend-pill">
-              <ArrowUpRight size={13} /> 14.6%
+              <ArrowUpRight size={13} /> {periodTotal > 0 ? "Live" : "0%"}
             </span>
           </div>
 
           <div className="chart-wrap">
-            <ResponsiveContainer width="100%" height="100%">
+            <ResponsiveContainer width="100%" height={180} minWidth={0}>
               <AreaChart
                 data={chartData}
                 margin={{ top: 10, right: 8, left: -16, bottom: 0 }}
               >
                 <defs>
                   <linearGradient id="salesFill" x1="0" y1="0" x2="0" y2="1">
-                    <stop offset="0%" stopColor="#2c8063" stopOpacity={0.19} />
-                    <stop offset="95%" stopColor="#2c8063" stopOpacity={0.005} />
+                    <stop offset="0%" stopColor="#2c8063" stopOpacity={0.22} />
+                    <stop offset="95%" stopColor="#2c8063" stopOpacity={0.01} />
                   </linearGradient>
                 </defs>
                 <CartesianGrid stroke="#edf0eb" vertical={false} strokeDasharray="3 5" />
@@ -226,7 +249,10 @@ export default function DashboardOverviewPage() {
                   axisLine={false}
                   tickLine={false}
                   tick={{ fill: "#929b92", fontSize: 11 }}
-                  tickFormatter={(v) => `₹${Math.round(v / 1000)}k`}
+                  domain={[0, (dataMax: number) => (dataMax > 0 ? Math.ceil(dataMax * 1.2) : 1000)]}
+                  tickFormatter={(v) =>
+                    v >= 1000 ? `₹${Math.round(v / 1000)}k` : `₹${v}`
+                  }
                 />
                 <Tooltip
                   contentStyle={{
@@ -246,6 +272,8 @@ export default function DashboardOverviewPage() {
                   stroke="#287758"
                   strokeWidth={2.6}
                   fill="url(#salesFill)"
+                  isAnimationActive={false}
+                  dot={{ r: 3.5, fill: "#287758", stroke: "#fff", strokeWidth: 2 }}
                   activeDot={{ r: 5, fill: "#287758", stroke: "#fff", strokeWidth: 3 }}
                 />
               </AreaChart>
