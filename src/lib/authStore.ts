@@ -2,6 +2,7 @@ import fs from "fs";
 import path from "path";
 import os from "os";
 import crypto from "crypto";
+import nodemailer from "nodemailer";
 import { getSupabaseAdmin } from "@/lib/supabase/admin";
 
 export interface FindineAccount {
@@ -64,6 +65,59 @@ export async function sendResendEmail({
   fromOverride?: string;
   idempotencyKey?: string;
 }): Promise<{ sentViaResend: boolean; emailId?: string; fromUsed?: string; error?: string }> {
+  // 1. Free Gmail / Custom SMTP via Nodemailer (no domain verification needed)
+  const smtpUser = process.env.SMTP_USER;
+  const smtpPass = process.env.SMTP_PASS;
+  if (smtpUser && smtpPass) {
+    try {
+      const transporter = nodemailer.createTransport({
+        host: process.env.SMTP_HOST || "smtp.gmail.com",
+        port: Number(process.env.SMTP_PORT || 465),
+        secure: process.env.SMTP_SECURE !== "false",
+        auth: { user: smtpUser, pass: smtpPass },
+      });
+      const sender = fromOverride || `Findine <${smtpUser}>`;
+      const info = await transporter.sendMail({
+        from: sender,
+        to,
+        subject,
+        html,
+      });
+      return { sentViaResend: true, emailId: info.messageId, fromUsed: sender };
+    } catch (err) {
+      // Fall through to Brevo / Resend if SMTP fails
+      console.error("SMTP send failed:", err);
+    }
+  }
+
+  // 2. Free Brevo Transactional API (300/day free, no custom domain verification required)
+  const brevoKey = process.env.BREVO_API_KEY;
+  if (brevoKey) {
+    try {
+      const senderEmail = process.env.BREVO_SENDER_EMAIL || smtpUser || "sasanwebcrypto@gmail.com";
+      const res = await fetch("https://api.brevo.com/v3/smtp/email", {
+        method: "POST",
+        headers: {
+          "api-key": brevoKey,
+          "Content-Type": "application/json",
+        },
+        body: JSON.stringify({
+          sender: { name: "Findine", email: senderEmail },
+          to: [{ email: to }],
+          subject,
+          htmlContent: html,
+        }),
+      });
+      if (res.ok) {
+        const data = (await res.json()) as { messageId?: string };
+        return { sentViaResend: true, emailId: data.messageId, fromUsed: `Findine <${senderEmail}>` };
+      }
+    } catch {
+      // Fall through
+    }
+  }
+
+  // 3. Resend fallback
   const apiKey = process.env.RESEND_API_KEY;
   if (!apiKey) {
     return { sentViaResend: false };
