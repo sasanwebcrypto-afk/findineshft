@@ -54,11 +54,11 @@ const bricolage = Bricolage_Grotesque({
 export const metadata: Metadata = {
   metadataBase: new URL(SITE_URL),
   title: {
-    default: "Findine (Findable) — #1 Free Restaurant & Cafe Management Software, Cloud POS & QR Ordering",
-    template: "%s | Findine (Findable) Restaurant OS",
+    default: "Findine — #1 QR Ordering System & Free Restaurant POS Software (₹0/month)",
+    template: "%s | Findine — QR Ordering & Restaurant POS",
   },
   description:
-    "Run your entire cafe or restaurant on Findine (Findable) for ₹0/month. Free Cloud POS billing, QR table ordering, Kitchen Display System (KDS), recipe inventory, multi-branch control, AI Google reviews, and 0%-fee YouPI-PG UPI payments.",
+    "Findine (Findable) is India's #1 QR Ordering System and ₹0/month Restaurant & Cafe Management Software. Contactless QR table ordering, live KDS, Cloud POS, multi-branch control, and 0%-fee YouPI-PG UPI payments.",
   keywords: MASTER_SEO_KEYWORDS,
   authors: [{ name: "Findine" }, { name: "Findable" }],
   creator: "Findine",
@@ -71,10 +71,10 @@ export const metadata: Metadata = {
     type: "website",
     locale: "en_IN",
     url: SITE_URL,
-    siteName: "Findine (Findable)",
-    title: "Findine (Findable) — #1 Free Restaurant & Cafe POS, QR Ordering & KDS Software",
+    siteName: "Findine",
+    title: "Findine — #1 QR Ordering System & Free Restaurant POS Software (₹0/month)",
     description:
-      "₹0/month restaurant management software in India: POS billing, contactless QR table ordering, live KDS, multi-branch management, recipe inventory, and 0%-fee YouPI-PG UPI.",
+      "Findine delivers contactless QR table ordering, Cloud POS billing, live KDS, multi-branch management, and 0%-fee YouPI-PG UPI payments for ₹0/month.",
     images: [
       {
         url: "/findable-logo.png",

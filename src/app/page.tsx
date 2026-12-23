@@ -663,6 +663,14 @@ export default function HomePage() {
                 Connect your Merchant UPI ID (VPA) in Take Payments using the built-in YouPI-PG UPI gateway so guests scanning table QR codes pay directly to your bank account with zero aggregator fees.
               </dd>
             </div>
+            <div className="rounded-2xl bg-white border border-[#DDE5ED] p-4 space-y-1 md:col-span-2">
+              <dt className="font-bold text-[#002D23]">
+                Why choose Findine for QR Ordering?
+              </dt>
+              <dd className="text-[#4D585F] leading-relaxed">
+                Findine QR Ordering gives every table a dedicated QR code with zero app download, live menu sync from your dashboard, direct YouPI-PG UPI checkout, and instant Kitchen Display System (KDS) + Waiter SMS notifications.
+              </dd>
+            </div>
           </dl>
         </div>
       </section>

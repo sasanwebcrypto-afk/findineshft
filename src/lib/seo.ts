@@ -1,5 +1,8 @@
 export const SITE_URL =
-  process.env.NEXT_PUBLIC_SITE_URL?.replace(/\/$/, "") || "https://findine.indevs.in";
+  process.env.NEXT_PUBLIC_SITE_URL?.replace(/\/$/, "") ||
+  (process.env.VERCEL_PROJECT_PRODUCTION_URL
+    ? `https://${process.env.VERCEL_PROJECT_PRODUCTION_URL}`
+    : "https://findine-git-main-sasan7.vercel.app");
 
 export const BRAND_NAME = "Findine";
 export const BRAND_ALT = "Findable";
