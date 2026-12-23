@@ -6,7 +6,6 @@ import { useRouter } from "next/navigation";
 import { motion } from "framer-motion";
 import { ArrowRight, ArrowLeft, MailCheck, RefreshCw } from "lucide-react";
 import { PublicHeader } from "@/components/marketing/PublicChrome";
-import { createClient } from "@/lib/supabase/client";
 import { useDineos } from "@/lib/store";
 
 const SPRING = { type: "spring" as const, duration: 0.85, bounce: 0 };
@@ -102,11 +101,6 @@ export default function SignupPage() {
         setError(data.error || "Verification failed.");
         setLoading(false);
         return;
-      }
-
-      const supabase = createClient();
-      if (supabase) {
-        await supabase.auth.signUp({ email: email.trim(), password }).catch(() => {});
       }
 
       const acct = data.account;
