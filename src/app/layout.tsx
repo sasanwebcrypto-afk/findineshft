@@ -64,6 +64,9 @@ export const metadata: Metadata = {
   creator: "Findine",
   publisher: "Findine",
   category: "Business Software",
+  verification: {
+    google: "BB_5GhGz-23Rhf_g7LBrpltn9nz0Dmb5KYH6JnTmcG8",
+  },
   alternates: {
     canonical: SITE_URL,
   },
