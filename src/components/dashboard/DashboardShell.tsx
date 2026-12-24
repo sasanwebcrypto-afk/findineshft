@@ -33,6 +33,7 @@ import {
   MoreHorizontal,
   CreditCard,
   LogOut,
+  Layers,
 } from "lucide-react";
 import { useDineos } from "@/lib/store";
 import { FindineLoader } from "@/components/FindineLoader";
@@ -78,11 +79,31 @@ export function DashboardShell({ children }: { children: React.ReactNode }) {
   const [initialLoading, setInitialLoading] = useState(true);
   const [authChecked, setAuthChecked] = useState(false);
   const [isAdminViewing, setIsAdminViewing] = useState(false);
+  const [uiMode, setUiMode] = useState<"modern" | "classic">("modern");
 
   useEffect(() => {
+    try {
+      const saved = localStorage.getItem("findine_ui_mode");
+      if (saved === "classic" || saved === "modern") {
+        setUiMode(saved);
+      }
+    } catch {
+      // ignore
+    }
     const t = setTimeout(() => setInitialLoading(false), 180);
     return () => clearTimeout(t);
   }, []);
+
+  const toggleUiMode = () => {
+    const next: "modern" | "classic" = uiMode === "modern" ? "classic" : "modern";
+    setUiMode(next);
+    try {
+      localStorage.setItem("findine_ui_mode", next);
+      window.dispatchEvent(new CustomEvent("findine-ui-mode", { detail: next }));
+    } catch {
+      // ignore
+    }
+  };
 
   useEffect(() => {
     const params = new URLSearchParams(window.location.search);
@@ -295,7 +316,7 @@ export function DashboardShell({ children }: { children: React.ReactNode }) {
   }
 
   return (
-    <div className="dineos-shell">
+    <div className="dineos-shell" data-ui-mode={uiMode}>
       {mobileNav && (
         <button
           className="mobile-scrim"
@@ -445,21 +466,21 @@ export function DashboardShell({ children }: { children: React.ReactNode }) {
 
             <div className="relative">
               <button
-                className="flex items-center gap-2 px-2.5 py-1 rounded-xl bg-white border border-[#e3e7df] hover:bg-[#f7faf7] transition text-left"
+                className="flex items-center gap-2 px-2.5 py-1 rounded-xl bg-white border border-[#E2E8F0] hover:bg-[#F2F5F7] transition text-left"
                 onClick={() => setShowOutlet((p) => !p)}
               >
-                <div className="w-7 h-7 rounded-lg bg-[#eaf3ec] text-[#1f694c] flex items-center justify-center shrink-0">
+                <div className="w-7 h-7 rounded-lg bg-[#EAF2F6] text-[#3B6E8C] flex items-center justify-center shrink-0">
                   <Store size={15} />
                 </div>
                 <div className="hidden sm:flex flex-col leading-tight">
-                  <strong className="text-xs font-semibold text-[#24342a] whitespace-nowrap">
+                  <strong className="text-xs font-semibold text-[#1E293B] whitespace-nowrap">
                     {activeOutlet.name}
                   </strong>
-                  <span className="text-[10px] text-[#6f7b72] whitespace-nowrap">
+                  <span className="text-[10px] text-[#64748B] whitespace-nowrap">
                     {activeOutlet.city} · Active outlet
                   </span>
                 </div>
-                <ChevronDown size={14} className="text-[#6f7b72] shrink-0" />
+                <ChevronDown size={14} className="text-[#64748B] shrink-0" />
               </button>
 
               {showOutlet && (
@@ -487,12 +508,26 @@ export function DashboardShell({ children }: { children: React.ReactNode }) {
               )}
             </div>
 
+            <button
+              type="button"
+              onClick={toggleUiMode}
+              title={
+                uiMode === "modern"
+                  ? "Switch to Stored Classic (Old) UI"
+                  : "Switch to Redesigned Modern UI"
+              }
+              className="hidden sm:inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg border border-[#E2E8F0] bg-white hover:bg-[#F2F5F7] text-[#1E293B] text-[11px] font-semibold transition whitespace-nowrap"
+            >
+              <Layers size={13} className="text-[#3B6E8C]" />
+              <span>{uiMode === "modern" ? "Classic UI" : "Modern UI"}</span>
+            </button>
+
             <Link
               href="/dashboard/billing"
               className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border text-xs font-bold transition whitespace-nowrap shadow-xs ${
                 isBillingOverdue
-                  ? "bg-[#DC2626] border-[#B91C1C] text-white hover:bg-[#B91C1C] animate-pulse"
-                  : "bg-[#176B50] border-[#115E43] text-white hover:bg-[#115E43]"
+                  ? "bg-[#C27D38] border-[#A8692B] text-white hover:bg-[#A8692B] animate-pulse"
+                  : "bg-[#3B6E8C] border-[#3B6E8C] text-white hover:bg-[#2F5A73]"
               }`}
               title={
                 isBillingOverdue
@@ -504,7 +539,7 @@ export function DashboardShell({ children }: { children: React.ReactNode }) {
               <span>Wallet</span>
               <span
                 className={`px-1.5 py-0.5 rounded bg-white text-[10px] font-bold ${
-                  isBillingOverdue ? "text-[#DC2626]" : "text-[#176B50]"
+                  isBillingOverdue ? "text-[#C27D38]" : "text-[#3B6E8C]"
                 }`}
               >
                 ₹{outstandingPlatformFee.toFixed(2)}
