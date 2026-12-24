@@ -80,19 +80,19 @@ export const metadata: Metadata = {
       "Findine delivers contactless QR table ordering, Cloud POS billing, live KDS, multi-branch management, and 0%-fee YouPI-PG UPI payments for ₹0/month.",
     images: [
       {
-        url: "/findable-logo.png",
+        url: "/findine-logo.png",
         width: 512,
         height: 512,
-        alt: "Findine (Findable) Restaurant & Cafe Operating System",
+        alt: "Findine Restaurant & Cafe Operating System",
       },
     ],
   },
   twitter: {
     card: "summary_large_image",
-    title: "Findine (Findable) — Free Restaurant & Cafe POS Software (₹0/month)",
+    title: "Findine — Free Restaurant & Cafe POS Software (₹0/month)",
     description:
       "Cloud POS, QR table ordering, KDS, multi-branch, recipe inventory, and 0%-fee YouPI-PG UPI payments for ₹0/month.",
-    images: ["/findable-logo.png"],
+    images: ["/findine-logo.png"],
   },
   robots: {
     index: true,

@@ -16,8 +16,8 @@ export function FindineLoader({
       <div className="flex flex-col items-center gap-5 animate-fade-in">
         <div className="w-20 h-20 rounded-3xl bg-white border border-[#E8EBE7] shadow-lg flex items-center justify-center p-3">
           <img
-            src="/findable-logo.png"
-            alt="Findable"
+            src="/findine-logo.png"
+            alt="Findine"
             className="w-full h-full object-contain animate-pulse"
           />
         </div>
