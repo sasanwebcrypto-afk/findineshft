@@ -6,6 +6,7 @@ import { useRouter } from "next/navigation";
 import { motion } from "framer-motion";
 import { PublicHeader } from "@/components/marketing/PublicChrome";
 import { useDineos } from "@/lib/store";
+import { PasswordInput } from "@/components/PasswordInput";
 
 const SPRING = { type: "spring" as const, duration: 0.85, bounce: 0 };
 
@@ -120,14 +121,20 @@ export default function LoginPage() {
               autoComplete="email"
               required
               value={email}
-              onChange={(e) => setEmail(e.target.value)}
+              onChange={(e) => {
+                setEmail(e.target.value);
+                try {
+                  localStorage.setItem("findine_last_email", e.target.value.trim().toLowerCase());
+                } catch {
+                  // ignore
+                }
+              }}
               placeholder="owner@restaurant.in"
               className="w-full rounded-xl bg-[#EDF1F4]/50 border border-[#DDE5ED] px-4 py-2.5 text-sm"
             />
-            <input
+            <PasswordInput
               id="login-password"
               name="password"
-              type="password"
               autoComplete="current-password"
               required
               value={password}
@@ -138,7 +145,7 @@ export default function LoginPage() {
 
             <div className="flex justify-end">
               <Link
-                href="/forgot-password"
+                href={email.trim() ? `/forgot-password?email=${encodeURIComponent(email.trim())}` : "/forgot-password"}
                 className="text-xs font-semibold text-[#176B50] hover:underline"
               >
                 Forgot password?

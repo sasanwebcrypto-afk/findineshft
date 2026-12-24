@@ -22,6 +22,7 @@ import {
 import { useDineos } from "@/lib/store";
 import { formatINR } from "@/lib/utils";
 import { TimeAgo } from "@/components/TimeAgo";
+import { PasswordInput } from "@/components/PasswordInput";
 import type { OrderType, PaymentMethod } from "@/types/dineos";
 
 type MobileRole = "owner" | "waiter";
@@ -425,8 +426,7 @@ export default function MobileAppPage() {
               <label className="block text-[10px] font-bold uppercase text-[#6f7b72] mb-1">
                 Password *
               </label>
-              <input
-                type="password"
+              <PasswordInput
                 value={password}
                 onChange={(e) => setPassword(e.target.value)}
                 placeholder="Password"

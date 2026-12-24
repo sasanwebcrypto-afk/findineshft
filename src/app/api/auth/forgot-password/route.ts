@@ -31,7 +31,10 @@ export async function POST(req: NextRequest) {
       createdAt: existing?.createdAt || new Date().toISOString(),
     });
 
-    const origin = req.nextUrl.origin;
+    const rawOrigin = req.nextUrl.origin;
+    const origin = rawOrigin.includes("-sasan7.vercel.app")
+      ? process.env.NEXT_PUBLIC_SITE_URL || "https://findine-two.vercel.app"
+      : rawOrigin;
     const resetUrl = `${origin}/reset-password?token=${encodeURIComponent(
       token
     )}&email=${encodeURIComponent(cleanEmail)}`;

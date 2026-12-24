@@ -1,6 +1,7 @@
 "use client";
 
 import React, { useEffect, useState } from "react";
+import { PasswordInput } from "@/components/PasswordInput";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import {
@@ -227,8 +228,7 @@ export default function AdminPanelPage() {
               <label className="block text-[10px] font-bold uppercase text-[#6f7b72] mb-1">
                 Password
               </label>
-              <input
-                type="password"
+              <PasswordInput
                 required
                 value={authPass}
                 onChange={(e) => setAuthPass(e.target.value)}

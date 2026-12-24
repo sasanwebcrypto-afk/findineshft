@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
-import { hashPassword, readAccounts, writeAccounts } from "@/lib/authStore";
+import { hashPassword, getAccountDb, upsertAccountDb } from "@/lib/authStore";
 
 export async function POST(req: NextRequest) {
   try {
@@ -16,8 +16,7 @@ export async function POST(req: NextRequest) {
       );
     }
 
-    const accounts = readAccounts();
-    const rec = accounts[cleanEmail];
+    const rec = await getAccountDb(cleanEmail);
     if (!rec || rec.resetToken !== token.trim()) {
       return NextResponse.json(
         { ok: false, error: "Invalid or already used password reset link." },
@@ -31,14 +30,13 @@ export async function POST(req: NextRequest) {
       );
     }
 
-    accounts[cleanEmail] = {
+    await upsertAccountDb({
       ...rec,
       passwordHash: hashPassword(newPassword),
       verified: true,
       resetToken: undefined,
       resetExpiresAt: undefined,
-    };
-    writeAccounts(accounts);
+    });
 
     return NextResponse.json({ ok: true });
   } catch (err) {
