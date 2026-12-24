@@ -86,6 +86,7 @@ export default function QrOrderingPage() {
   const [reviewGreed, setReviewGreed] = useState<ReviewGreedConfig>(DEFAULT_REVIEW_GREED);
   const [remoteMenu, setRemoteMenu] = useState<{
     org_name?: string;
+    tenant_code?: string;
     categories: typeof categories;
     menuItems: typeof menuItems;
     addons: typeof addons;
@@ -107,6 +108,7 @@ export default function QrOrderingPage() {
           if (cancelled || !data?.found) return;
           setRemoteMenu({
             org_name: data.org_name,
+            tenant_code: data.tenant_code,
             categories: Array.isArray(data.categories) ? data.categories : [],
             menuItems: Array.isArray(data.menuItems) ? data.menuItems : [],
             addons: Array.isArray(data.addons) ? data.addons : [],
@@ -334,6 +336,16 @@ export default function QrOrderingPage() {
     if (method !== "cash") {
       markOrderPaid(ord.id, method);
     }
+    // Immediately push live order + KOT to restaurant's KDS via server
+    fetch("/api/orders/live", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        qr_token: params?.token || "",
+        tenant_code: remoteMenu?.tenant_code || org?.tenant_code || "",
+        order: ord,
+      }),
+    }).catch(() => {});
     if (customer.name.trim() && customer.phone.trim()) {
       fetch("/api/qr/customer-session", {
         method: "POST",

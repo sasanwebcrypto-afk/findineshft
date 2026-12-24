@@ -461,7 +461,7 @@ export function DineosProvider({ children }: { children: React.ReactNode }) {
           });
         })
         .catch(() => {});
-    }, 4000);
+    }, 1500);
 
     return () => clearInterval(interval);
   }, [hydrated, state.org?.tenant_code]);
@@ -896,6 +896,19 @@ export function DineosProvider({ children }: { children: React.ReactNode }) {
               billed_at: now,
             }
           : null;
+
+      // Immediately push live order + KOT to server so KDS receives it without waiting
+      if (!input.is_held && s.org?.tenant_code && s.org.tenant_code !== "FN-000000" && typeof window !== "undefined") {
+        fetch("/api/orders/live", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            tenant_code: s.org.tenant_code,
+            order: createdOrder,
+            kot: newKot,
+          }),
+        }).catch(() => {});
+      }
 
       return {
         ...s,
