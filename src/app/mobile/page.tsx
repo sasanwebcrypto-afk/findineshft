@@ -132,7 +132,7 @@ export default function MobileAppPage() {
   useEffect(() => {
     if (!session) return;
     if (typeof window !== "undefined" && "Notification" in window && Notification.permission === "default") {
-      Notification.requestPermission().catch(() => {});
+      Notification.requestPermission().catch(() => { });
     }
     const relevant = notifications.filter((n) =>
       session.role === "owner"
@@ -539,8 +539,8 @@ export default function MobileAppPage() {
               key={t}
               onClick={() => setOrderType(t)}
               className={`py-2 rounded-xl text-xs font-bold border ${orderType === t
-                  ? "bg-[#176B50] border-[#176B50] text-white"
-                  : "bg-[#f8f9f5] border-[#e3e7df] text-[#4a594e]"
+                ? "bg-[#176B50] border-[#176B50] text-white"
+                : "bg-[#f8f9f5] border-[#e3e7df] text-[#4a594e]"
                 }`}
             >
               {t === "dine_in" ? "Dine-In Table" : "Takeaway"}
@@ -567,8 +567,8 @@ export default function MobileAppPage() {
         <button
           onClick={() => setSelectedCat("all")}
           className={`px-3.5 py-1.5 rounded-full text-xs font-bold whitespace-nowrap ${selectedCat === "all"
-              ? "bg-[#176B50] text-white"
-              : "bg-white border border-[#e3e7df] text-[#4a594e]"
+            ? "bg-[#176B50] text-white"
+            : "bg-white border border-[#e3e7df] text-[#4a594e]"
             }`}
         >
           All Dishes
@@ -578,8 +578,8 @@ export default function MobileAppPage() {
             key={c.id}
             onClick={() => setSelectedCat(c.id)}
             className={`px-3.5 py-1.5 rounded-full text-xs font-bold whitespace-nowrap ${selectedCat === c.id
-                ? "bg-[#176B50] text-white"
-                : "bg-white border border-[#e3e7df] text-[#4a594e]"
+              ? "bg-[#176B50] text-white"
+              : "bg-white border border-[#e3e7df] text-[#4a594e]"
               }`}
           >
             {c.name}
@@ -677,8 +677,8 @@ export default function MobileAppPage() {
             <span className="text-sm font-bold text-[#24342a]">{org.name}</span>
             <span
               className={`px-2 py-0.5 rounded-full text-[10px] font-bold uppercase ${session.role === "owner"
-                  ? "bg-[#eaf3ec] text-[#176B50]"
-                  : "bg-amber-50 text-amber-700"
+                ? "bg-[#eaf3ec] text-[#176B50]"
+                : "bg-amber-50 text-amber-700"
                 }`}
             >
               {session.role}
