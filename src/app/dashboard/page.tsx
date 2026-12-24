@@ -233,8 +233,8 @@ export default function DashboardOverviewPage() {
               >
                 <defs>
                   <linearGradient id="salesFill" x1="0" y1="0" x2="0" y2="1">
-                    <stop offset="0%" stopColor="#2c8063" stopOpacity={0.22} />
-                    <stop offset="95%" stopColor="#2c8063" stopOpacity={0.01} />
+                    <stop offset="0%" stopColor="#3B6E8C" stopOpacity={0.22} />
+                    <stop offset="95%" stopColor="#3B6E8C" stopOpacity={0.01} />
                   </linearGradient>
                 </defs>
                 <CartesianGrid stroke="#edf0eb" vertical={false} strokeDasharray="3 5" />
@@ -269,12 +269,12 @@ export default function DashboardOverviewPage() {
                 <Area
                   type="monotone"
                   dataKey="sales"
-                  stroke="#287758"
+                  stroke="#3B6E8C"
                   strokeWidth={2.6}
                   fill="url(#salesFill)"
                   isAnimationActive={false}
-                  dot={{ r: 3.5, fill: "#287758", stroke: "#fff", strokeWidth: 2 }}
-                  activeDot={{ r: 5, fill: "#287758", stroke: "#fff", strokeWidth: 3 }}
+                  dot={{ r: 3.5, fill: "#3B6E8C", stroke: "#FDFCFA", strokeWidth: 2 }}
+                  activeDot={{ r: 5, fill: "#3B6E8C", stroke: "#FDFCFA", strokeWidth: 3 }}
                 />
               </AreaChart>
             </ResponsiveContainer>
@@ -302,9 +302,9 @@ export default function DashboardOverviewPage() {
             <div
               className="donut"
               style={{
-                background: `conic-gradient(#2c7957 0 ${dineInPct}%, #e9a36f ${dineInPct}% ${
+                background: `conic-gradient(#4F7D63 0 ${dineInPct}%, #B68436 ${dineInPct}% ${
                   dineInPct + takeawayPct
-                }%, #8ba9c1 ${dineInPct + takeawayPct}% 100%)`,
+                }%, #3B6E8C ${dineInPct + takeawayPct}% 100%)`,
               }}
             >
               <div className="donut-center">
@@ -508,7 +508,7 @@ function MetricCard({
           <polyline
             points={points}
             fill="none"
-            stroke="#5b9a7b"
+            stroke="#3B6E8C"
             strokeWidth="2.5"
             strokeLinecap="round"
             strokeLinejoin="round"

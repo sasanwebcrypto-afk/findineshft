@@ -81,7 +81,7 @@ export default function AnalyticsPage() {
     <div className="space-y-5">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
-          <h1 className="text-lg font-bold text-[#24342a]">Sales, GST & Inventory Analytics</h1>
+          <h1 className="text-lg font-bold text-[#262A2E]">Sales, GST & Inventory Analytics</h1>
           <p className="text-xs text-[#6f7b72]">
             Real-time financial, tax, and stock valuation reports.
           </p>
@@ -102,15 +102,15 @@ export default function AnalyticsPage() {
       <div className="grid grid-cols-1 sm:grid-cols-4 gap-3.5">
         <div className="metric-card">
           <div className="metric-top">GROSS SALES</div>
-          <div className="metric-value text-[#1f694c]">{formatINR(grossSales)}</div>
+          <div className="metric-value text-[#3B6E8C]">{formatINR(grossSales)}</div>
         </div>
         <div className="metric-card">
           <div className="metric-top">GST COLLECTED</div>
-          <div className="metric-value">{formatINR(totalGst)}</div>
+          <div className="metric-value text-[#262A2E]">{formatINR(totalGst)}</div>
         </div>
         <div className="metric-card">
           <div className="metric-top">INVENTORY VALUE</div>
-          <div className="metric-value text-[#b77a42]">{formatINR(inventoryValue)}</div>
+          <div className="metric-value text-[#B68436]">{formatINR(inventoryValue)}</div>
         </div>
         <div className="metric-card">
           <div className="metric-top">TOTAL ORDERS</div>
@@ -141,7 +141,7 @@ export default function AnalyticsPage() {
                 />
                 <Bar
                   dataKey="revenue"
-                  fill="#246c4f"
+                  fill="#3B6E8C"
                   radius={[6, 6, 0, 0]}
                   barSize={48}
                   maxBarSize={64}
