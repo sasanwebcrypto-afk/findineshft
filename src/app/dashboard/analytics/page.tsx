@@ -81,7 +81,7 @@ export default function AnalyticsPage() {
     <div className="space-y-5">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
-          <h1 className="text-lg font-bold text-[#262A2E]">Sales, GST & Inventory Analytics</h1>
+          <h1 className="text-lg font-bold text-[#1E293B]">Sales, GST & Inventory Analytics</h1>
           <p className="text-xs text-[#6f7b72]">
             Real-time financial, tax, and stock valuation reports.
           </p>
@@ -106,11 +106,11 @@ export default function AnalyticsPage() {
         </div>
         <div className="metric-card">
           <div className="metric-top">GST COLLECTED</div>
-          <div className="metric-value text-[#262A2E]">{formatINR(totalGst)}</div>
+          <div className="metric-value text-[#1E293B]">{formatINR(totalGst)}</div>
         </div>
         <div className="metric-card">
           <div className="metric-top">INVENTORY VALUE</div>
-          <div className="metric-value text-[#B68436]">{formatINR(inventoryValue)}</div>
+          <div className="metric-value text-[#C27D38]">{formatINR(inventoryValue)}</div>
         </div>
         <div className="metric-card">
           <div className="metric-top">TOTAL ORDERS</div>

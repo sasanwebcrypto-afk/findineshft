@@ -273,8 +273,8 @@ export default function DashboardOverviewPage() {
                   strokeWidth={2.6}
                   fill="url(#salesFill)"
                   isAnimationActive={false}
-                  dot={{ r: 3.5, fill: "#3B6E8C", stroke: "#FDFCFA", strokeWidth: 2 }}
-                  activeDot={{ r: 5, fill: "#3B6E8C", stroke: "#FDFCFA", strokeWidth: 3 }}
+                  dot={{ r: 3.5, fill: "#3B6E8C", stroke: "#FFFFFF", strokeWidth: 2 }}
+                  activeDot={{ r: 5, fill: "#3B6E8C", stroke: "#FFFFFF", strokeWidth: 3 }}
                 />
               </AreaChart>
             </ResponsiveContainer>
@@ -302,7 +302,7 @@ export default function DashboardOverviewPage() {
             <div
               className="donut"
               style={{
-                background: `conic-gradient(#4F7D63 0 ${dineInPct}%, #B68436 ${dineInPct}% ${
+                background: `conic-gradient(#3E8E7E 0 ${dineInPct}%, #C27D38 ${dineInPct}% ${
                   dineInPct + takeawayPct
                 }%, #3B6E8C ${dineInPct + takeawayPct}% 100%)`,
               }}
