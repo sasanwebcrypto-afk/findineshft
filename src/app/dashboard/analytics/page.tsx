@@ -121,7 +121,7 @@ export default function AnalyticsPage() {
       <div className="dineos-panel">
         <h2 className="text-sm font-bold text-[#24342a] mb-4">Revenue by Product</h2>
         <div className="h-64">
-          <ResponsiveContainer width="100%" height="100%">
+          <ResponsiveContainer width="100%" height="100%" minWidth={0}>
             <BarChart data={categorySales}>
               <CartesianGrid stroke="#edf0eb" vertical={false} strokeDasharray="3 5" />
               <XAxis dataKey="name" stroke="#929b92" fontSize={11} />
@@ -134,7 +134,13 @@ export default function AnalyticsPage() {
                   fontSize: "12px",
                 }}
               />
-              <Bar dataKey="revenue" fill="#246c4f" radius={[6, 6, 0, 0]} />
+              <Bar
+                dataKey="revenue"
+                fill="#246c4f"
+                radius={[6, 6, 0, 0]}
+                maxBarSize={64}
+                isAnimationActive={false}
+              />
             </BarChart>
           </ResponsiveContainer>
         </div>
