@@ -10,6 +10,13 @@ import { PasswordInput } from "@/components/PasswordInput";
 
 const SPRING = { type: "spring" as const, duration: 0.85, bounce: 0 };
 
+function getLandingRoute(role: string | undefined, code: string): string {
+  const r = (role || "owner").toLowerCase();
+  if (r === "waiter") return `/dashboard/pos?code=${code}`;
+  if (r === "kitchen") return `/dashboard/kds?code=${code}`;
+  return `/dashboard?code=${code}`;
+}
+
 export default function LoginPage() {
   const router = useRouter();
   const { org, switchWorkspace } = useDineos();
@@ -25,11 +32,7 @@ export default function LoginPage() {
       .then((r) => r.json())
       .then((d) => {
         if (!cancelled && d?.authenticated && d?.session?.tenant_code) {
-          const dest =
-            d.session.role === "waiter"
-              ? `/dashboard/pos?code=${d.session.tenant_code}`
-              : `/dashboard?code=${d.session.tenant_code}`;
-          router.replace(dest);
+          router.replace(getLandingRoute(d.session.role, d.session.tenant_code));
         }
       })
       .catch(() => {});
@@ -79,11 +82,7 @@ export default function LoginPage() {
         }),
       }).catch(() => {});
 
-      router.push(
-        acct.role === "waiter"
-          ? `/dashboard/pos?code=${targetCode}`
-          : `/dashboard?code=${targetCode}`
-      );
+      router.push(getLandingRoute(acct.role, targetCode));
     } catch {
       setError("Network error while signing in.");
       setLoading(false);

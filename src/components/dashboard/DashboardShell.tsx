@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useState, useEffect } from "react";
+import React, { useState, useEffect, useRef } from "react";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import {
@@ -52,6 +52,7 @@ export function DashboardShell({ children }: { children: React.ReactNode }) {
   const pathname = usePathname();
   const router = useRouter();
   const {
+    hydrated,
     org,
     outlets,
     activeOutlet,
@@ -62,6 +63,7 @@ export function DashboardShell({ children }: { children: React.ReactNode }) {
     isBillingOverdue,
     settlePlatformFees,
     setActiveOutletId,
+    switchWorkspace,
     orders,
     ledger,
     notifications,
@@ -84,12 +86,24 @@ export function DashboardShell({ children }: { children: React.ReactNode }) {
   const [sessionEmail, setSessionEmail] = useState("");
   const [sessionRole, setSessionRole] = useState("");
 
+  const staffRef = useRef(staff);
+  staffRef.current = staff;
+  const switchWorkspaceRef = useRef(switchWorkspace);
+  switchWorkspaceRef.current = switchWorkspace;
+  const lastBlockedCheckCodeRef = useRef("");
+  const lastAdminSyncKeyRef = useRef("");
+
   useEffect(() => {
     const t = setTimeout(() => setInitialLoading(false), 180);
     return () => clearTimeout(t);
   }, []);
 
   useEffect(() => {
+    if (!hydrated) return;
+
+    let cancelled = false;
+    const controller = new AbortController();
+
     const params = new URLSearchParams(window.location.search);
     const imp = params.get("impersonate");
     let savedImp = "";
@@ -100,9 +114,10 @@ export function DashboardShell({ children }: { children: React.ReactNode }) {
     }
 
     if (imp || (savedImp && org.tenant_code?.toUpperCase() === savedImp.toUpperCase())) {
-      fetch("/api/admin/auth", { cache: "no-store" })
+      fetch("/api/admin/auth", { cache: "no-store", signal: controller.signal })
         .then((r) => r.json())
         .then((a) => {
+          if (cancelled) return;
           if (a?.isAdmin) {
             if (imp) {
               try {
@@ -122,41 +137,76 @@ export function DashboardShell({ children }: { children: React.ReactNode }) {
             router.replace("/login");
           }
         })
-        .catch(() => router.replace("/login"));
-      return;
+        .catch(() => {
+          // Ignore AbortError caused by client navigation
+        });
+      return () => {
+        cancelled = true;
+        controller.abort();
+      };
     }
 
-    fetch("/api/auth/login", { cache: "no-store" })
-      .then((r) => r.json())
-      .then((d) => {
+    (async () => {
+      try {
+        const res = await fetch("/api/auth/login", {
+          cache: "no-store",
+          signal: controller.signal,
+        });
+        const d = await res.json();
+        if (cancelled) return;
+
+        if (!d?.authenticated) {
+          router.replace("/login");
+          return;
+        }
+
         const sEmail = d?.session?.email?.trim().toLowerCase() || "";
-        const orgEmail = org.email?.trim().toLowerCase() || "";
         const sCode = d?.session?.tenant_code?.trim().toUpperCase() || "";
-        const orgCode = org.tenant_code?.trim().toUpperCase() || "";
+        let orgCode = org.tenant_code?.trim().toUpperCase() || "";
+        const orgEmail = org.email?.trim().toLowerCase() || "";
+
+        // If workspace wasn't loaded yet or belonged to another tenant on this client,
+        // auto-sync to the signed cookie's workspace instead of bouncing to /login.
+        if (
+          sCode &&
+          sCode !== "FN-000000" &&
+          (orgCode === "FN-000000" || !orgCode || orgCode !== sCode)
+        ) {
+          await switchWorkspaceRef.current({ tenant_code: sCode, email: sEmail });
+          if (cancelled) return;
+          orgCode = sCode;
+        }
+
         const matchesOwner = Boolean(sEmail && orgEmail && sEmail === orgEmail);
         const matchesTenant = Boolean(sCode && orgCode && sCode === orgCode);
-        const matchesStaff = Boolean(
-          sEmail &&
-            staff.some(
-              (st) => st.email?.trim().toLowerCase() === sEmail && st.is_active
-            )
+        const activeStaffMember = staffRef.current.find(
+          (st) => st.email?.trim().toLowerCase() === sEmail && st.is_active
         );
-        if (
-          d?.authenticated &&
-          orgCode !== "FN-000000" &&
-          (matchesOwner || matchesTenant || matchesStaff)
-        ) {
+        const matchesStaff = Boolean(activeStaffMember);
+
+        if (orgCode !== "FN-000000" && (matchesOwner || matchesTenant || matchesStaff)) {
+          const resolvedRole = matchesOwner
+            ? "owner"
+            : (activeStaffMember?.role || d?.session?.role || "owner").toLowerCase();
           setSessionEmail(sEmail);
-          setSessionRole(
-            d?.session?.role || (matchesOwner ? "owner" : "waiter")
-          );
+          setSessionRole(resolvedRole);
           setAuthChecked(true);
         } else {
           router.replace("/login");
         }
-      })
-      .catch(() => router.replace("/login"));
-  }, [org.email, org.tenant_code, staff, router]);
+      } catch (err) {
+        if (!cancelled && !(err instanceof DOMException && err.name === "AbortError")) {
+          // Only redirect if request truly failed cleanly, not aborted during navigation
+          router.replace("/login");
+        }
+      }
+    })();
+
+    return () => {
+      cancelled = true;
+      controller.abort();
+    };
+  }, [hydrated, org.email, org.tenant_code, router]);
 
   useEffect(() => {
     setPendingHref(null);
@@ -199,6 +249,14 @@ export function DashboardShell({ children }: { children: React.ReactNode }) {
     return () => timers.forEach(clearTimeout);
   }, [router]);
 
+  const settledIncome = Number(
+    ledger
+      .filter((l) => l.status === "settled")
+      .reduce((sum, l) => sum + Number(l.fee_amount || 0), 0)
+      .toFixed(2)
+  );
+  const pendingPayment = Number(outstandingPlatformFee.toFixed(2));
+
   useEffect(() => {
     if (!authChecked || !org.email || org.tenant_code === "FN-000000") return;
 
@@ -207,39 +265,47 @@ export function DashboardShell({ children }: { children: React.ReactNode }) {
     const qs = [emailParam, codeParam].filter(Boolean).join("&");
     if (!qs) return;
 
-    fetch(`/api/admin/tenants?${qs}`)
-      .then((r) => r.json())
-      .then((d) => {
-        if (d?.blocked) setAdminBlocked(true);
-      })
-      .catch(() => {});
-
-    // Sync exact ledger-backed settled income, pending payment & order count to Admin Panel
-    const settledIncome = Number(
-      ledger
-        .filter((l) => l.status === "settled")
-        .reduce((sum, l) => sum + Number(l.fee_amount || 0), 0)
-        .toFixed(2)
-    );
-    const pendingPayment = Number(outstandingPlatformFee.toFixed(2));
-    if (org.email) {
-      fetch("/api/admin/tenants", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          id: org.id,
-          tenant_code: org.tenant_code,
-          restaurant_name: org.name,
-          email: org.email,
-          phone: org.phone || "",
-          city: activeOutlet.city,
-          total_orders: orders.length,
-          settled_income: settledIncome,
-          pending_payment: pendingPayment,
-        }),
-      }).catch(() => {});
+    if (lastBlockedCheckCodeRef.current !== org.tenant_code) {
+      lastBlockedCheckCodeRef.current = org.tenant_code;
+      fetch(`/api/admin/tenants?${qs}`)
+        .then((r) => r.json())
+        .then((d) => {
+          if (d?.blocked) setAdminBlocked(true);
+        })
+        .catch(() => {});
     }
-  }, [authChecked, org.id, org.tenant_code, org.name, org.email, org.phone, activeOutlet.city, orders.length, ledger, outstandingPlatformFee]);
+
+    const syncKey = `${org.id}|${org.tenant_code}|${org.name}|${org.email}|${org.phone || ""}|${activeOutlet.city}|${orders.length}|${settledIncome}|${pendingPayment}`;
+    if (lastAdminSyncKeyRef.current === syncKey) return;
+    lastAdminSyncKeyRef.current = syncKey;
+
+    fetch("/api/admin/tenants", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        id: org.id,
+        tenant_code: org.tenant_code,
+        restaurant_name: org.name,
+        email: org.email,
+        phone: org.phone || "",
+        city: activeOutlet.city,
+        total_orders: orders.length,
+        settled_income: settledIncome,
+        pending_payment: pendingPayment,
+      }),
+    }).catch(() => {});
+  }, [
+    authChecked,
+    org.id,
+    org.tenant_code,
+    org.name,
+    org.email,
+    org.phone,
+    activeOutlet.city,
+    orders.length,
+    settledIncome,
+    pendingPayment,
+  ]);
 
   useEffect(() => {
     const params = new URLSearchParams(window.location.search);
@@ -320,12 +386,24 @@ export function DashboardShell({ children }: { children: React.ReactNode }) {
     n.label.toLowerCase().includes(searchQuery.toLowerCase())
   );
 
+  const sEmailNorm = sessionEmail.trim().toLowerCase();
+  const orgEmailNorm = (org.email || "").trim().toLowerCase();
+  const isRegisteredOwner = Boolean(sEmailNorm && orgEmailNorm && sEmailNorm === orgEmailNorm);
   const matchedStaffRole = staff.find(
-    (st) => st.email?.trim().toLowerCase() === sessionEmail
+    (st) => st.email?.trim().toLowerCase() === sEmailNorm && st.is_active
   )?.role;
-  const effectiveRole = (sessionRole || matchedStaffRole || "owner").toLowerCase();
-  const isWaiter = !isAdminViewing && effectiveRole === "waiter";
-  const isAccessControlled = isWaiter && pathname !== "/dashboard/pos";
+  const effectiveRole =
+    isAdminViewing || isRegisteredOwner
+      ? "owner"
+      : (matchedStaffRole || sessionRole || "owner").toLowerCase();
+
+  // Owner & Manager have full access; Waiter sees only POS (/dashboard/pos); Chef sees only KDS (/dashboard/kds)
+  const isWaiter = !isAdminViewing && !isRegisteredOwner && effectiveRole === "waiter";
+  const isChef = !isAdminViewing && !isRegisteredOwner && effectiveRole === "kitchen";
+  const isRestrictedRole = isWaiter || isChef;
+  const isAccessControlled =
+    (isWaiter && pathname !== "/dashboard/pos") ||
+    (isChef && pathname !== "/dashboard/kds");
 
   if (initialLoading || !authChecked) {
     return <FindineLoader label="Opening Restaurant Workspace..." />;
@@ -367,7 +445,9 @@ export function DashboardShell({ children }: { children: React.ReactNode }) {
                   .map((item) => {
                     const Icon = item.icon;
                     const active = (pendingHref ?? pathname) === item.href;
-                    const lockedForWaiter = isWaiter && item.href !== "/dashboard/pos";
+                    const lockedForRole =
+                      (isWaiter && item.href !== "/dashboard/pos") ||
+                      (isChef && item.href !== "/dashboard/kds");
                     return (
                       <Link
                         key={item.href}
@@ -385,11 +465,11 @@ export function DashboardShell({ children }: { children: React.ReactNode }) {
                             router.push(item.href);
                           }
                         }}
-                        className={`nav-link cursor-pointer select-none ${active ? "active" : ""} ${lockedForWaiter ? "opacity-60" : ""}`}
+                        className={`nav-link cursor-pointer select-none ${active ? "active" : ""} ${lockedForRole ? "opacity-60" : ""}`}
                       >
                         <Icon size={16} strokeWidth={1.8} />
                         <span>{item.label}</span>
-                        {lockedForWaiter ? (
+                        {lockedForRole ? (
                           <Lock size={12} className="ml-auto text-[#8a948c]" />
                         ) : (
                           item.badge && <span className="nav-count">{item.badge}</span>
@@ -584,11 +664,21 @@ export function DashboardShell({ children }: { children: React.ReactNode }) {
                 Workspace code <strong>{blockedCode}</strong> does not match your authenticated account (<strong>{org.tenant_code}</strong>). You cannot access another user&apos;s dashboard.
               </p>
               <Link
-                href={isWaiter ? "/dashboard/pos" : `/dashboard?code=${org.tenant_code}`}
+                href={
+                  isWaiter
+                    ? "/dashboard/pos"
+                    : isChef
+                    ? "/dashboard/kds"
+                    : `/dashboard?code=${org.tenant_code}`
+                }
                 onClick={() => setBlockedCode(null)}
                 className="dineos-btn dineos-btn-primary"
               >
-                {isWaiter ? "Return to Order Counter" : `Return to My Dashboard (${org.tenant_code})`}
+                {isWaiter
+                  ? "Return to Order Counter"
+                  : isChef
+                  ? "Return to Kitchen display"
+                  : `Return to My Dashboard (${org.tenant_code})`}
               </Link>
             </div>
           ) : isAccessControlled ? (
@@ -600,14 +690,18 @@ export function DashboardShell({ children }: { children: React.ReactNode }) {
                 Access Controlled
               </h2>
               <p className="text-xs text-[#6f7b72] leading-relaxed">
-                Signed in as a <strong>Waiter</strong> ({sessionEmail || "staff account"}). Waiter accounts can only open the <strong>Order Counter</strong> page. Access to <strong>{activeLabel}</strong> and other management pages is restricted.
+                Signed in as a <strong>{isChef ? "Chef" : "Waiter"}</strong> ({sessionEmail || "staff account"}).{" "}
+                {isChef
+                  ? "Chef accounts can only open the Kitchen display page."
+                  : "Waiter accounts can only open the Order Counter page."}{" "}
+                Access to <strong>{activeLabel}</strong> and other management pages is restricted.
               </p>
               <div className="flex flex-wrap items-center justify-center gap-2 pt-2">
                 <Link
-                  href="/dashboard/pos"
+                  href={isChef ? "/dashboard/kds" : "/dashboard/pos"}
                   className="dineos-btn dineos-btn-primary"
                 >
-                  Open Order Counter →
+                  {isChef ? "Open Kitchen display →" : "Open Order Counter →"}
                 </Link>
                 <button
                   type="button"
@@ -765,7 +859,7 @@ export function DashboardShell({ children }: { children: React.ReactNode }) {
         </div>
       )}
 
-      {isBillingOverdue && !billingPopupDismissed && !isWaiter && (
+      {isBillingOverdue && !billingPopupDismissed && !isRestrictedRole && (
         <div className="fixed inset-0 z-50 bg-black/50 backdrop-blur-xs flex items-center justify-center p-4">
           <div className="w-full max-w-md rounded-2xl bg-white border border-red-200 shadow-2xl overflow-hidden">
             <div className="bg-[#DC2626] text-white px-6 py-4 flex items-center justify-between">

@@ -1,6 +1,6 @@
 "use client";
 
-import React, { createContext, useContext, useEffect, useState, useCallback, useRef } from "react";
+import React, { createContext, useContext, useEffect, useState, useCallback, useRef, useMemo } from "react";
 import type {
   AppNotification,
   Coupon,
@@ -90,6 +90,7 @@ interface DineosState {
 }
 
 interface DineosContextValue extends DineosState {
+  hydrated: boolean;
   activeOutlet: Outlet;
   outstandingPlatformFee: number;
   daysSinceBillingCycle: number;
@@ -387,10 +388,10 @@ export function DineosProvider({ children }: { children: React.ReactNode }) {
     } catch {
       // ignore storage errors
     }
-    setHydrated(true);
 
-    if (activeCode && activeCode !== "FN-000000") {
-      fetch(`/api/tenant-state?tenant_code=${encodeURIComponent(activeCode)}`, {
+    const hydrateRemote = (codeToLoad: string) => {
+      if (!codeToLoad || codeToLoad === "FN-000000") return;
+      fetch(`/api/tenant-state?tenant_code=${encodeURIComponent(codeToLoad)}`, {
         cache: "no-store",
       })
         .then((r) => r.json())
@@ -400,7 +401,32 @@ export function DineosProvider({ children }: { children: React.ReactNode }) {
           }
         })
         .catch(() => {});
+    };
+
+    if (activeCode && activeCode !== "FN-000000") {
+      hydrateRemote(activeCode);
+    } else if (
+      typeof window !== "undefined" &&
+      window.location.pathname.startsWith("/dashboard")
+    ) {
+      // Recover active workspace from signed session cookie when localStorage was cleared
+      fetch("/api/auth/login", { cache: "no-store" })
+        .then((r) => r.json())
+        .then((d) => {
+          const sCode = d?.session?.tenant_code?.trim().toUpperCase() || "";
+          if (d?.authenticated && sCode && sCode !== "FN-000000") {
+            try {
+              localStorage.setItem(ACTIVE_TENANT_KEY, sCode);
+            } catch {
+              // ignore
+            }
+            hydrateRemote(sCode);
+          }
+        })
+        .catch(() => {});
     }
+
+    setHydrated(true);
   }, []);
 
   useEffect(() => {
@@ -426,20 +452,29 @@ export function DineosProvider({ children }: { children: React.ReactNode }) {
     return () => clearTimeout(timer);
   }, [state, hydrated]);
 
-  // Cross-device real-time sync poll (so KDS ready alerts & QR orders appear on mobile/other devices)
+  // Cross-device real-time sync poll (only runs on /dashboard or /qr pages, never public marketing pages)
   useEffect(() => {
     if (!hydrated) return;
     const code = state.org?.tenant_code;
     if (!code || code === "FN-000000") return;
 
+    let cancelled = false;
+    let inFlight = false;
+
     const interval = setInterval(() => {
-      if (typeof document !== "undefined" && document.visibilityState !== "visible") return;
+      if (typeof window === "undefined" || typeof document === "undefined") return;
+      if (document.visibilityState !== "visible") return;
+      const p = window.location.pathname;
+      if (!p.startsWith("/dashboard") && !p.startsWith("/qr")) return;
+      if (inFlight) return;
+
+      inFlight = true;
       fetch(`/api/tenant-state?tenant_code=${encodeURIComponent(code)}`, {
         cache: "no-store",
       })
         .then((r) => r.json())
         .then((d) => {
-          if (!d?.found || !d?.state?.org?.id) return;
+          if (cancelled || !d?.found || !d?.state?.org?.id) return;
           const remote = d.state as DineosState;
           setState((prev) => {
             const sameCounts =
@@ -462,10 +497,16 @@ export function DineosProvider({ children }: { children: React.ReactNode }) {
             };
           });
         })
-        .catch(() => {});
-    }, 1500);
+        .catch(() => {})
+        .finally(() => {
+          inFlight = false;
+        });
+    }, 2500);
 
-    return () => clearInterval(interval);
+    return () => {
+      cancelled = true;
+      clearInterval(interval);
+    };
   }, [hydrated, state.org?.tenant_code]);
 
   useEffect(() => {
@@ -887,18 +928,18 @@ export function DineosProvider({ children }: { children: React.ReactNode }) {
           )
         : s.coupons;
 
-      // Immediate idempotent ₹1 per dish platform fee on confirmed order
-      const dishCount = input.items.reduce((sum, it) => sum + it.quantity, 0);
+      // Immediate idempotent ₹1 per order platform fee on confirmed order
+      const hasItems = input.items.length > 0;
       const idempKey = `order_fee_${orderId}`;
       const newLedgerEntry =
-        !input.is_held && dishCount > 0
+        !input.is_held && hasItems
           ? {
               id: `fee-${Date.now()}`,
               organization_id: s.org.id,
               outlet_id: outlet.id,
               order_id: orderId,
               order_number: orderNum,
-              fee_amount: Number(dishCount.toFixed(2)),
+              fee_amount: 1,
               status: "charged" as const,
               idempotency_key: idempKey,
               billed_at: now,
@@ -952,7 +993,7 @@ export function DineosProvider({ children }: { children: React.ReactNode }) {
       const transitioningToCompleted =
         status === "completed" && target.status !== "completed";
 
-      // 1. Idempotent ₹1 per dish platform fee ledger (remove unpaid fee if cancelled/refunded)
+      // 1. Idempotent ₹1 per order platform fee ledger (remove unpaid fee if cancelled/refunded)
       let nextLedger = s.ledger;
       if (status === "cancelled" || status === "refunded") {
         nextLedger = s.ledger.filter(
@@ -962,10 +1003,6 @@ export function DineosProvider({ children }: { children: React.ReactNode }) {
         const idempKey = `order_fee_${target.id}`;
         const alreadyCharged = s.ledger.some((l) => l.idempotency_key === idempKey);
         if (!alreadyCharged) {
-          const dishCount = Math.max(
-            1,
-            target.items.reduce((sum, it) => sum + it.quantity, 0)
-          );
           nextLedger = [
             {
               id: `fee-${Date.now()}`,
@@ -973,7 +1010,7 @@ export function DineosProvider({ children }: { children: React.ReactNode }) {
               outlet_id: target.outlet_id,
               order_id: target.id,
               order_number: target.order_number,
-              fee_amount: Number(dishCount.toFixed(2)),
+              fee_amount: 1,
               status: "charged",
               idempotency_key: idempKey,
               billed_at: now,
@@ -1106,12 +1143,36 @@ export function DineosProvider({ children }: { children: React.ReactNode }) {
   }, []);
 
   const resumeHeldOrder = useCallback((orderId: string) => {
-    setState((s) => ({
-      ...s,
-      orders: s.orders.map((o) =>
-        o.id === orderId ? { ...o, is_held: false, status: "preparing" } : o
-      ),
-    }));
+    setState((s) => {
+      const target = s.orders.find((o) => o.id === orderId);
+      const idempKey = `order_fee_${orderId}`;
+      const alreadyCharged = s.ledger.some((l) => l.idempotency_key === idempKey);
+      const now = new Date().toISOString();
+      const addedLedger =
+        target && !alreadyCharged
+          ? [
+              {
+                id: `fee-${Date.now()}`,
+                organization_id: s.org.id,
+                outlet_id: target.outlet_id,
+                order_id: target.id,
+                order_number: target.order_number,
+                fee_amount: 1,
+                status: "charged" as const,
+                idempotency_key: idempKey,
+                billed_at: now,
+              },
+              ...s.ledger,
+            ]
+          : s.ledger;
+      return {
+        ...s,
+        orders: s.orders.map((o) =>
+          o.id === orderId ? { ...o, is_held: false, status: "preparing", updated_at: now } : o
+        ),
+        ledger: addedLedger,
+      };
+    });
   }, []);
 
   const updateKotStatus = useCallback((kotId: string, status: "new" | "preparing" | "ready") => {
@@ -1426,53 +1487,100 @@ export function DineosProvider({ children }: { children: React.ReactNode }) {
     }
   }, [state.org]);
 
+  const contextValue = useMemo<DineosContextValue>(
+    () => ({
+      ...state,
+      hydrated,
+      activeOutlet,
+      outstandingPlatformFee,
+      daysSinceBillingCycle,
+      isBillingOverdue,
+      supabaseConnected: isSupabaseConfigured(),
+      setActiveOutletId,
+      updateOrg,
+      updateOutlet,
+      addOutlet,
+      addCategory,
+      deleteCategory,
+      addMenuItem,
+      updateMenuItem,
+      deleteMenuItem,
+      addAddon,
+      addIngredient,
+      adjustIngredientStock,
+      linkRecipe,
+      addSupplier,
+      createPurchaseOrder,
+      receivePurchaseOrder,
+      addTable,
+      updateTableStatus,
+      createOrder,
+      updateOrderStatus,
+      markOrderPaid,
+      resumeHeldOrder,
+      updateKotStatus,
+      settlePlatformFees,
+      addCustomer,
+      addCoupon,
+      toggleCoupon,
+      addStaff,
+      replyReview,
+      addNotificationRecipient,
+      removeNotificationRecipient,
+      sendDailyOwnerReport,
+      markNotificationsRead,
+      registerOrganization,
+      switchWorkspace,
+      resetDemoData,
+    }),
+    [
+      state,
+      hydrated,
+      activeOutlet,
+      outstandingPlatformFee,
+      daysSinceBillingCycle,
+      isBillingOverdue,
+      setActiveOutletId,
+      updateOrg,
+      updateOutlet,
+      addOutlet,
+      addCategory,
+      deleteCategory,
+      addMenuItem,
+      updateMenuItem,
+      deleteMenuItem,
+      addAddon,
+      addIngredient,
+      adjustIngredientStock,
+      linkRecipe,
+      addSupplier,
+      createPurchaseOrder,
+      receivePurchaseOrder,
+      addTable,
+      updateTableStatus,
+      createOrder,
+      updateOrderStatus,
+      markOrderPaid,
+      resumeHeldOrder,
+      updateKotStatus,
+      settlePlatformFees,
+      addCustomer,
+      addCoupon,
+      toggleCoupon,
+      addStaff,
+      replyReview,
+      addNotificationRecipient,
+      removeNotificationRecipient,
+      sendDailyOwnerReport,
+      markNotificationsRead,
+      registerOrganization,
+      switchWorkspace,
+      resetDemoData,
+    ]
+  );
+
   return (
-    <DineosContext.Provider
-      value={{
-        ...state,
-        activeOutlet,
-        outstandingPlatformFee,
-        daysSinceBillingCycle,
-        isBillingOverdue,
-        supabaseConnected: isSupabaseConfigured(),
-        setActiveOutletId,
-        updateOrg,
-        updateOutlet,
-        addOutlet,
-        addCategory,
-        deleteCategory,
-        addMenuItem,
-        updateMenuItem,
-        deleteMenuItem,
-        addAddon,
-        addIngredient,
-        adjustIngredientStock,
-        linkRecipe,
-        addSupplier,
-        createPurchaseOrder,
-        receivePurchaseOrder,
-        addTable,
-        updateTableStatus,
-        createOrder,
-        updateOrderStatus,
-        markOrderPaid,
-        resumeHeldOrder,
-        updateKotStatus,
-        settlePlatformFees,
-        addCustomer,
-        addCoupon,
-        toggleCoupon,
-        addStaff,
-        replyReview,
-        addNotificationRecipient,
-        removeNotificationRecipient,
-        sendDailyOwnerReport,
-        markNotificationsRead,
-        registerOrganization,
-        switchWorkspace,
-        resetDemoData,
-      }}
-    >
+    <DineosContext.Provider value={contextValue}>
       {children}
     </DineosContext.Provider>
   );

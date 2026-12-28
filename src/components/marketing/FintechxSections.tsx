@@ -428,7 +428,7 @@ const HOW_STEPS = [
   {
     num: "Step 01",
     title: "Create your workspace & unique code",
-    desc: "Register in 60 seconds, receive your unique tenant code (DN-XXXXXX), and configure GST + thermal printers.",
+    desc: "Register in 60 seconds, receive your unique tenant code (FN-XXXXXX), and configure GST + thermal printers.",
   },
   {
     num: "Step 02",

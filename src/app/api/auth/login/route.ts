@@ -15,12 +15,31 @@ export async function GET(req: NextRequest) {
     return NextResponse.json({ authenticated: false }, { status: 200 });
   }
   const tenants = await listAdminTenantsDb();
-  const blocked = tenants.some(
-    (t) => t.email.toLowerCase() === session.email.toLowerCase() && t.blocked
-  );
-  if (blocked) {
+  const sEmail = session.email.toLowerCase();
+  const sCode = (session.tenant_code || "").toUpperCase();
+  const matchedTenant = tenants.find((t) => t.email.toLowerCase() === sEmail);
+  if (matchedTenant?.blocked) {
     return NextResponse.json({ authenticated: false, blocked: true }, { status: 403 });
   }
+
+  // Always preserve Owner role when logged in with the registered workspace email
+  const isOwnerEmail = Boolean(
+    matchedTenant && (!sCode || matchedTenant.tenant_code.toUpperCase() === sCode)
+  );
+  if (isOwnerEmail && session.role !== "owner") {
+    const resolvedCode = sCode || matchedTenant!.tenant_code.toUpperCase();
+    const fixedSession = { ...session, tenant_code: resolvedCode, role: "owner" };
+    const refreshedToken = await signSessionToken(fixedSession);
+    const res = NextResponse.json({ authenticated: true, session: fixedSession });
+    res.cookies.set(SESSION_COOKIE_NAME, refreshedToken, {
+      httpOnly: true,
+      sameSite: "lax",
+      path: "/",
+      maxAge: 60 * 60 * 24 * 7,
+    });
+    return res;
+  }
+
   return NextResponse.json({ authenticated: true, session });
 }
 
@@ -73,45 +92,76 @@ export async function POST(req: NextRequest) {
       let resolvedRestName = rec.restName;
       let resolvedRole = rec.role || "owner";
 
-      // If staff/waiter account is missing tenant_code, match against workspace staff list
-      if (!resolvedTenantCode) {
-        const sb = getSupabaseAdmin();
-        if (sb) {
-          try {
-            const { data: rows } = await sb
-              .from("findine_tenant_states")
-              .select("tenant_code, state");
-            if (Array.isArray(rows)) {
-              for (const row of rows) {
-                const st = row?.state as {
-                  org?: { id?: string; name?: string; tenant_code?: string };
-                  staff?: { email?: string; role?: string }[];
-                } | null;
-                const matched = st?.staff?.find(
-                  (m) => m?.email?.trim().toLowerCase() === cleanEmail
-                );
-                if (matched) {
-                  resolvedTenantCode = String(
-                    st?.org?.tenant_code || row.tenant_code || ""
-                  ).toUpperCase();
-                  resolvedOrgId = String(st?.org?.id || "");
-                  resolvedRestName = st?.org?.name || resolvedRestName;
-                  resolvedRole = matched.role || resolvedRole;
-                  await upsertAccountDb({
-                    ...rec,
-                    tenant_code: resolvedTenantCode,
-                    org_id: resolvedOrgId,
-                    restName: resolvedRestName,
-                    role: resolvedRole,
-                  });
-                  break;
-                }
+      const ownerTenant = tenants.find(
+        (t) =>
+          t.email.toLowerCase() === cleanEmail &&
+          (!resolvedTenantCode ||
+            t.tenant_code.toUpperCase() === resolvedTenantCode.toUpperCase())
+      );
+      if (ownerTenant) {
+        resolvedTenantCode = resolvedTenantCode || ownerTenant.tenant_code;
+        resolvedRole = "owner";
+      }
+
+      // Sync role & tenant_code against workspace state (registered owner email always stays owner)
+      const sb = getSupabaseAdmin();
+      if (sb) {
+        try {
+          const query = resolvedTenantCode
+            ? sb
+                .from("findine_tenant_states")
+                .select("tenant_code, state")
+                .eq("tenant_code", resolvedTenantCode.toUpperCase())
+            : sb.from("findine_tenant_states").select("tenant_code, state");
+          const { data: rows } = await query;
+          if (Array.isArray(rows)) {
+            for (const row of rows) {
+              const st = row?.state as {
+                org?: { id?: string; name?: string; email?: string; tenant_code?: string };
+                staff?: { email?: string; role?: string; is_active?: boolean }[];
+              } | null;
+              const orgEmail = st?.org?.email?.trim().toLowerCase() || "";
+              const rowCode = String(
+                st?.org?.tenant_code || row.tenant_code || ""
+              ).toUpperCase();
+
+              if (orgEmail === cleanEmail) {
+                resolvedTenantCode = resolvedTenantCode || rowCode;
+                resolvedOrgId = String(st?.org?.id || resolvedOrgId);
+                resolvedRestName = st?.org?.name || resolvedRestName;
+                resolvedRole = "owner";
+                break;
+              }
+
+              const matched = st?.staff?.find(
+                (m) => m?.email?.trim().toLowerCase() === cleanEmail && m?.is_active !== false
+              );
+              if (matched && !ownerTenant) {
+                resolvedTenantCode = resolvedTenantCode || rowCode;
+                resolvedOrgId = String(st?.org?.id || resolvedOrgId);
+                resolvedRestName = st?.org?.name || resolvedRestName;
+                resolvedRole = matched.role || resolvedRole;
+                break;
               }
             }
-          } catch {
-            // ignore lookup fallback errors
           }
+        } catch {
+          // ignore lookup fallback errors
         }
+      }
+
+      if (
+        resolvedRole !== rec.role ||
+        resolvedTenantCode !== (rec.tenant_code || "") ||
+        resolvedOrgId !== (rec.org_id || "")
+      ) {
+        await upsertAccountDb({
+          ...rec,
+          tenant_code: resolvedTenantCode,
+          org_id: resolvedOrgId,
+          restName: resolvedRestName,
+          role: resolvedRole,
+        });
       }
 
       const token = await signSessionToken({

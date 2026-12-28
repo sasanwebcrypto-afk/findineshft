@@ -16,6 +16,8 @@ import {
   ArrowRight,
   CheckCircle2,
   Eye,
+  Menu,
+  X,
 } from "lucide-react";
 import { formatINR } from "@/lib/utils";
 import "@/app/dashboard/dashboard.css";
@@ -47,6 +49,7 @@ const DEMO_ORDERS = [
 export default function LiveDemoPage() {
   const [tab, setTab] = useState<DemoTab>("overview");
   const [readOnlyToast, setReadOnlyToast] = useState("");
+  const [mobileNav, setMobileNav] = useState(false);
 
   const notifyReadOnly = (action: string) => {
     setReadOnlyToast(`Read-Only Demo: "${action}" is disabled for testers. Create a free account to edit your own restaurant.`);
@@ -67,9 +70,26 @@ export default function LiveDemoPage() {
 
   return (
     <div className="dineos-shell">
-      <aside className="dineos-sidebar">
+      {mobileNav && (
+        <button
+          type="button"
+          className="mobile-scrim"
+          onClick={() => setMobileNav(false)}
+          aria-label="Close menu"
+        />
+      )}
+
+      <aside className={`dineos-sidebar ${mobileNav ? "sidebar-open" : ""}`}>
         <div className="brand-lockup">
           <img src="/findine-logo.png" alt="Findine" className="h-8 w-auto object-contain" />
+          <button
+            type="button"
+            className="icon-button sidebar-close"
+            onClick={() => setMobileNav(false)}
+            aria-label="Close sidebar"
+          >
+            <X size={17} />
+          </button>
         </div>
 
         <div className="nav-scroll">
@@ -81,7 +101,10 @@ export default function LiveDemoPage() {
                 <button
                   key={item.id}
                   type="button"
-                  onClick={() => setTab(item.id)}
+                  onClick={() => {
+                    setTab(item.id);
+                    setMobileNav(false);
+                  }}
                   className={`nav-link cursor-pointer select-none ${tab === item.id ? "active" : ""}`}
                 >
                   <Icon size={16} />
@@ -102,9 +125,17 @@ export default function LiveDemoPage() {
         </div>
       </aside>
 
-      <main className="dineos-main">
-        <header className="dineos-topbar">
+      <main className="main-area">
+        <header className="topbar">
           <div className="flex items-center gap-2">
+            <button
+              type="button"
+              className="icon-button mobile-menu"
+              onClick={() => setMobileNav(true)}
+              aria-label="Open menu"
+            >
+              <Menu size={20} />
+            </button>
             <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-[#eaf3ec] text-[#176B50] text-xs font-bold">
               <Eye className="w-3.5 h-3.5" /> Read-Only Demo Mode
             </span>
@@ -128,7 +159,7 @@ export default function LiveDemoPage() {
           </div>
         </header>
 
-        <div className="dineos-content space-y-5">
+        <div className="page-content space-y-5">
           <div className="rounded-2xl bg-[#002D23] text-white px-4 py-3 flex flex-wrap items-center justify-between gap-2 text-xs">
             <span className="flex items-center gap-2">
               <Lock className="w-4 h-4 text-[#C49A5A] shrink-0" />

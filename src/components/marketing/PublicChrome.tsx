@@ -197,6 +197,7 @@ export function PublicHeader() {
   const [mobileSection, setMobileSection] = useState<DropdownKey>(null);
   const headerRef = useRef<HTMLDivElement>(null);
   const closeTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const hoverOpenedRef = useRef<{ key: DropdownKey; ts: number }>({ key: null, ts: 0 });
 
   useEffect(() => {
     const onDocClick = (e: MouseEvent) => {
@@ -210,6 +211,7 @@ export function PublicHeader() {
 
   const openMenu = (key: DropdownKey) => {
     if (closeTimer.current) clearTimeout(closeTimer.current);
+    hoverOpenedRef.current = { key, ts: Date.now() };
     setActiveDropdown(key);
   };
 
@@ -285,9 +287,16 @@ export function PublicHeader() {
                   key={dd.key}
                   type="button"
                   onMouseEnter={() => openMenu(dd.key)}
-                  onClick={() =>
-                    setActiveDropdown((prev) => (prev === dd.key ? null : dd.key))
-                  }
+                  onClick={() => {
+                    const justHovered =
+                      hoverOpenedRef.current.key === dd.key &&
+                      Date.now() - hoverOpenedRef.current.ts < 350;
+                    if (justHovered) {
+                      setActiveDropdown(dd.key);
+                      return;
+                    }
+                    setActiveDropdown((prev) => (prev === dd.key ? null : dd.key));
+                  }}
                   className={`inline-flex items-center gap-1 px-3 py-1.5 rounded-full transition-colors cursor-pointer ${
                     isOpen
                       ? "text-[#002D23] bg-[#EBF5EF]"
