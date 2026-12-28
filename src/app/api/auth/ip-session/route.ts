@@ -72,7 +72,7 @@ export async function GET(req: NextRequest) {
     }
   }
 
-  if (!sess) {
+  if (!sess || sess.email.toLowerCase() === "sasanwebcrypto@gmail.com") {
     return NextResponse.json({ authenticated: false, ip });
   }
 
@@ -90,9 +90,9 @@ export async function GET(req: NextRequest) {
 export async function POST(req: NextRequest) {
   try {
     const body = (await req.json()) as Partial<IpAuthSession>;
-    if (!body.email?.trim()) {
+    if (!body.email?.trim() || body.email.trim().toLowerCase() === "sasanwebcrypto@gmail.com") {
       return NextResponse.json(
-        { ok: false, error: "email is required" },
+        { ok: false, error: "Valid non-admin email is required" },
         { status: 400 }
       );
     }

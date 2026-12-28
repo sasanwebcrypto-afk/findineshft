@@ -58,13 +58,14 @@ export default function AdminPanelPage() {
   const [replyDraft, setReplyDraft] = useState<Record<string, string>>({});
 
   useEffect(() => {
+    setAuthed(false);
     try {
-      if (localStorage.getItem(ADMIN_SESSION_KEY) === "1") {
-        setAuthed(true);
-      }
+      localStorage.removeItem(ADMIN_SESSION_KEY);
+      localStorage.removeItem("findine_admin_impersonate");
     } catch {
       // ignore
     }
+    fetch("/api/admin/auth", { method: "DELETE" }).catch(() => {});
   }, []);
 
   const loadAllData = async () => {
@@ -106,6 +107,7 @@ export default function AdminPanelPage() {
         setAuthError(data.error || "Invalid admin credentials.");
       } else {
         setAuthed(true);
+        setAuthPass("");
         try {
           localStorage.setItem(ADMIN_SESSION_KEY, "1");
         } catch {
