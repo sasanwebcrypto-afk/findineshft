@@ -256,8 +256,8 @@
   border-radius: 50%;
   display: grid;
   place-items: center;
-  background: #d9e8dc;
-  color: #32694b;
+  background: #EAF2F6;
+  color: #3B6E8C;
   font-weight: 700;
   font-size: 12px;
   flex-shrink: 0;
@@ -1134,13 +1134,31 @@
     display: grid;
   }
   .topbar {
-    padding: 0 18px;
+    padding: 0 14px;
+    gap: 8px;
+  }
+  .search-box {
+    display: none;
+  }
+  .welcome-row {
+    flex-direction: column;
+    align-items: flex-start;
+  }
+  .welcome-actions {
+    flex-wrap: wrap;
+    width: 100%;
   }
   .page-content {
-    padding: 20px 18px;
+    padding: 20px 14px;
   }
   .insights-grid,
   .lower-grid {
+    grid-template-columns: 1fr;
+  }
+}
+
+@media (max-width: 520px) {
+  .metric-grid {
     grid-template-columns: 1fr;
   }
 }

@@ -805,6 +805,9 @@ export function DineosProvider({ children }: { children: React.ReactNode }) {
     const orderId = `ord-${Date.now()}`;
     const outlet = snap.outlets.find((o) => o.id === snap.activeOutletId) || snap.outlets[0];
     const orderNum = `ORD-${1003 + snap.orders.length}`;
+    const invoiceNum = `INV-${new Date().toISOString().slice(0, 10).replace(/-/g, "")}-${
+      orderNum.replace(/[^A-Za-z0-9]/g, "")
+    }`;
     const subtotal = input.items.reduce((acc, it) => acc + it.total_price, 0);
     const discount = Math.min(input.discount_amount || 0, subtotal);
     const taxable = Math.max(0, subtotal - discount);
@@ -818,6 +821,7 @@ export function DineosProvider({ children }: { children: React.ReactNode }) {
       organization_id: snap.org.id,
       outlet_id: outlet.id,
       order_number: orderNum,
+      invoice_number: invoiceNum,
       source: input.source,
       order_type: input.order_type,
       table_id: input.table_id || null,

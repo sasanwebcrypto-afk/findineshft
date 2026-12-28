@@ -84,8 +84,17 @@ export async function POST(req: NextRequest) {
     const prevTables = Array.isArray(currentState.tables) ? currentState.tables : [];
     const prevNotifs = Array.isArray(currentState.notifications) ? currentState.notifications : [];
 
-    const orderExists = prevOrders.some((o: { id?: string }) => o?.id === order.id);
-    const nextOrders = orderExists ? prevOrders : [order, ...prevOrders];
+    const enrichedOrder = order.invoice_number
+      ? order
+      : {
+          ...order,
+          invoice_number: `INV-${new Date().toISOString().slice(0, 10).replace(/-/g, "")}-${
+            String(order.order_number || "100").replace(/[^A-Za-z0-9]/g, "").slice(-6) || "100"
+          }`,
+        };
+
+    const orderExists = prevOrders.some((o: { id?: string }) => o?.id === enrichedOrder.id);
+    const nextOrders = orderExists ? prevOrders : [enrichedOrder, ...prevOrders];
 
     const kotTicket = kot || {
       id: `kot-${Date.now()}`,

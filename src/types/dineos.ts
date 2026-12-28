@@ -211,6 +211,7 @@ export interface Order {
   organization_id: string;
   outlet_id: string;
   order_number: string;
+  invoice_number?: string;
   source: OrderSource;
   order_type: OrderType;
   table_id?: string | null;
