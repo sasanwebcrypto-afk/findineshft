@@ -112,9 +112,6 @@ export default function TablesPage() {
               {tables.length} TABLES
             </span>
           </div>
-          <p className="text-xs text-[#6f7b72] mt-1">
-            Manage table status, download printable QR standees, and open live customer QR ordering links per table.
-          </p>
         </div>
 
         <form onSubmit={handleAdd} className="flex flex-wrap items-center gap-2">

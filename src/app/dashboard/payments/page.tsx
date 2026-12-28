@@ -30,13 +30,6 @@ export default function PaymentIntegrationsPage() {
   const [error, setError] = useState("");
   const [transactions, setTransactions] = useState<YoupiTransaction[]>([]);
 
-  // Take Payment Now (YouPI-PG Counter QR)
-  const [collectAmt, setCollectAmt] = useState("");
-  const [collectGuest, setCollectGuest] = useState("");
-  const [collectPhone, setCollectPhone] = useState("");
-  const [activePayTx, setActivePayTx] = useState<YoupiTransaction | null>(null);
-  const [collectBusy, setCollectBusy] = useState(false);
-
   const loadConfigAndTx = async () => {
     if (!org?.id) return;
     try {
@@ -141,41 +134,6 @@ export default function PaymentIntegrationsPage() {
     }
   };
 
-  const handleTakePayment = async (e: React.FormEvent) => {
-    e.preventDefault();
-    setError("");
-    const amt = Number(collectAmt);
-    if (!amt || amt <= 0) {
-      setError("Please enter a valid payment amount.");
-      return;
-    }
-    setCollectBusy(true);
-    try {
-      const res = await fetch("/api/payments/youpi", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          amount: amt,
-          org_id: org.id,
-          tenant_code: org.tenant_code,
-          customer_name: collectGuest.trim() || "Walk-in Guest",
-          customer_phone: collectPhone.trim(),
-        }),
-      });
-      const data = await res.json();
-      if (!res.ok || !data?.ok) {
-        setError(data?.error || "Connect & save your UPI ID below before taking payments.");
-        return;
-      }
-      setActivePayTx(data.transaction);
-      setTransactions((prev) => [data.transaction, ...prev]);
-    } catch {
-      setError("Network error creating payment QR.");
-    } finally {
-      setCollectBusy(false);
-    }
-  };
-
   const previewUpiUri = upiVpa.includes("@")
     ? `upi://pay?pa=${encodeURIComponent(upiVpa.trim())}&pn=${encodeURIComponent(
         merchantName.trim() || org.name
@@ -189,9 +147,6 @@ export default function PaymentIntegrationsPage() {
           <h1 className="text-lg font-bold text-[#24342a]">
             Take Payments &amp; UPI Connector (YouPI-PG)
           </h1>
-          <p className="text-xs text-[#6f7b72]">
-            Accept instant UPI payments at the counter or via the Phone QR Ordering app, connected directly to your <strong>YouPI-PG</strong> Merchant UPI ID.
-          </p>
         </div>
         <a
           href="https://github.com/youpi-pg/YouPI-PG"
@@ -201,98 +156,6 @@ export default function PaymentIntegrationsPage() {
         >
           YouPI-PG Docs <ExternalLink className="w-3.5 h-3.5" />
         </a>
-      </div>
-
-      {/* Take Instant Payment Section */}
-      <div className="dineos-panel space-y-4">
-        <div className="flex items-center justify-between">
-          <div>
-            <h2 className="text-sm font-bold text-[#24342a]">
-              Take Payment Now (YouPI-PG Counter QR)
-            </h2>
-            <p className="text-[11px] text-[#6f7b72]">
-              Generate a dynamic UPI QR code for any bill amount so guests can scan and pay directly to your connected UPI.
-            </p>
-          </div>
-          {upiVpa && (
-            <span className="px-2.5 py-1 rounded-full bg-[#eaf3ec] text-[#176B50] text-[11px] font-bold">
-              UPI Connected: {upiVpa}
-            </span>
-          )}
-        </div>
-
-        <form onSubmit={handleTakePayment} className="grid grid-cols-1 sm:grid-cols-4 gap-2.5">
-          <input
-            type="number"
-            min="1"
-            step="0.01"
-            required
-            value={collectAmt}
-            onChange={(e) => setCollectAmt(e.target.value)}
-            placeholder="Amount (₹) *"
-            className="rounded-lg bg-[#f8f9f5] border border-[#e9ede7] px-3 py-2 text-xs text-[#202a24]"
-          />
-          <input
-            value={collectGuest}
-            onChange={(e) => setCollectGuest(e.target.value)}
-            placeholder="Customer Name (optional)"
-            className="rounded-lg bg-[#f8f9f5] border border-[#e9ede7] px-3 py-2 text-xs text-[#202a24]"
-          />
-          <input
-            type="tel"
-            value={collectPhone}
-            onChange={(e) => setCollectPhone(e.target.value)}
-            placeholder="Phone (optional)"
-            className="rounded-lg bg-[#f8f9f5] border border-[#e9ede7] px-3 py-2 text-xs text-[#202a24]"
-          />
-          <button
-            type="submit"
-            disabled={collectBusy}
-            className="dineos-btn dineos-btn-primary justify-center"
-          >
-            {collectBusy ? "Generating..." : "Generate Payment QR"}
-          </button>
-        </form>
-
-        {activePayTx && (
-          <div className="rounded-2xl bg-[#f8f9f5] border border-[#dce9df] p-4 flex flex-wrap items-center justify-between gap-4">
-            <div className="flex items-center gap-4">
-              <div className="p-2.5 rounded-xl bg-white border border-[#e3e7df]">
-                <QRCodeSVG value={activePayTx.upi_uri} size={116} />
-              </div>
-              <div className="space-y-1">
-                <div className="text-xs font-bold uppercase text-[#176B50]">
-                  Scan to Pay {formatINR(activePayTx.amount)}
-                </div>
-                <div className="text-xs text-[#24342a]">
-                  Merchant: <strong>{activePayTx.merchant_name}</strong> ({activePayTx.upi_vpa})
-                </div>
-                <div className="text-[11px] font-mono text-[#6f7b72]">
-                  Ref: {activePayTx.order_ref} • Status: {activePayTx.status}
-                </div>
-              </div>
-            </div>
-            <div className="flex items-center gap-2">
-              <button
-                type="button"
-                onClick={async () => {
-                  await handleVerifyTx(activePayTx.id, "VERIFIED");
-                  setActivePayTx((p) => (p ? { ...p, status: "VERIFIED" } : null));
-                }}
-                className="dineos-btn dineos-btn-primary"
-              >
-                Mark Received ✓
-              </button>
-              <button
-                type="button"
-                onClick={() => setActivePayTx(null)}
-                className="dineos-btn border border-[#e3e7df] bg-white text-[#24342a]"
-              >
-                Clear
-              </button>
-            </div>
-          </div>
-        )}
       </div>
 
       {error && (

@@ -154,15 +154,6 @@ export default function OrdersPage() {
                   <div className="flex flex-wrap items-center gap-2">
                     <span className="text-sm font-bold text-[#24342a]">{order.order_number}</span>
                     <span className="text-xs text-[#6f7b72]">
-                      • {order.customer_name || "Walk-in Guest"}
-                    </span>
-                    <span className="text-xs text-[#6f7b72]">
-                      • {order.table_number ? `Table ${order.table_number}` : order.order_type.replace("_", " ").toUpperCase()}
-                    </span>
-                    <span className="px-2 py-0.5 rounded bg-[#f8f9f5] border border-[#e9ede7] text-[10px] font-bold uppercase text-[#59665c]">
-                      {order.source}
-                    </span>
-                    <span className="text-xs text-[#6f7b72]">
                       <TimeAgo iso={order.created_at} />
                     </span>
                   </div>
