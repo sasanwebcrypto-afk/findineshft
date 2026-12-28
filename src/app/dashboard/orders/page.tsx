@@ -153,14 +153,6 @@ export default function OrdersPage() {
                 <div className="flex flex-wrap items-center justify-between gap-2">
                   <div className="flex flex-wrap items-center gap-2">
                     <span className="text-sm font-bold text-[#24342a]">{order.order_number}</span>
-                    <button
-                      type="button"
-                      onClick={() => setInvoiceOrder(order)}
-                      className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-[#eaf3ec] border border-[#dce9df] text-[10px] font-bold text-[#246c4f] hover:bg-[#dcecdf] transition"
-                      title="Open auto-generated invoice"
-                    >
-                      <Receipt className="w-3 h-3" /> {invoiceNo}
-                    </button>
                     <span className="text-xs text-[#6f7b72]">
                       • {order.customer_name || "Walk-in Guest"}
                     </span>

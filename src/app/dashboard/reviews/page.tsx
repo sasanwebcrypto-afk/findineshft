@@ -142,15 +142,35 @@ export default function ReviewsPage() {
     setFormBusinessName(org.name);
     setGreedConfig(loadReviewGreedConfig(org.id));
 
-    fetch("/api/qr/customer-session?all=1")
-      .then((r) => r.json())
-      .then((data) => {
-        if (Array.isArray(data?.customers)) {
-          setQrCustomers(data.customers);
-        }
-      })
-      .catch(() => {});
+    const refreshCustomers = () => {
+      fetch("/api/qr/customer-session?all=1")
+        .then((r) => r.json())
+        .then((data) => {
+          if (Array.isArray(data?.customers)) {
+            setQrCustomers(data.customers);
+          }
+        })
+        .catch(() => {});
+    };
+    refreshCustomers();
+    const timer = setInterval(refreshCustomers, 30000);
+    return () => clearInterval(timer);
+  }, [org.id, org.name]);
 
+  useEffect(() => {
+    if (!greedConfig.enabled || qrCustomers.length === 0) return;
+    const due = qrCustomers.filter((c) => {
+      if (c.reviewLinkSent || c.hasReviewed) return false;
+      const elapsed = Date.now() - new Date(c.registeredAt).getTime();
+      return elapsed >= 15 * 60 * 1000;
+    });
+    if (due.length > 0 && !sendingPhone) {
+      handleSendReviewLink(due[0]);
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [qrCustomers, greedConfig.enabled]);
+
+  useEffect(() => {
     try {
       const raw = localStorage.getItem(storageKey);
       if (raw) {
@@ -167,7 +187,7 @@ export default function ReviewsPage() {
     } catch {
       // ignore
     }
-  }, [org.name, storageKey]);
+  }, [storageKey]);
 
   const persistGoogleState = (
     profile: GoogleProfileConnection | null,
@@ -263,6 +283,13 @@ export default function ReviewsPage() {
   const handleSendReviewLink = async (c: RegisteredQrCustomer) => {
     setSendingPhone(c.phone);
     const link = buildOfferLink(c);
+    let gateway: Record<string, string> | undefined;
+    try {
+      const rawGw = localStorage.getItem("findine_sms_gateway");
+      if (rawGw) gateway = JSON.parse(rawGw) as Record<string, string>;
+    } catch {
+      // ignore
+    }
     try {
       await fetch("/api/notifications/sms", {
         method: "POST",
@@ -270,6 +297,7 @@ export default function ReviewsPage() {
         body: JSON.stringify({
           to: c.phone,
           role: "customer",
+          gateway,
           message: `Hi ${c.name}, thank you for visiting ${org.name}! ${greedConfig.headline} Tap here to leave a Google review & unlock your discount: ${link}`,
         }),
       });
@@ -402,7 +430,7 @@ export default function ReviewsPage() {
             <div>
               <h2 className="text-sm font-bold text-[#24342a]">Review Greed</h2>
               <p className="text-[11px] text-[#6f7b72]">
-                Reward new customers with a discount on their next order when they leave a Google review (link sent 2 hours after registration).
+                Reward new customers with a discount on their next order when they leave a Google review (link sent 15 minutes after registration).
               </p>
             </div>
           </div>
@@ -544,26 +572,22 @@ export default function ReviewsPage() {
           </div>
         </form>
 
-        {/* New Customers 2-Hour Review Link Queue */}
+        {/* New Customers 15-Minute Review Link Queue */}
         <div className="pt-3 border-t border-[#e9ede7] space-y-2.5">
           <div className="flex items-center justify-between">
             <div className="text-xs font-bold text-[#24342a] flex items-center gap-1.5">
               <Clock className="w-3.5 h-3.5 text-[#176B50]" />
-              New Customers • 2-Hour Review Link Queue ({qrCustomers.length})
+              New Customers • 15-Min Review Link Queue ({qrCustomers.length})
             </div>
           </div>
 
-          {qrCustomers.length === 0 ? (
-            <p className="text-xs text-[#8a948c]">
-              No newly registered QR customers yet. Once a new guest registers on the QR menu, they appear here for their 2-hour review link.
-            </p>
-          ) : (
+          {qrCustomers.length > 0 && (
             <div className="space-y-2">
               {qrCustomers.map((c) => {
                 const elapsedMs = Date.now() - new Date(c.registeredAt).getTime();
-                const twoHoursMs = 2 * 60 * 60 * 1000;
-                const minsLeft = Math.max(0, Math.ceil((twoHoursMs - elapsedMs) / 60000));
-                const twoHoursPassed = elapsedMs >= twoHoursMs;
+                const delayMs = 15 * 60 * 1000;
+                const minsLeft = Math.max(0, Math.ceil((delayMs - elapsedMs) / 60000));
+                const readyToSend = elapsedMs >= delayMs;
 
                 return (
                   <div
@@ -582,9 +606,9 @@ export default function ReviewsPage() {
                         <span>IP: {c.ip}</span>
                         <span>•</span>
                         <span>
-                          {twoHoursPassed
-                            ? "2h elapsed — ready to send"
-                            : `2h link scheduled in ${minsLeft} min`}
+                          {readyToSend
+                            ? "15m elapsed — ready to send"
+                            : `15m link scheduled in ${minsLeft} min`}
                         </span>
                         {c.hasReviewed && (
                           <span className="px-1.5 py-0.5 rounded bg-[#edf6ef] text-[#176B50] font-bold">

@@ -10,15 +10,15 @@ function normalizeIndianPhone(raw: string): string {
 }
 
 export async function GET() {
+  const hasFast2 = Boolean(process.env.FAST2SMS_API_KEY);
   const hasTwilio = Boolean(
     process.env.TWILIO_ACCOUNT_SID &&
       process.env.TWILIO_AUTH_TOKEN &&
       process.env.TWILIO_FROM_NUMBER
   );
-  const hasFast2 = Boolean(process.env.FAST2SMS_API_KEY);
   return NextResponse.json({
-    configured: hasTwilio || hasFast2,
-    provider: hasTwilio ? "twilio" : hasFast2 ? "fast2sms" : "none",
+    configured: hasFast2 || hasTwilio,
+    provider: hasFast2 ? "fast2sms" : hasTwilio ? "twilio" : "none",
   });
 }
 
@@ -48,7 +48,31 @@ export async function POST(req: NextRequest) {
     const formattedTo = normalizeIndianPhone(to);
     const digits10 = formattedTo.replace(/\D/g, "").slice(-10);
 
-    // 1. Twilio SMS Gateway (env or saved tenant gateway)
+    // 1. Fast2SMS India Gateway (Primary)
+    const fast2Key = process.env.FAST2SMS_API_KEY || gateway?.fast2smsKey;
+    if (fast2Key && digits10.length === 10) {
+      const res = await fetch("https://www.fast2sms.com/dev/bulkV2", {
+        method: "POST",
+        headers: {
+          authorization: fast2Key,
+          "Content-Type": "application/json",
+        },
+        body: JSON.stringify({
+          route: "q",
+          message,
+          language: "english",
+          flash: 0,
+          numbers: digits10,
+        }),
+      });
+      if (!res.ok) {
+        const errText = await res.text();
+        return NextResponse.json({ ok: false, error: errText }, { status: 502 });
+      }
+      return NextResponse.json({ ok: true, mode: "fast2sms", to: formattedTo, role });
+    }
+
+    // 2. Twilio SMS Gateway (Optional secondary)
     const sid = process.env.TWILIO_ACCOUNT_SID || gateway?.twilioSid;
     const token = process.env.TWILIO_AUTH_TOKEN || gateway?.twilioToken;
     const from = process.env.TWILIO_FROM_NUMBER || gateway?.twilioFrom;
@@ -71,30 +95,6 @@ export async function POST(req: NextRequest) {
         return NextResponse.json({ ok: false, error: errText }, { status: 502 });
       }
       return NextResponse.json({ ok: true, mode: "twilio", to: formattedTo, role });
-    }
-
-    // 2. Fast2SMS India Gateway (env or saved tenant gateway)
-    const fast2Key = process.env.FAST2SMS_API_KEY || gateway?.fast2smsKey;
-    if (fast2Key && digits10.length === 10) {
-      const res = await fetch("https://www.fast2sms.com/dev/bulkV2", {
-        method: "POST",
-        headers: {
-          authorization: fast2Key,
-          "Content-Type": "application/json",
-        },
-        body: JSON.stringify({
-          route: "q",
-          message,
-          language: "english",
-          flash: 0,
-          numbers: digits10,
-        }),
-      });
-      if (!res.ok) {
-        const errText = await res.text();
-        return NextResponse.json({ ok: false, error: errText }, { status: 502 });
-      }
-      return NextResponse.json({ ok: true, mode: "fast2sms", to: formattedTo, role });
     }
 
     // 3. Instant Email Push Fallback (when no SMS gateway is configured and staff email is available)

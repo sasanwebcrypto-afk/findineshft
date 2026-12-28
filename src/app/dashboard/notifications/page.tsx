@@ -94,21 +94,16 @@ export default function NotificationsPage() {
           role: "waiter",
           gateway: {
             fast2smsKey: fast2smsKey.trim(),
-            twilioSid: twilioSid.trim(),
-            twilioToken: twilioToken.trim(),
-            twilioFrom: twilioFrom.trim(),
           },
         }),
       });
       const data = await res.json();
-      if (data?.mode === "fast2sms" || data?.mode === "twilio") {
-        setGatewayNotice(`Real SMS sent via ${data.mode.toUpperCase()} to ${data.to}!`);
+      if (data?.mode === "fast2sms") {
+        setGatewayNotice(`Fast2SMS sent to ${data.to}!`);
       } else if (data?.error) {
-        setGatewayNotice(`SMS Gateway error: ${data.error}`);
+        setGatewayNotice(`Fast2SMS error: ${data.error}`);
       } else {
-        setGatewayNotice(
-          `Logged only (no SMS gateway key active). Enter a Fast2SMS API Key or Twilio credentials above to send real carrier SMS to ${data.to}.`
-        );
+        setGatewayNotice(`Saved log for ${data.to}. Enter your Fast2SMS API Key to send live SMS.`);
       }
     } catch {
       setGatewayNotice("Failed to test SMS endpoint.");
@@ -142,9 +137,6 @@ export default function NotificationsPage() {
           <h1 className="text-lg font-bold text-[#24342a]">
             Notifications & SMS Alerts
           </h1>
-          <p className="text-xs text-[#6f7b72]">
-            Add phone numbers by role: Owners receive Daily Reports & &lt;3-serving Inventory alerts; Waiters receive Order Ready alerts.
-          </p>
         </div>
         <div className="flex flex-wrap gap-2">
           <button
@@ -192,20 +184,6 @@ export default function NotificationsPage() {
               <Plus className="w-3.5 h-3.5" /> Add Number
             </button>
           </div>
-          <div className="p-3 rounded-xl bg-[#f8f9f5] border border-[#e9ede7] text-xs text-[#59665c]">
-            {role === "owner" ? (
-              <span>
-                <strong>Owner Role:</strong> Automatically receives{" "}
-                <strong>Daily Sales &amp; Stock Report SMS</strong> and{" "}
-                <strong>Inventory Error SMS</strong> (with brief of what ingredient hit &lt;3 servings or is unavailable).
-              </span>
-            ) : (
-              <span>
-                <strong>Waiter Role:</strong> Automatically receives{" "}
-                <strong>Order Ready SMS</strong> whenever the kitchen marks an order or KOT as Ready to Serve.
-              </span>
-            )}
-          </div>
         </form>
 
         {/* Registered Numbers */}
@@ -249,64 +227,35 @@ export default function NotificationsPage() {
         </div>
       </div>
 
-      {/* SMS Gateway Setup */}
+      {/* Fast2SMS Gateway Setup */}
       <form onSubmit={saveSmsGateway} className="dineos-panel space-y-3">
         <div className="flex flex-wrap items-center justify-between gap-2">
-          <div>
-            <div className="panel-kicker">LIVE CARRIER SMS GATEWAY</div>
-            <p className="text-xs text-[#6f7b72] mt-0.5">
-              Connect <strong>Fast2SMS</strong> (India) or <strong>Twilio</strong> so waiters receive real SMS on their phone number when KDS marks an order Ready.
-            </p>
-          </div>
+          <div className="panel-kicker">FAST2SMS GATEWAY</div>
           <span
             className={`px-2.5 py-1 rounded-full text-[11px] font-bold ${
-              serverSmsProvider !== "none" || fast2smsKey.trim() || (twilioSid.trim() && twilioToken.trim() && twilioFrom.trim())
+              serverSmsProvider !== "none" || fast2smsKey.trim()
                 ? "bg-[#edf6ef] text-[#2c7957]"
                 : "bg-[#fff4e9] text-[#b77a42]"
             }`}
           >
-            {serverSmsProvider !== "none"
-              ? `Server Active (${serverSmsProvider.toUpperCase()})`
+            {serverSmsProvider === "fast2sms"
+              ? "Fast2SMS Active"
               : fast2smsKey.trim()
-              ? "Fast2SMS Configured"
-              : twilioSid.trim() && twilioToken.trim() && twilioFrom.trim()
-              ? "Twilio Configured"
-              : "Gateway Not Configured"}
+              ? "Fast2SMS Saved"
+              : "Add Fast2SMS Key"}
           </span>
         </div>
 
-        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-2.5">
+        <div className="flex flex-wrap items-center gap-2.5">
           <input
             type="password"
             value={fast2smsKey}
             onChange={(e) => setFast2smsKey(e.target.value)}
-            placeholder="Fast2SMS API Key (India)"
-            className="rounded-lg bg-[#f8f9f5] border border-[#e9ede7] px-3 py-2 text-xs text-[#202a24]"
+            placeholder="Paste Fast2SMS API Key"
+            className="flex-1 min-w-[220px] rounded-lg bg-[#f8f9f5] border border-[#e9ede7] px-3 py-2 text-xs text-[#202a24]"
           />
-          <input
-            value={twilioSid}
-            onChange={(e) => setTwilioSid(e.target.value)}
-            placeholder="Twilio Account SID (optional)"
-            className="rounded-lg bg-[#f8f9f5] border border-[#e9ede7] px-3 py-2 text-xs text-[#202a24]"
-          />
-          <input
-            type="password"
-            value={twilioToken}
-            onChange={(e) => setTwilioToken(e.target.value)}
-            placeholder="Twilio Auth Token"
-            className="rounded-lg bg-[#f8f9f5] border border-[#e9ede7] px-3 py-2 text-xs text-[#202a24]"
-          />
-          <input
-            value={twilioFrom}
-            onChange={(e) => setTwilioFrom(e.target.value)}
-            placeholder="Twilio From (+1...)"
-            className="rounded-lg bg-[#f8f9f5] border border-[#e9ede7] px-3 py-2 text-xs text-[#202a24]"
-          />
-        </div>
-
-        <div className="flex flex-wrap items-center gap-2">
           <button type="submit" className="dineos-btn dineos-btn-primary">
-            Save SMS Gateway
+            Save Fast2SMS Key
           </button>
           <button
             type="button"
@@ -314,12 +263,12 @@ export default function NotificationsPage() {
             disabled={testingSms}
             className="dineos-btn dineos-btn-secondary"
           >
-            <Send className="w-3.5 h-3.5" /> {testingSms ? "Sending..." : "Send Test Waiter SMS"}
+            <Send className="w-3.5 h-3.5" /> {testingSms ? "Sending..." : "Send Test SMS"}
           </button>
-          {gatewayNotice && (
-            <span className="text-xs font-semibold text-[#1f694c]">{gatewayNotice}</span>
-          )}
         </div>
+        {gatewayNotice && (
+          <div className="text-xs font-semibold text-[#1f694c]">{gatewayNotice}</div>
+        )}
       </form>
 
       {/* Live Notification Feed */}
