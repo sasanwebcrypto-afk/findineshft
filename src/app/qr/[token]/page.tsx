@@ -319,7 +319,7 @@ export default function QrOrderingPage() {
       discount_amount: discount,
       coupon_code: appliedCoupon,
       payment_method: method,
-      mark_paid: method !== "cash",
+      mark_paid: method === "upi",
       special_instructions: customer.order_notes || undefined,
       items: cart.map((c) => ({
         menu_item_id: c.menu_item_id,
@@ -333,7 +333,7 @@ export default function QrOrderingPage() {
         total_price: c.unit_price * c.quantity,
       })),
     });
-    if (method !== "cash") {
+    if (method === "upi") {
       markOrderPaid(ord.id, method);
     }
     // Immediately push live order + KOT to restaurant's KDS via server

@@ -577,7 +577,7 @@ export function PaymentScreen({
   customerPhone?: string;
   onPlaceOrder: (method: PaymentMethod) => void;
 }) {
-  const [method, setMethod] = useState<PaymentMethod>("upi");
+  const [method, setMethod] = useState<PaymentMethod>("cash");
   const [status, setStatus] = useState<"idle" | "processing" | "awaiting_upi">("idle");
   const [upiConfig, setUpiConfig] = useState<{
     enabled: boolean;
@@ -686,6 +686,10 @@ export function PaymentScreen({
         <span className="text-xl font-bold text-[#214A35]">{formatINR(total)}</span>
       </div>
 
+      <div className="rounded-2xl bg-[#E8EFE5]/70 border border-[#214A35]/15 px-3.5 py-2.5 text-[11px] text-[#214A35] font-semibold">
+        Payment in this mobile app is optional — you can pay now via UPI or choose Pay Later at Counter.
+      </div>
+
       {upiError && (
         <div className="p-3 rounded-xl bg-red-50 border border-red-200 text-xs text-red-700 font-semibold">
           {upiError}
@@ -747,14 +751,18 @@ export function PaymentScreen({
           <div className="space-y-2.5">
             {[
               {
+                key: "cash" as const,
+                label: "Pay Later / Cash at Counter (Optional)",
+                icon: Banknote,
+              },
+              {
                 key: "upi" as const,
                 label: upiConfig
-                  ? `UPI via YouPI-PG (${upiConfig.upi_vpa})`
-                  : "UPI (YouPI-PG — Not Connected Yet)",
+                  ? `UPI Now via YouPI-PG (${upiConfig.upi_vpa})`
+                  : "UPI Now (YouPI-PG — Optional)",
                 icon: Smartphone,
               },
-              { key: "card" as const, label: "Card at Counter", icon: CreditCard },
-              { key: "cash" as const, label: "Pay at Restaurant Counter", icon: Banknote },
+              { key: "card" as const, label: "Card at Counter (Pay Later)", icon: CreditCard },
             ].map((opt) => {
               const Icon = opt.icon;
               return (

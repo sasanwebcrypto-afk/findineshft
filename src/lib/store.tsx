@@ -446,6 +446,7 @@ export function DineosProvider({ children }: { children: React.ReactNode }) {
               prev.notifications.length === (remote.notifications?.length || 0) &&
               prev.kots.length === (remote.kots?.length || 0) &&
               prev.orders.length === (remote.orders?.length || 0) &&
+              prev.ledger.length === (remote.ledger?.length || 0) &&
               prev.kots.map((k) => k.status).join(",") ===
                 (remote.kots || []).map((k) => k.status).join(",") &&
               prev.orders.map((o) => o.status).join(",") ===
@@ -457,6 +458,7 @@ export function DineosProvider({ children }: { children: React.ReactNode }) {
               kots: remote.kots || prev.kots,
               notifications: remote.notifications || prev.notifications,
               tables: remote.tables || prev.tables,
+              ledger: remote.ledger || prev.ledger,
             };
           });
         })
@@ -948,9 +950,13 @@ export function DineosProvider({ children }: { children: React.ReactNode }) {
       const transitioningToCompleted =
         status === "completed" && target.status !== "completed";
 
-      // 1. Idempotent ₹1 per dish platform fee ledger (only once per completed order)
+      // 1. Idempotent ₹1 per dish platform fee ledger (remove unpaid fee if cancelled/refunded)
       let nextLedger = s.ledger;
-      if (transitioningToCompleted) {
+      if (status === "cancelled" || status === "refunded") {
+        nextLedger = s.ledger.filter(
+          (l) => !(l.order_id === target.id && l.status === "charged")
+        );
+      } else if (transitioningToCompleted) {
         const idempKey = `order_fee_${target.id}`;
         const alreadyCharged = s.ledger.some((l) => l.idempotency_key === idempKey);
         if (!alreadyCharged) {

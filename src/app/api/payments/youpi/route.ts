@@ -1,11 +1,12 @@
 import { NextRequest, NextResponse } from "next/server";
 import fs from "fs";
 import path from "path";
+import os from "os";
 import crypto from "crypto";
 import { findPaymentConfigDb } from "@/app/api/payments/config/route";
 import { getSupabaseAdmin } from "@/lib/supabase/admin";
 
-const TX_FILE = path.join(process.cwd(), ".findine-payments-tx.json");
+const TX_FILE = path.join(os.tmpdir(), "findine_payments_tx.json");
 
 export interface YoupiTransaction {
   id: string;
@@ -76,13 +77,31 @@ export async function GET(req: NextRequest) {
       (orgId && t.org_id === orgId) ||
       (tenantCode && t.tenant_code?.toUpperCase() === tenantCode)
   );
-  return NextResponse.json({ transactions: filtered });
+  const verifiedTotal = Number(
+    filtered
+      .filter((t) => t.status === "VERIFIED")
+      .reduce((s, t) => s + Number(t.amount || 0), 0)
+      .toFixed(2)
+  );
+  const pendingReviewTotal = Number(
+    filtered
+      .filter((t) => t.status === "MANUAL_REVIEW" || t.status === "INITIATED")
+      .reduce((s, t) => s + Number(t.amount || 0), 0)
+      .toFixed(2)
+  );
+  return NextResponse.json({
+    transactions: filtered,
+    verified_total: verifiedTotal,
+    verified_count: filtered.filter((t) => t.status === "VERIFIED").length,
+    pending_review_total: pendingReviewTotal,
+  });
 }
 
 export async function POST(req: NextRequest) {
   try {
     const body = await req.json();
-    const amount = Number(body?.amount || 0);
+    const rawAmount = Number(body?.amount || 0);
+    const amount = Number.isFinite(rawAmount) ? Number(rawAmount.toFixed(2)) : 0;
     const orgId = String(body?.org_id || "").trim();
     const tenantCode = String(body?.tenant_code || "").trim().toUpperCase();
     const qrToken = String(body?.qr_token || "").trim();
@@ -194,6 +213,12 @@ export async function PATCH(req: NextRequest) {
     const status = body?.status as YoupiTransaction["status"] | undefined;
     if (!id) {
       return NextResponse.json({ ok: false, error: "Transaction id is required." }, { status: 400 });
+    }
+    if (utr !== undefined && utr.length < 6) {
+      return NextResponse.json(
+        { ok: false, error: "Valid UTR reference (at least 6 characters) is required." },
+        { status: 400 }
+      );
     }
 
     const all = readAllYoupiTx();

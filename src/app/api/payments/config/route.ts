@@ -1,9 +1,10 @@
 import { NextRequest, NextResponse } from "next/server";
 import fs from "fs";
 import path from "path";
+import os from "os";
 import { getSupabaseAdmin } from "@/lib/supabase/admin";
 
-const CONFIG_FILE = path.join(process.cwd(), ".findine-payments-config.json");
+const CONFIG_FILE = path.join(os.tmpdir(), "findine_payments_config.json");
 
 export interface PaymentIntegrationConfig {
   org_id: string;

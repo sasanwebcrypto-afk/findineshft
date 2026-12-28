@@ -83,6 +83,7 @@ export async function POST(req: NextRequest) {
     const prevKots = Array.isArray(currentState.kots) ? currentState.kots : [];
     const prevTables = Array.isArray(currentState.tables) ? currentState.tables : [];
     const prevNotifs = Array.isArray(currentState.notifications) ? currentState.notifications : [];
+    const prevLedger = Array.isArray(currentState.ledger) ? currentState.ledger : [];
 
     const enrichedOrder = order.invoice_number
       ? order
@@ -95,6 +96,35 @@ export async function POST(req: NextRequest) {
 
     const orderExists = prevOrders.some((o: { id?: string }) => o?.id === enrichedOrder.id);
     const nextOrders = orderExists ? prevOrders : [enrichedOrder, ...prevOrders];
+
+    // Idempotently ensure ₹1 per dish fee ledger entry is never missed for remote/QR orders
+    const idempKey = `order_fee_${enrichedOrder.id}`;
+    const ledgerExists = prevLedger.some(
+      (l: { idempotency_key?: string }) => l?.idempotency_key === idempKey
+    );
+    const dishCount = Array.isArray(enrichedOrder.items)
+      ? enrichedOrder.items.reduce(
+          (sum: number, it: { quantity?: number }) => sum + Number(it?.quantity || 0),
+          0
+        )
+      : 0;
+    const nextLedger =
+      !ledgerExists && !enrichedOrder.is_held && dishCount > 0
+        ? [
+            {
+              id: `fee-${Date.now()}`,
+              organization_id: enrichedOrder.organization_id || "",
+              outlet_id: enrichedOrder.outlet_id || "",
+              order_id: enrichedOrder.id,
+              order_number: enrichedOrder.order_number || "ORD",
+              fee_amount: Number(dishCount.toFixed(2)),
+              status: "charged",
+              idempotency_key: idempKey,
+              billed_at: enrichedOrder.created_at || new Date().toISOString(),
+            },
+            ...prevLedger,
+          ]
+        : prevLedger;
 
     const kotTicket = kot || {
       id: `kot-${Date.now()}`,
@@ -144,6 +174,7 @@ export async function POST(req: NextRequest) {
       kots: nextKots,
       tables: nextTables,
       notifications: nextNotifs,
+      ledger: nextLedger,
     };
 
     const allLocal = readLocalStates();

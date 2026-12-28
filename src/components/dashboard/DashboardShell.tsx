@@ -63,6 +63,7 @@ export function DashboardShell({ children }: { children: React.ReactNode }) {
     settlePlatformFees,
     setActiveOutletId,
     orders,
+    ledger,
     notifications,
     markNotificationsRead,
   } = useDineos();
@@ -199,6 +200,8 @@ export function DashboardShell({ children }: { children: React.ReactNode }) {
   }, [router]);
 
   useEffect(() => {
+    if (!authChecked || !org.email || org.tenant_code === "FN-000000") return;
+
     const emailParam = org.email ? `email=${encodeURIComponent(org.email)}` : "";
     const codeParam = org.tenant_code ? `tenant_code=${encodeURIComponent(org.tenant_code)}` : "";
     const qs = [emailParam, codeParam].filter(Boolean).join("&");
@@ -211,9 +214,14 @@ export function DashboardShell({ children }: { children: React.ReactNode }) {
       })
       .catch(() => {});
 
-    // Sync live order/income/pending metrics to Admin Panel
-    const settledCount = orders.filter((o) => o.status !== "cancelled" && o.status !== "refunded").length;
-    const paidAmount = Math.max(0, settledCount - outstandingPlatformFee);
+    // Sync exact ledger-backed settled income, pending payment & order count to Admin Panel
+    const settledIncome = Number(
+      ledger
+        .filter((l) => l.status === "settled")
+        .reduce((sum, l) => sum + Number(l.fee_amount || 0), 0)
+        .toFixed(2)
+    );
+    const pendingPayment = Number(outstandingPlatformFee.toFixed(2));
     if (org.email) {
       fetch("/api/admin/tenants", {
         method: "POST",
@@ -226,12 +234,12 @@ export function DashboardShell({ children }: { children: React.ReactNode }) {
           phone: org.phone || "",
           city: activeOutlet.city,
           total_orders: orders.length,
-          settled_income: paidAmount,
-          pending_payment: outstandingPlatformFee,
+          settled_income: settledIncome,
+          pending_payment: pendingPayment,
         }),
       }).catch(() => {});
     }
-  }, [org.id, org.tenant_code, org.name, org.email, org.phone, activeOutlet.city, orders.length, outstandingPlatformFee]);
+  }, [authChecked, org.id, org.tenant_code, org.name, org.email, org.phone, activeOutlet.city, orders.length, ledger, outstandingPlatformFee]);
 
   useEffect(() => {
     const params = new URLSearchParams(window.location.search);

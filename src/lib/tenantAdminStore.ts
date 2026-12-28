@@ -20,7 +20,7 @@ export interface AdminTenantRecord {
   last_active_at: string;
 }
 
-const TENANTS_FILE = path.join(process.cwd(), ".findine-admin-tenants.json");
+const TENANTS_FILE = path.join(os.tmpdir(), "findine_admin_tenants.json");
 
 const SEED_TENANTS: AdminTenantRecord[] = [];
 
@@ -107,8 +107,46 @@ export async function listAdminTenantsDb(): Promise<AdminTenantRecord[]> {
 export async function upsertAdminTenantDb(
   patch: Partial<AdminTenantRecord> & { email: string }
 ): Promise<AdminTenantRecord> {
-  const rec = upsertAdminTenant(patch);
   const sb = getSupabaseAdmin();
+  const cleanEmail = patch.email.trim().toLowerCase();
+  let existingFromDb: AdminTenantRecord | undefined;
+
+  if (sb) {
+    try {
+      const { data } = await sb.from("findine_admin_tenants").select("*");
+      if (Array.isArray(data)) {
+        existingFromDb = (data as AdminTenantRecord[]).find(
+          (t) =>
+            (patch.id && t.id === patch.id) ||
+            t.email.toLowerCase() === cleanEmail ||
+            (patch.tenant_code &&
+              t.tenant_code.toUpperCase() === patch.tenant_code.toUpperCase())
+        );
+      }
+    } catch {
+      // ignore
+    }
+  }
+
+  const mergedPatch: Partial<AdminTenantRecord> & { email: string } = existingFromDb
+    ? {
+        ...existingFromDb,
+        ...patch,
+        id: existingFromDb.id,
+        tenant_code: patch.tenant_code || existingFromDb.tenant_code,
+        owner_name: patch.owner_name || existingFromDb.owner_name,
+        blocked: patch.blocked !== undefined ? patch.blocked : existingFromDb.blocked,
+        blocked_at:
+          patch.blocked !== undefined
+            ? patch.blocked
+              ? new Date().toISOString()
+              : undefined
+            : existingFromDb.blocked_at,
+        created_at: existingFromDb.created_at,
+      }
+    : patch;
+
+  const rec = upsertAdminTenant(mergedPatch);
   if (sb) {
     try {
       await sb.from("findine_admin_tenants").upsert(rec, { onConflict: "id" });

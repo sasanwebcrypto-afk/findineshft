@@ -484,6 +484,41 @@ export default function PaymentIntegrationsPage() {
           </button>
         </div>
 
+        <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+          <div className="rounded-xl bg-[#f8f9f5] border border-[#e9ede7] p-3">
+            <div className="text-[10px] font-bold uppercase text-[#6f7b72]">
+              Total Payment Records
+            </div>
+            <div className="text-lg font-bold text-[#24342a] mt-0.5 tabular-nums">
+              {transactions.length}
+            </div>
+          </div>
+          <div className="rounded-xl bg-[#edf6ef] border border-[#dce9df] p-3">
+            <div className="text-[10px] font-bold uppercase text-[#2c7957]">
+              Verified Collected ({transactions.filter((t) => t.status === "VERIFIED").length})
+            </div>
+            <div className="text-lg font-bold text-[#176B50] mt-0.5 tabular-nums">
+              {formatINR(
+                transactions
+                  .filter((t) => t.status === "VERIFIED")
+                  .reduce((s, t) => s + Number(t.amount || 0), 0)
+              )}
+            </div>
+          </div>
+          <div className="rounded-xl bg-[#fff4e9] border border-[#f3dfc9] p-3">
+            <div className="text-[10px] font-bold uppercase text-[#b77a42]">
+              Awaiting Verification ({transactions.filter((t) => t.status === "INITIATED" || t.status === "MANUAL_REVIEW").length})
+            </div>
+            <div className="text-lg font-bold text-[#b77a42] mt-0.5 tabular-nums">
+              {formatINR(
+                transactions
+                  .filter((t) => t.status === "INITIATED" || t.status === "MANUAL_REVIEW")
+                  .reduce((s, t) => s + Number(t.amount || 0), 0)
+              )}
+            </div>
+          </div>
+        </div>
+
         {transactions.length === 0 ? (
           <div className="text-xs text-[#6f7b72] py-4">
             No UPI transactions yet. Once guests pay via YouPI-PG in the QR ordering app, their payments and UTRs appear here.

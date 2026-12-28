@@ -74,6 +74,7 @@ export default function MobileAppPage() {
   const [selectedTableId, setSelectedTableId] = useState<string>(tables[0]?.id || "");
   const [cart, setCart] = useState<{ id: string; name: string; price: number; qty: number }[]>([]);
   const [payMethod, setPayMethod] = useState<PaymentMethod>("upi");
+  const [collectNow, setCollectNow] = useState(false);
   const [posNotice, setPosNotice] = useState("");
   const [dailyReportSent, setDailyReportSent] = useState(false);
 
@@ -365,8 +366,8 @@ export default function MobileAppPage() {
       table_number: orderType === "dine_in" ? tbl?.table_number || null : null,
       customer_name: session?.role === "waiter" ? `Waiter (${session.name})` : "Counter Guest",
       discount_amount: 0,
-      payment_method: payMethod,
-      mark_paid: true,
+      payment_method: collectNow ? payMethod : "cash",
+      mark_paid: collectNow,
       items: cart.map((c) => ({
         menu_item_id: c.id,
         name: c.name,
@@ -640,27 +641,45 @@ export default function MobileAppPage() {
       {cart.length > 0 && (
         <div className="fixed bottom-16 left-0 right-0 max-w-md mx-auto px-4 z-30">
           <div className="rounded-2xl bg-[#002D23] text-white p-3.5 shadow-2xl space-y-2.5">
+            <div className="flex items-center justify-between text-[11px] text-[#A7F3D0] font-semibold">
+              <span>Payment is optional in mobile app</span>
+              <button
+                type="button"
+                onClick={() => setCollectNow((v) => !v)}
+                className={`px-2 py-0.5 rounded-md text-[10px] font-bold ${
+                  collectNow
+                    ? "bg-[#10B981] text-[#002D23]"
+                    : "bg-white/15 text-white"
+                }`}
+              >
+                {collectNow ? "Collecting Now" : "Pay Later (Optional)"}
+              </button>
+            </div>
             <div className="flex items-center justify-between text-xs">
               <span>{cart.reduce((s, c) => s + c.qty, 0)} item(s)</span>
-              <div className="flex items-center gap-1.5">
-                {(["upi", "cash", "card"] as const).map((m) => (
-                  <button
-                    key={m}
-                    onClick={() => setPayMethod(m)}
-                    className={`px-2 py-0.5 rounded uppercase text-[10px] font-bold ${payMethod === m ? "bg-white text-[#002D23]" : "bg-white/15 text-white"
-                      }`}
-                  >
-                    {m}
-                  </button>
-                ))}
-              </div>
+              {collectNow && (
+                <div className="flex items-center gap-1.5">
+                  {(["upi", "cash", "card"] as const).map((m) => (
+                    <button
+                      key={m}
+                      onClick={() => setPayMethod(m)}
+                      className={`px-2 py-0.5 rounded uppercase text-[10px] font-bold ${payMethod === m ? "bg-white text-[#002D23]" : "bg-white/15 text-white"
+                        }`}
+                    >
+                      {m}
+                    </button>
+                  ))}
+                </div>
+              )}
               <strong className="text-sm">{formatINR(cartTotal)}</strong>
             </div>
             <button
               onClick={handlePlacePosOrder}
               className="w-full py-2.5 rounded-xl bg-[#10B981] text-[#002D23] text-xs font-extrabold"
             >
-              Send to Kitchen &amp; Collect {formatINR(cartTotal)}
+              {collectNow
+                ? `Send to Kitchen & Collect ${formatINR(cartTotal)}`
+                : `Send to Kitchen · ${formatINR(cartTotal)} (Pay Later / Optional)`}
             </button>
           </div>
         </div>
