@@ -134,18 +134,18 @@ export default function OnboardingPage() {
 
   if (waiterBlocked) {
     return (
-      <div className="min-h-screen bg-[#F2F5F7] text-[#1E293B] flex flex-col items-center justify-center p-4">
-        <div className="w-full max-w-md rounded-2xl bg-white border border-[#E2E8F0] p-8 text-center space-y-4 shadow-sm">
-          <div className="w-12 h-12 rounded-2xl bg-[#FDF3E7] text-[#C27D38] flex items-center justify-center mx-auto">
+      <div className="min-h-screen bg-[#f5f6f2] text-[#202a24] flex flex-col items-center justify-center p-4">
+        <div className="w-full max-w-md rounded-2xl bg-white border border-[#e9ede7] p-8 text-center space-y-4 shadow-sm">
+          <div className="w-12 h-12 rounded-2xl bg-[#fff4e9] text-[#b77a42] flex items-center justify-center mx-auto">
             <Lock size={22} />
           </div>
-          <h1 className="text-xl font-bold text-[#1E293B]">Access Controlled</h1>
-          <p className="text-xs text-[#64748B] leading-relaxed">
+          <h1 className="text-xl font-bold text-[#24342a]">Access Controlled</h1>
+          <p className="text-xs text-[#6f7b72] leading-relaxed">
             Waiter accounts can only open the <strong>Order Counter</strong> page. Onboarding and setup pages are restricted.
           </p>
           <Link
             href="/dashboard/pos"
-            className="inline-flex items-center justify-center px-5 py-2.5 rounded-xl bg-[#3B6E8C] text-white text-xs font-bold hover:bg-[#2F5A73] transition"
+            className="inline-flex items-center justify-center px-5 py-2.5 rounded-xl bg-[#246c4f] text-white text-xs font-bold hover:bg-[#1b5b40] transition"
           >
             Open Order Counter →
           </Link>

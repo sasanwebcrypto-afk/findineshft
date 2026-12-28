@@ -88,8 +88,8 @@ export function buildInvoiceHtml(order: Order, org: Organization, outlet: Outlet
       margin: 0;
       padding: 28px;
       font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Inter, sans-serif;
-      background: #F2F5F7;
-      color: #1E293B;
+      background: #f8f9f5;
+      color: #24342a;
       -webkit-print-color-adjust: exact;
       print-color-adjust: exact;
     }
@@ -97,14 +97,14 @@ export function buildInvoiceHtml(order: Order, org: Organization, outlet: Outlet
       max-width: 720px;
       margin: 0 auto;
       background: #FFFFFF;
-      border: 1px solid #E2E8F0;
+      border: 1px solid #e9ede7;
       border-radius: 16px;
       overflow: hidden;
       box-shadow: 0 12px 32px rgba(30, 41, 59, 0.08);
     }
     .top-bar {
       height: 6px;
-      background: linear-gradient(90deg, #3B6E8C, #3E8E7E);
+      background: linear-gradient(90deg, #246c4f, #2c7957);
     }
     .header {
       display: flex;
@@ -112,18 +112,18 @@ export function buildInvoiceHtml(order: Order, org: Organization, outlet: Outlet
       align-items: flex-start;
       gap: 20px;
       padding: 28px 32px 22px;
-      border-bottom: 1px solid #E2E8F0;
+      border-bottom: 1px solid #e9ede7;
     }
     .brand h1 {
       margin: 0 0 4px;
       font-size: 22px;
       font-weight: 800;
-      color: #1E293B;
+      color: #24342a;
     }
     .brand p {
       margin: 2px 0;
       font-size: 12px;
-      color: #64748B;
+      color: #6f7b72;
       line-height: 1.5;
     }
     .inv-meta {
@@ -133,8 +133,8 @@ export function buildInvoiceHtml(order: Order, org: Organization, outlet: Outlet
       display: inline-block;
       padding: 4px 10px;
       border-radius: 6px;
-      background: #EAF2F6;
-      color: #3B6E8C;
+      background: #eaf3ec;
+      color: #246c4f;
       font-size: 11px;
       font-weight: 800;
       letter-spacing: 0.8px;
@@ -143,20 +143,20 @@ export function buildInvoiceHtml(order: Order, org: Organization, outlet: Outlet
       margin-top: 8px;
       font-size: 16px;
       font-weight: 800;
-      color: #1E293B;
+      color: #24342a;
     }
     .inv-date {
       margin-top: 2px;
       font-size: 12px;
-      color: #64748B;
+      color: #6f7b72;
     }
     .info-grid {
       display: grid;
       grid-template-columns: repeat(3, 1fr);
       gap: 14px;
       padding: 18px 32px;
-      background: #F8FAFC;
-      border-bottom: 1px solid #E2E8F0;
+      background: #f8f9f5;
+      border-bottom: 1px solid #e9ede7;
       font-size: 12px;
     }
     .info-label {
@@ -164,12 +164,12 @@ export function buildInvoiceHtml(order: Order, org: Organization, outlet: Outlet
       font-weight: 700;
       letter-spacing: 0.7px;
       text-transform: uppercase;
-      color: #64748B;
+      color: #6f7b72;
       margin-bottom: 4px;
     }
     .info-val {
       font-weight: 700;
-      color: #1E293B;
+      color: #24342a;
     }
     .badge {
       display: inline-block;
@@ -179,8 +179,8 @@ export function buildInvoiceHtml(order: Order, org: Organization, outlet: Outlet
       font-weight: 800;
       text-transform: uppercase;
     }
-    .badge-paid { background: #E6F4F1; color: #3E8E7E; }
-    .badge-pending { background: #FDF3E7; color: #C27D38; }
+    .badge-paid { background: #edf6ef; color: #2c7957; }
+    .badge-pending { background: #fff4e9; color: #b77a42; }
     table {
       width: 100%;
       border-collapse: collapse;
@@ -195,23 +195,23 @@ export function buildInvoiceHtml(order: Order, org: Organization, outlet: Outlet
       font-weight: 700;
       letter-spacing: 0.7px;
       text-transform: uppercase;
-      color: #64748B;
+      color: #6f7b72;
       padding: 10px 8px;
-      border-bottom: 1.5px solid #E2E8F0;
+      border-bottom: 1.5px solid #e9ede7;
     }
     tbody td {
       padding: 12px 8px;
-      border-bottom: 1px solid #F1F5F9;
+      border-bottom: 1px solid #f0f2ee;
       font-size: 13px;
       vertical-align: top;
     }
-    .c-num { width: 34px; color: #64748B; }
+    .c-num { width: 34px; color: #6f7b72; }
     .c-qty { width: 64px; text-align: center; font-weight: 700; }
     .c-amt { width: 110px; text-align: right; font-variant-numeric: tabular-nums; }
     th.c-qty { text-align: center; }
     th.c-amt { text-align: right; }
-    .i-name { font-weight: 700; color: #1E293B; }
-    .i-sub { font-size: 11px; color: #64748B; margin-top: 2px; }
+    .i-name { font-weight: 700; color: #24342a; }
+    .i-sub { font-size: 11px; color: #6f7b72; margin-top: 2px; }
     .bold { font-weight: 700; }
     .totals-wrap {
       display: flex;
@@ -226,29 +226,29 @@ export function buildInvoiceHtml(order: Order, org: Organization, outlet: Outlet
       display: flex;
       justify-content: space-between;
       padding: 5px 0;
-      color: #475569;
+      color: #59665c;
     }
-    .t-row strong { color: #1E293B; }
+    .t-row strong { color: #24342a; }
     .t-grand {
       display: flex;
       justify-content: space-between;
       align-items: center;
       margin-top: 8px;
       padding-top: 10px;
-      border-top: 2px solid #E2E8F0;
+      border-top: 2px solid #e9ede7;
       font-size: 16px;
       font-weight: 800;
-      color: #3B6E8C;
+      color: #246c4f;
     }
     .foot {
       padding: 16px 32px;
-      background: #F8FAFC;
-      border-top: 1px solid #E2E8F0;
+      background: #f8f9f5;
+      border-top: 1px solid #e9ede7;
       display: flex;
       justify-content: space-between;
       align-items: center;
       font-size: 11px;
-      color: #64748B;
+      color: #6f7b72;
     }
     @media print {
       body { background: #FFFFFF; padding: 0; }
@@ -454,24 +454,24 @@ export function downloadOrderInvoice(order: Order, org: Organization, outlet: Ou
   if (!ctx) return;
 
   // Canvas & outer sheet
-  ctx.fillStyle = "#F2F5F7";
+  ctx.fillStyle = "#f8f9f5";
   ctx.fillRect(0, 0, W, H);
   ctx.fillStyle = "#FFFFFF";
   ctx.fillRect(56, 56, W - 112, H - 112);
-  ctx.strokeStyle = "#E2E8F0";
+  ctx.strokeStyle = "#e9ede7";
   ctx.lineWidth = 2;
   ctx.strokeRect(56, 56, W - 112, H - 112);
 
   // Top accent strip
-  ctx.fillStyle = "#3B6E8C";
+  ctx.fillStyle = "#246c4f";
   ctx.fillRect(56, 56, W - 112, 14);
 
   // Header left (restaurant)
-  ctx.fillStyle = "#1E293B";
+  ctx.fillStyle = "#24342a";
   ctx.font = "bold 40px sans-serif";
   ctx.fillText(org.name || "Findine Restaurant", 104, 148);
 
-  ctx.fillStyle = "#64748B";
+  ctx.fillStyle = "#6f7b72";
   ctx.font = "22px sans-serif";
   ctx.fillText(`${outlet.name} · ${outlet.address || outlet.city}`, 104, 188);
   let metaY = 220;
@@ -486,17 +486,17 @@ export function downloadOrderInvoice(order: Order, org: Organization, outlet: Ou
 
   // Header right (Invoice meta)
   ctx.textAlign = "right";
-  ctx.fillStyle = "#EAF2F6";
+  ctx.fillStyle = "#eaf3ec";
   ctx.fillRect(W - 310, 108, 206, 40);
-  ctx.fillStyle = "#3B6E8C";
+  ctx.fillStyle = "#246c4f";
   ctx.font = "bold 20px sans-serif";
   ctx.fillText("TAX INVOICE", W - 124, 135);
 
-  ctx.fillStyle = "#1E293B";
+  ctx.fillStyle = "#24342a";
   ctx.font = "bold 28px sans-serif";
   ctx.fillText(invNo, W - 104, 190);
 
-  ctx.fillStyle = "#64748B";
+  ctx.fillStyle = "#6f7b72";
   ctx.font = "21px sans-serif";
   ctx.fillText(`Order #${order.order_number}`, W - 104, 224);
   const dt = new Date(order.created_at);
@@ -505,9 +505,9 @@ export function downloadOrderInvoice(order: Order, org: Organization, outlet: Ou
   ctx.textAlign = "left";
 
   // Info strip
-  ctx.fillStyle = "#F8FAFC";
+  ctx.fillStyle = "#f8f9f5";
   ctx.fillRect(58, 290, W - 116, 104);
-  ctx.strokeStyle = "#E2E8F0";
+  ctx.strokeStyle = "#e9ede7";
   ctx.beginPath();
   ctx.moveTo(58, 290);
   ctx.lineTo(W - 58, 290);
@@ -515,13 +515,13 @@ export function downloadOrderInvoice(order: Order, org: Organization, outlet: Ou
   ctx.lineTo(W - 58, 394);
   ctx.stroke();
 
-  ctx.fillStyle = "#64748B";
+  ctx.fillStyle = "#6f7b72";
   ctx.font = "bold 17px sans-serif";
   ctx.fillText("BILLED TO", 104, 326);
   ctx.fillText("ORDER CHANNEL", 480, 326);
   ctx.fillText("PAYMENT STATUS", 880, 326);
 
-  ctx.fillStyle = "#1E293B";
+  ctx.fillStyle = "#24342a";
   ctx.font = "bold 23px sans-serif";
   ctx.fillText((order.customer_name || "Walk-in Guest").slice(0, 26), 104, 362);
   const channelLabel =
@@ -533,7 +533,7 @@ export function downloadOrderInvoice(order: Order, org: Organization, outlet: Ou
   ctx.fillText(channelLabel, 480, 362);
 
   const isPaid = order.payment_status === "paid";
-  ctx.fillStyle = isPaid ? "#3E8E7E" : "#C27D38";
+  ctx.fillStyle = isPaid ? "#2c7957" : "#b77a42";
   ctx.fillText(
     isPaid ? `PAID (${(order.payment_method || "cash").toUpperCase()})` : "PAYMENT PENDING",
     880,
@@ -542,7 +542,7 @@ export function downloadOrderInvoice(order: Order, org: Organization, outlet: Ou
 
   // Table Header
   let y = 456;
-  ctx.fillStyle = "#64748B";
+  ctx.fillStyle = "#6f7b72";
   ctx.font = "bold 18px sans-serif";
   ctx.fillText("#", 104, y);
   ctx.fillText("ITEM DESCRIPTION", 164, y);
@@ -554,7 +554,7 @@ export function downloadOrderInvoice(order: Order, org: Organization, outlet: Ou
   ctx.textAlign = "left";
 
   y += 18;
-  ctx.strokeStyle = "#CBD5E1";
+  ctx.strokeStyle = "#d8dfd6";
   ctx.beginPath();
   ctx.moveTo(104, y);
   ctx.lineTo(W - 104, y);
@@ -567,11 +567,11 @@ export function downloadOrderInvoice(order: Order, org: Organization, outlet: Ou
     const it = order.items[i];
     const unitRate = it.unit_price || (it.quantity > 0 ? it.total_price / it.quantity : 0);
 
-    ctx.fillStyle = "#64748B";
+    ctx.fillStyle = "#6f7b72";
     ctx.font = "21px sans-serif";
     ctx.fillText(String(i + 1), 104, y);
 
-    ctx.fillStyle = "#1E293B";
+    ctx.fillStyle = "#24342a";
     ctx.font = "bold 23px sans-serif";
     ctx.fillText(it.name.slice(0, 38), 164, y);
 
@@ -585,7 +585,7 @@ export function downloadOrderInvoice(order: Order, org: Organization, outlet: Ou
     ctx.fillText(fmtMoney(it.total_price), W - 104, y);
     ctx.textAlign = "left";
 
-    ctx.strokeStyle = "#F1F5F9";
+    ctx.strokeStyle = "#f0f2ee";
     ctx.beginPath();
     ctx.moveTo(104, y + 20);
     ctx.lineTo(W - 104, y + 20);
@@ -595,7 +595,7 @@ export function downloadOrderInvoice(order: Order, org: Organization, outlet: Ou
   }
 
   if (order.items.length > maxItems) {
-    ctx.fillStyle = "#64748B";
+    ctx.fillStyle = "#6f7b72";
     ctx.font = "italic 20px sans-serif";
     ctx.fillText(`+ ${order.items.length - maxItems} more item(s)`, 164, y);
     y += 40;
@@ -608,10 +608,10 @@ export function downloadOrderInvoice(order: Order, org: Organization, outlet: Ou
   let curY = totY;
 
   const drawTotalRow = (label: string, val: string) => {
-    ctx.fillStyle = "#475569";
+    ctx.fillStyle = "#59665c";
     ctx.textAlign = "left";
     ctx.fillText(label, xLabel, curY);
-    ctx.fillStyle = "#1E293B";
+    ctx.fillStyle = "#24342a";
     ctx.textAlign = "right";
     ctx.fillText(val, W - 104, curY);
     curY += 38;
@@ -627,14 +627,14 @@ export function downloadOrderInvoice(order: Order, org: Organization, outlet: Ou
     Number(order.igst_amount || 0);
   drawTotalRow("Taxes (GST)", fmtMoney(gstSum));
 
-  ctx.strokeStyle = "#CBD5E1";
+  ctx.strokeStyle = "#d8dfd6";
   ctx.beginPath();
   ctx.moveTo(xLabel, curY - 12);
   ctx.lineTo(W - 104, curY - 12);
   ctx.stroke();
   curY += 26;
 
-  ctx.fillStyle = "#3B6E8C";
+  ctx.fillStyle = "#246c4f";
   ctx.font = "bold 32px sans-serif";
   ctx.textAlign = "left";
   ctx.fillText("Grand Total", xLabel, curY);
@@ -643,9 +643,9 @@ export function downloadOrderInvoice(order: Order, org: Organization, outlet: Ou
   ctx.textAlign = "left";
 
   // Footer
-  ctx.fillStyle = "#F8FAFC";
+  ctx.fillStyle = "#f8f9f5";
   ctx.fillRect(58, H - 140, W - 116, 82);
-  ctx.fillStyle = "#64748B";
+  ctx.fillStyle = "#6f7b72";
   ctx.font = "21px sans-serif";
   ctx.fillText(`Thank you for dining with ${org.name}!`, 104, H - 90);
   ctx.textAlign = "right";

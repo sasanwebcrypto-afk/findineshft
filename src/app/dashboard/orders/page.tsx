@@ -81,15 +81,15 @@ export default function OrdersPage() {
       <div className="grid grid-cols-1 sm:grid-cols-3 gap-3.5">
         <div className="metric-card">
           <div className="metric-top">ACTIVE ORDERS</div>
-          <div className="metric-value text-[#1E293B]">{activeOrders.length}</div>
+          <div className="metric-value text-[#24342a]">{activeOrders.length}</div>
         </div>
         <div className="metric-card">
           <div className="metric-top">PENDING CONFIRMATION</div>
-          <div className="metric-value text-[#C27D38]">{pendingConf.length}</div>
+          <div className="metric-value text-[#b77a42]">{pendingConf.length}</div>
         </div>
         <div className="metric-card">
           <div className="metric-top">TOTAL BILLED &amp; INVOICES ({orders.length})</div>
-          <div className="metric-value text-[#3B6E8C]">{formatINR(totalValue)}</div>
+          <div className="metric-value text-[#246c4f]">{formatINR(totalValue)}</div>
         </div>
       </div>
 
@@ -103,14 +103,14 @@ export default function OrdersPage() {
               onClick={() => setTab(t.key)}
               className={`px-3 py-1.5 rounded-lg text-xs font-semibold transition inline-flex items-center gap-1.5 ${
                 tab === t.key
-                  ? "bg-[#3B6E8C] text-white"
-                  : "bg-white border border-[#E2E8F0] text-[#475569] hover:bg-[#F2F5F7]"
+                  ? "bg-[#246c4f] text-white"
+                  : "bg-white border border-[#e9ede7] text-[#59665c] hover:bg-[#f8f9f5]"
               }`}
             >
               <span>{t.label}</span>
               <span
                 className={`px-1.5 py-0.2 rounded text-[10px] font-bold ${
-                  tab === t.key ? "bg-white/20 text-white" : "bg-[#F2F5F7] text-[#64748B]"
+                  tab === t.key ? "bg-white/20 text-white" : "bg-[#f8f9f5] text-[#6f7b72]"
                 }`}
               >
                 {countForTab(t.key)}
@@ -119,12 +119,12 @@ export default function OrdersPage() {
           ))}
         </div>
         <div className="relative w-full lg:w-72 shrink-0">
-          <Search className="w-3.5 h-3.5 text-[#64748B] absolute left-3 top-1/2 -translate-y-1/2" />
+          <Search className="w-3.5 h-3.5 text-[#6f7b72] absolute left-3 top-1/2 -translate-y-1/2" />
           <input
             value={search}
             onChange={(e) => setSearch(e.target.value)}
             placeholder="Search order #, INV #, table, guest..."
-            className="w-full pl-8 pr-3 py-2 rounded-lg bg-white border border-[#E2E8F0] text-xs text-[#1E293B] focus:outline-none focus:border-[#3B6E8C]"
+            className="w-full pl-8 pr-3 py-2 rounded-lg bg-white border border-[#e9ede7] text-xs text-[#24342a] focus:outline-none focus:border-[#246c4f]"
           />
         </div>
       </div>
@@ -133,9 +133,9 @@ export default function OrdersPage() {
       <div className="space-y-3">
         {filtered.length === 0 ? (
           <div className="dineos-panel p-10 text-center space-y-2">
-            <Receipt className="w-7 h-7 text-[#94A3B8] mx-auto" />
-            <div className="text-xs font-bold text-[#1E293B]">No orders found</div>
-            <div className="text-[11px] text-[#64748B]">
+            <Receipt className="w-7 h-7 text-[#8a948c] mx-auto" />
+            <div className="text-xs font-bold text-[#24342a]">No orders found</div>
+            <div className="text-[11px] text-[#6f7b72]">
               New orders from POS, Waiter Counter, and QR tables automatically appear here with ready-to-print &amp; downloadable PDF invoices.
             </div>
           </div>
@@ -152,25 +152,25 @@ export default function OrdersPage() {
                 {/* Header */}
                 <div className="flex flex-wrap items-center justify-between gap-2">
                   <div className="flex flex-wrap items-center gap-2">
-                    <span className="text-sm font-bold text-[#1E293B]">{order.order_number}</span>
+                    <span className="text-sm font-bold text-[#24342a]">{order.order_number}</span>
                     <button
                       type="button"
                       onClick={() => setInvoiceOrder(order)}
-                      className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-[#EAF2F6] border border-[#D4E3ED] text-[10px] font-bold text-[#3B6E8C] hover:bg-[#DCE9F1] transition"
+                      className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-[#eaf3ec] border border-[#dce9df] text-[10px] font-bold text-[#246c4f] hover:bg-[#dcecdf] transition"
                       title="Open auto-generated invoice"
                     >
                       <Receipt className="w-3 h-3" /> {invoiceNo}
                     </button>
-                    <span className="text-xs text-[#64748B]">
+                    <span className="text-xs text-[#6f7b72]">
                       • {order.customer_name || "Walk-in Guest"}
                     </span>
-                    <span className="text-xs text-[#64748B]">
+                    <span className="text-xs text-[#6f7b72]">
                       • {order.table_number ? `Table ${order.table_number}` : order.order_type.replace("_", " ").toUpperCase()}
                     </span>
-                    <span className="px-2 py-0.5 rounded bg-[#F2F5F7] border border-[#E2E8F0] text-[10px] font-bold uppercase text-[#475569]">
+                    <span className="px-2 py-0.5 rounded bg-[#f8f9f5] border border-[#e9ede7] text-[10px] font-bold uppercase text-[#59665c]">
                       {order.source}
                     </span>
-                    <span className="text-xs text-[#64748B]">
+                    <span className="text-xs text-[#6f7b72]">
                       <TimeAgo iso={order.created_at} />
                     </span>
                   </div>
@@ -182,15 +182,15 @@ export default function OrdersPage() {
 
                 {/* Action Banner for New Orders */}
                 {order.status === "new" && (
-                  <div className="flex flex-wrap items-center justify-between gap-2 p-3 rounded-xl bg-[#FDF3E7] border border-[#F3DFC9]">
-                    <span className="text-xs font-semibold text-[#C27D38]">
+                  <div className="flex flex-wrap items-center justify-between gap-2 p-3 rounded-xl bg-[#fff4e9] border border-[#f3dfc9]">
+                    <span className="text-xs font-semibold text-[#b77a42]">
                       New order awaiting confirmation · Invoice {invoiceNo} auto-generated
                     </span>
                     <div className="flex items-center gap-2">
                       <button
                         type="button"
                         onClick={() => updateOrderStatus(order.id, "preparing")}
-                        className="px-3 py-1.5 rounded-lg bg-[#3B6E8C] text-white text-xs font-bold hover:bg-[#2F5A73]"
+                        className="px-3 py-1.5 rounded-lg bg-[#246c4f] text-white text-xs font-bold hover:bg-[#1b5b40]"
                       >
                         Confirm Order
                       </button>
@@ -206,23 +206,23 @@ export default function OrdersPage() {
                 )}
 
                 {/* Items */}
-                <div className="divide-y divide-[#F1F5F9]">
+                <div className="divide-y divide-[#f0f2ee]">
                   {order.items.map((it) => (
                     <div key={it.id} className="py-2 flex items-center justify-between gap-3 text-xs">
                       <div className="min-w-0">
-                        <span className="font-semibold text-[#1E293B]">
+                        <span className="font-semibold text-[#24342a]">
                           {it.quantity}× {it.name}
                         </span>
                         {it.variant_name && (
-                          <span className="text-[#64748B] ml-2">({it.variant_name})</span>
+                          <span className="text-[#6f7b72] ml-2">({it.variant_name})</span>
                         )}
                         {it.special_instructions && (
-                          <div className="text-[11px] text-[#C27D38] mt-0.5">
+                          <div className="text-[11px] text-[#b77a42] mt-0.5">
                             Note: {it.special_instructions}
                           </div>
                         )}
                       </div>
-                      <span className="font-bold text-[#1E293B] tabular-nums shrink-0">
+                      <span className="font-bold text-[#24342a] tabular-nums shrink-0">
                         {formatINR(it.total_price)}
                       </span>
                     </div>
@@ -230,30 +230,30 @@ export default function OrdersPage() {
                 </div>
 
                 {/* Footer + Separate Invoice Preview, Print & Download Buttons */}
-                <div className="flex flex-wrap items-center justify-between gap-3 pt-2.5 border-t border-[#E2E8F0]">
+                <div className="flex flex-wrap items-center justify-between gap-3 pt-2.5 border-t border-[#e9ede7]">
                   <div className="flex flex-wrap items-center gap-3 text-xs">
-                    <span className="text-[#64748B]">
-                      Subtotal: <strong className="text-[#1E293B]">{formatINR(order.subtotal)}</strong>
+                    <span className="text-[#6f7b72]">
+                      Subtotal: <strong className="text-[#24342a]">{formatINR(order.subtotal)}</strong>
                     </span>
                     {Number(order.discount_amount || 0) > 0 && (
-                      <span className="text-[#3E8E7E]">
+                      <span className="text-[#2c7957]">
                         Discount: <strong>-{formatINR(order.discount_amount)}</strong>
                       </span>
                     )}
                     {gstSum > 0 && (
-                      <span className="text-[#64748B]">
-                        GST: <strong className="text-[#1E293B]">{formatINR(gstSum)}</strong>
+                      <span className="text-[#6f7b72]">
+                        GST: <strong className="text-[#24342a]">{formatINR(gstSum)}</strong>
                       </span>
                     )}
-                    <span className="text-[#64748B]">
+                    <span className="text-[#6f7b72]">
                       Total:{" "}
-                      <strong className="text-[#3B6E8C] text-sm">{formatINR(order.total_amount)}</strong>
+                      <strong className="text-[#246c4f] text-sm">{formatINR(order.total_amount)}</strong>
                     </span>
                     <span
                       className={`px-2 py-0.5 rounded text-[10px] font-bold uppercase ${
                         order.payment_status === "paid"
-                          ? "bg-[#E6F4F1] text-[#3E8E7E]"
-                          : "bg-[#FDF3E7] text-[#C27D38]"
+                          ? "bg-[#edf6ef] text-[#2c7957]"
+                          : "bg-[#fff4e9] text-[#b77a42]"
                       }`}
                     >
                       {order.payment_status === "paid" ? "✓ PAID" : "PAYMENT PENDING"}
@@ -265,7 +265,7 @@ export default function OrdersPage() {
                       <button
                         type="button"
                         onClick={() => setUpiOrder(order)}
-                        className="inline-flex items-center gap-1 px-3 py-1.5 rounded-lg bg-[#3B6E8C] text-white text-xs font-bold hover:bg-[#2F5A73] transition"
+                        className="inline-flex items-center gap-1 px-3 py-1.5 rounded-lg bg-[#246c4f] text-white text-xs font-bold hover:bg-[#1b5b40] transition"
                       >
                         <QrCode className="w-3.5 h-3.5" /> Collect Payment
                       </button>
@@ -274,7 +274,7 @@ export default function OrdersPage() {
                       <button
                         type="button"
                         onClick={() => updateOrderStatus(order.id, "completed" as OrderStatus)}
-                        className="inline-flex items-center gap-1 px-3 py-1.5 rounded-lg bg-[#E6F4F1] border border-[#CBE7E0] text-[#3E8E7E] text-xs font-bold hover:bg-[#D7EEE8] transition"
+                        className="inline-flex items-center gap-1 px-3 py-1.5 rounded-lg bg-[#edf6ef] border border-[#dce9df] text-[#2c7957] text-xs font-bold hover:bg-[#dcecdf] transition"
                       >
                         <CheckCircle2 className="w-3.5 h-3.5" /> Complete
                       </button>
@@ -284,21 +284,21 @@ export default function OrdersPage() {
                     <button
                       type="button"
                       onClick={() => setInvoiceOrder(order)}
-                      className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-[#EAF2F6] border border-[#D4E3ED] text-xs font-bold text-[#3B6E8C] hover:bg-[#DCE9F1] transition"
+                      className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-[#eaf3ec] border border-[#dce9df] text-xs font-bold text-[#246c4f] hover:bg-[#dcecdf] transition"
                     >
                       <FileText className="w-3.5 h-3.5" /> View Invoice
                     </button>
                     <button
                       type="button"
                       onClick={() => printOrderInvoice(order, org, activeOutlet)}
-                      className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-white border border-[#E2E8F0] text-xs font-semibold text-[#1E293B] hover:bg-[#F2F5F7] transition"
+                      className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-white border border-[#e9ede7] text-xs font-semibold text-[#24342a] hover:bg-[#f8f9f5] transition"
                     >
                       <Printer className="w-3.5 h-3.5" /> Print Invoice
                     </button>
                     <button
                       type="button"
                       onClick={() => downloadOrderInvoice(order, org, activeOutlet)}
-                      className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-[#1E293B] text-white text-xs font-semibold hover:bg-[#0F172A] transition"
+                      className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-[#24342a] text-white text-xs font-semibold hover:bg-[#1d2d24] transition"
                     >
                       <Download className="w-3.5 h-3.5" /> Download Invoice
                     </button>
@@ -327,76 +327,76 @@ export default function OrdersPage() {
           onClick={() => setInvoiceOrder(null)}
         >
           <div
-            className="w-full max-w-xl rounded-2xl bg-white border border-[#E2E8F0] overflow-hidden shadow-2xl my-auto"
+            className="w-full max-w-xl rounded-2xl bg-white border border-[#e9ede7] overflow-hidden shadow-2xl my-auto"
             onClick={(e) => e.stopPropagation()}
           >
-            <div className="h-1.5 bg-gradient-to-r from-[#3B6E8C] to-[#3E8E7E]" />
+            <div className="h-1.5 bg-gradient-to-r from-[#246c4f] to-[#2c7957]" />
             <div className="p-6 space-y-5">
               {/* Top Restaurant + Invoice Header */}
-              <div className="flex flex-wrap items-start justify-between gap-4 pb-4 border-b border-[#E2E8F0]">
+              <div className="flex flex-wrap items-start justify-between gap-4 pb-4 border-b border-[#e9ede7]">
                 <div>
-                  <h2 className="text-lg font-extrabold text-[#1E293B]">{org.name}</h2>
-                  <p className="text-xs text-[#64748B]">
+                  <h2 className="text-lg font-extrabold text-[#24342a]">{org.name}</h2>
+                  <p className="text-xs text-[#6f7b72]">
                     {activeOutlet.name} · {activeOutlet.address || activeOutlet.city}
                   </p>
                   {activeOutlet.phone && (
-                    <p className="text-[11px] text-[#64748B]">Phone: {activeOutlet.phone}</p>
+                    <p className="text-[11px] text-[#6f7b72]">Phone: {activeOutlet.phone}</p>
                   )}
                   {(activeOutlet.gstin || org.gstin) && (
-                    <p className="text-[11px] text-[#64748B] font-semibold">
+                    <p className="text-[11px] text-[#6f7b72] font-semibold">
                       GSTIN: {activeOutlet.gstin || org.gstin}
                     </p>
                   )}
                 </div>
                 <div className="text-right">
                   <div className="flex items-center justify-end gap-2">
-                    <span className="px-2.5 py-0.5 rounded bg-[#EAF2F6] text-[#3B6E8C] text-[10px] font-extrabold tracking-wider">
+                    <span className="px-2.5 py-0.5 rounded bg-[#eaf3ec] text-[#246c4f] text-[10px] font-extrabold tracking-wider">
                       TAX INVOICE
                     </span>
                     <button
                       type="button"
                       onClick={() => setInvoiceOrder(null)}
-                      className="text-[#64748B] hover:text-[#1E293B]"
+                      className="text-[#6f7b72] hover:text-[#24342a]"
                       aria-label="Close invoice"
                     >
                       <X className="w-4 h-4" />
                     </button>
                   </div>
-                  <div className="text-sm font-extrabold text-[#1E293B] mt-2">
+                  <div className="text-sm font-extrabold text-[#24342a] mt-2">
                     {getInvoiceNumber(invoiceOrder)}
                   </div>
-                  <div className="text-[11px] text-[#64748B]">
+                  <div className="text-[11px] text-[#6f7b72]">
                     Order #{invoiceOrder.order_number}
                   </div>
-                  <div className="text-[11px] text-[#64748B]">
+                  <div className="text-[11px] text-[#6f7b72]">
                     {new Date(invoiceOrder.created_at).toLocaleString("en-IN")}
                   </div>
                 </div>
               </div>
 
               {/* Customer & Payment Strip */}
-              <div className="grid grid-cols-3 gap-3 p-3.5 rounded-xl bg-[#F2F5F7] border border-[#E2E8F0] text-xs">
+              <div className="grid grid-cols-3 gap-3 p-3.5 rounded-xl bg-[#f8f9f5] border border-[#e9ede7] text-xs">
                 <div>
-                  <div className="text-[10px] font-bold uppercase text-[#64748B]">Billed To</div>
-                  <div className="font-bold text-[#1E293B] mt-0.5">
+                  <div className="text-[10px] font-bold uppercase text-[#6f7b72]">Billed To</div>
+                  <div className="font-bold text-[#24342a] mt-0.5">
                     {invoiceOrder.customer_name || "Walk-in Guest"}
                   </div>
                 </div>
                 <div>
-                  <div className="text-[10px] font-bold uppercase text-[#64748B]">Channel</div>
-                  <div className="font-bold text-[#1E293B] mt-0.5">
+                  <div className="text-[10px] font-bold uppercase text-[#6f7b72]">Channel</div>
+                  <div className="font-bold text-[#24342a] mt-0.5">
                     {invoiceOrder.table_number
                       ? `Table ${invoiceOrder.table_number}`
                       : invoiceOrder.order_type.replace("_", " ").toUpperCase()}
                   </div>
                 </div>
                 <div>
-                  <div className="text-[10px] font-bold uppercase text-[#64748B]">Payment</div>
+                  <div className="text-[10px] font-bold uppercase text-[#6f7b72]">Payment</div>
                   <span
                     className={`inline-block mt-0.5 px-2 py-0.5 rounded-full text-[10px] font-bold uppercase ${
                       invoiceOrder.payment_status === "paid"
-                        ? "bg-[#E6F4F1] text-[#3E8E7E]"
-                        : "bg-[#FDF3E7] text-[#C27D38]"
+                        ? "bg-[#edf6ef] text-[#2c7957]"
+                        : "bg-[#fff4e9] text-[#b77a42]"
                     }`}
                   >
                     {invoiceOrder.payment_status === "paid"
@@ -407,9 +407,9 @@ export default function OrdersPage() {
               </div>
 
               {/* Itemized Table */}
-              <div className="max-h-60 overflow-y-auto border border-[#E2E8F0] rounded-xl overflow-hidden">
+              <div className="max-h-60 overflow-y-auto border border-[#e9ede7] rounded-xl overflow-hidden">
                 <table className="w-full text-xs">
-                  <thead className="bg-[#F8FAFC] border-b border-[#E2E8F0] text-[10px] uppercase text-[#64748B]">
+                  <thead className="bg-[#f8f9f5] border-b border-[#e9ede7] text-[10px] uppercase text-[#6f7b72]">
                     <tr>
                       <th className="text-left py-2.5 px-3">Item</th>
                       <th className="text-center py-2.5 px-2">Qty</th>
@@ -417,25 +417,25 @@ export default function OrdersPage() {
                       <th className="text-right py-2.5 px-3">Amount</th>
                     </tr>
                   </thead>
-                  <tbody className="divide-y divide-[#F1F5F9]">
+                  <tbody className="divide-y divide-[#f0f2ee]">
                     {invoiceOrder.items.map((it) => {
                       const rate =
                         it.unit_price || (it.quantity > 0 ? it.total_price / it.quantity : 0);
                       return (
                         <tr key={it.id}>
-                          <td className="py-2.5 px-3 font-semibold text-[#1E293B]">
+                          <td className="py-2.5 px-3 font-semibold text-[#24342a]">
                             {it.name}
                             {it.variant_name && (
-                              <span className="block text-[10px] font-normal text-[#64748B]">
+                              <span className="block text-[10px] font-normal text-[#6f7b72]">
                                 {it.variant_name}
                               </span>
                             )}
                           </td>
                           <td className="py-2.5 px-2 text-center font-bold">{it.quantity}</td>
-                          <td className="py-2.5 px-2 text-right tabular-nums text-[#475569]">
+                          <td className="py-2.5 px-2 text-right tabular-nums text-[#59665c]">
                             {formatINR(rate)}
                           </td>
-                          <td className="py-2.5 px-3 text-right font-bold tabular-nums text-[#1E293B]">
+                          <td className="py-2.5 px-3 text-right font-bold tabular-nums text-[#24342a]">
                             {formatINR(it.total_price)}
                           </td>
                         </tr>
@@ -448,33 +448,33 @@ export default function OrdersPage() {
               {/* Tax & Grand Total */}
               <div className="flex justify-end">
                 <div className="w-64 space-y-1.5 text-xs">
-                  <div className="flex justify-between text-[#64748B]">
+                  <div className="flex justify-between text-[#6f7b72]">
                     <span>Subtotal</span>
-                    <strong className="text-[#1E293B]">{formatINR(invoiceOrder.subtotal)}</strong>
+                    <strong className="text-[#24342a]">{formatINR(invoiceOrder.subtotal)}</strong>
                   </div>
                   {Number(invoiceOrder.discount_amount || 0) > 0 && (
-                    <div className="flex justify-between text-[#3E8E7E]">
+                    <div className="flex justify-between text-[#2c7957]">
                       <span>Discount</span>
                       <strong>-{formatINR(invoiceOrder.discount_amount)}</strong>
                     </div>
                   )}
                   {Number(invoiceOrder.cgst_amount || 0) > 0 && (
-                    <div className="flex justify-between text-[#64748B]">
+                    <div className="flex justify-between text-[#6f7b72]">
                       <span>CGST</span>
-                      <strong className="text-[#1E293B]">
+                      <strong className="text-[#24342a]">
                         {formatINR(invoiceOrder.cgst_amount)}
                       </strong>
                     </div>
                   )}
                   {Number(invoiceOrder.sgst_amount || 0) > 0 && (
-                    <div className="flex justify-between text-[#64748B]">
+                    <div className="flex justify-between text-[#6f7b72]">
                       <span>SGST</span>
-                      <strong className="text-[#1E293B]">
+                      <strong className="text-[#24342a]">
                         {formatINR(invoiceOrder.sgst_amount)}
                       </strong>
                     </div>
                   )}
-                  <div className="flex justify-between pt-2 border-t border-[#E2E8F0] text-sm font-extrabold text-[#3B6E8C]">
+                  <div className="flex justify-between pt-2 border-t border-[#e9ede7] text-sm font-extrabold text-[#246c4f]">
                     <span>Grand Total</span>
                     <span>{formatINR(invoiceOrder.total_amount)}</span>
                   </div>
@@ -482,18 +482,18 @@ export default function OrdersPage() {
               </div>
 
               {/* Dedicated Print & Download Buttons */}
-              <div className="flex flex-wrap items-center justify-end gap-2 pt-3 border-t border-[#E2E8F0]">
+              <div className="flex flex-wrap items-center justify-end gap-2 pt-3 border-t border-[#e9ede7]">
                 <button
                   type="button"
                   onClick={() => printOrderInvoice(invoiceOrder, org, activeOutlet)}
-                  className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-white border border-[#E2E8F0] text-xs font-bold text-[#1E293B] hover:bg-[#F2F5F7] transition"
+                  className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-white border border-[#e9ede7] text-xs font-bold text-[#24342a] hover:bg-[#f8f9f5] transition"
                 >
                   <Printer className="w-3.5 h-3.5" /> Print Invoice
                 </button>
                 <button
                   type="button"
                   onClick={() => downloadOrderInvoice(invoiceOrder, org, activeOutlet)}
-                  className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-[#3B6E8C] text-white text-xs font-bold hover:bg-[#2F5A73] transition"
+                  className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-[#246c4f] text-white text-xs font-bold hover:bg-[#1b5b40] transition"
                 >
                   <Download className="w-3.5 h-3.5" /> Download Invoice (PDF)
                 </button>
@@ -510,19 +510,19 @@ export default function OrdersPage() {
           onClick={() => setUpiOrder(null)}
         >
           <div
-            className="w-full max-w-sm rounded-2xl bg-white border border-[#E2E8F0] p-6 text-center space-y-4 shadow-2xl"
+            className="w-full max-w-sm rounded-2xl bg-white border border-[#e9ede7] p-6 text-center space-y-4 shadow-2xl"
             onClick={(e) => e.stopPropagation()}
           >
             <div className="flex items-center justify-between">
-              <span className="text-xs font-bold uppercase tracking-wider text-[#64748B]">
+              <span className="text-xs font-bold uppercase tracking-wider text-[#6f7b72]">
                 Collect Payment • {upiOrder.order_number}
               </span>
-              <button onClick={() => setUpiOrder(null)} className="text-[#64748B] hover:text-[#1E293B]">
+              <button onClick={() => setUpiOrder(null)} className="text-[#6f7b72] hover:text-[#24342a]">
                 <X className="w-4 h-4" />
               </button>
             </div>
             {activeOutlet.upi_id ? (
-              <div className="bg-[#F2F5F7] border border-[#E2E8F0] p-4 rounded-xl inline-block">
+              <div className="bg-[#f8f9f5] border border-[#e9ede7] p-4 rounded-xl inline-block">
                 <QRCodeSVG
                   value={`upi://pay?pa=${activeOutlet.upi_id}&pn=${encodeURIComponent(
                     activeOutlet.name
@@ -531,11 +531,11 @@ export default function OrdersPage() {
                 />
               </div>
             ) : (
-              <div className="p-4 rounded-xl bg-[#FDF3E7] border border-[#F3DFC9] text-xs text-[#C27D38]">
+              <div className="p-4 rounded-xl bg-[#fff4e9] border border-[#f3dfc9] text-xs text-[#b77a42]">
                 Connect your UPI ID in <strong>Take Payments</strong> to show a live payment QR code, or mark Cash/UPI paid below.
               </div>
             )}
-            <div className="text-2xl font-bold text-[#3B6E8C]">
+            <div className="text-2xl font-bold text-[#246c4f]">
               {formatINR(upiOrder.total_amount)}
             </div>
             <div className="grid grid-cols-2 gap-2">
@@ -545,7 +545,7 @@ export default function OrdersPage() {
                   markOrderPaid(upiOrder.id, "cash");
                   setUpiOrder(null);
                 }}
-                className="py-2.5 rounded-xl bg-[#F2F5F7] border border-[#E2E8F0] text-xs font-bold text-[#1E293B] hover:bg-[#E2E8F0] transition"
+                className="py-2.5 rounded-xl bg-[#f8f9f5] border border-[#e9ede7] text-xs font-bold text-[#24342a] hover:bg-[#e9ede7] transition"
               >
                 Mark Cash Paid
               </button>
@@ -555,7 +555,7 @@ export default function OrdersPage() {
                   markOrderPaid(upiOrder.id, "upi");
                   setUpiOrder(null);
                 }}
-                className="py-2.5 rounded-xl bg-[#3E8E7E] text-white text-xs font-bold hover:bg-[#327567] transition"
+                className="py-2.5 rounded-xl bg-[#2c7957] text-white text-xs font-bold hover:bg-[#1b5b40] transition"
               >
                 ✓ Mark UPI Paid
               </button>

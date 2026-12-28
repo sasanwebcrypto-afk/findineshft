@@ -382,7 +382,7 @@ export function DashboardShell({ children }: { children: React.ReactNode }) {
                         <Icon size={16} strokeWidth={1.8} />
                         <span>{item.label}</span>
                         {lockedForWaiter ? (
-                          <Lock size={12} className="ml-auto text-[#94A3B8]" />
+                          <Lock size={12} className="ml-auto text-[#8a948c]" />
                         ) : (
                           item.badge && <span className="nav-count">{item.badge}</span>
                         )}
@@ -487,24 +487,24 @@ export function DashboardShell({ children }: { children: React.ReactNode }) {
 
             <div className="relative">
               <button
-                className="flex items-center gap-2 px-2.5 py-1 rounded-xl bg-white border border-[#E2E8F0] hover:bg-[#F2F5F7] transition text-left"
+                className="flex items-center gap-2 px-2.5 py-1 rounded-xl bg-white border border-[#e3e7df] hover:bg-[#f7faf7] transition text-left"
                 onClick={() => {
                   setShowNotifications(false);
                   setShowOutlet((p) => !p);
                 }}
               >
-                <div className="w-7 h-7 rounded-lg bg-[#EAF2F6] text-[#3B6E8C] flex items-center justify-center shrink-0">
+                <div className="w-7 h-7 rounded-lg bg-[#eaf3ec] text-[#1f694c] flex items-center justify-center shrink-0">
                   <Store size={15} />
                 </div>
                 <div className="hidden sm:flex flex-col leading-tight">
-                  <strong className="text-xs font-semibold text-[#1E293B] whitespace-nowrap">
+                  <strong className="text-xs font-semibold text-[#24342a] whitespace-nowrap">
                     {activeOutlet.name}
                   </strong>
-                  <span className="text-[10px] text-[#64748B] whitespace-nowrap">
+                  <span className="text-[10px] text-[#6f7b72] whitespace-nowrap">
                     {activeOutlet.city} · Active outlet
                   </span>
                 </div>
-                <ChevronDown size={14} className="text-[#64748B] shrink-0" />
+                <ChevronDown size={14} className="text-[#6f7b72] shrink-0" />
               </button>
 
               {showOutlet && (
@@ -536,8 +536,8 @@ export function DashboardShell({ children }: { children: React.ReactNode }) {
               href="/dashboard/billing"
               className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border text-xs font-bold transition whitespace-nowrap shadow-xs ${
                 isBillingOverdue
-                  ? "bg-[#C27D38] border-[#A8692B] text-white hover:bg-[#A8692B] animate-pulse"
-                  : "bg-[#3B6E8C] border-[#3B6E8C] text-white hover:bg-[#2F5A73]"
+                  ? "bg-[#DC2626] border-[#B91C1C] text-white hover:bg-[#B91C1C] animate-pulse"
+                  : "bg-[#176B50] border-[#115E43] text-white hover:bg-[#115E43]"
               }`}
               title={
                 isBillingOverdue
@@ -560,7 +560,7 @@ export function DashboardShell({ children }: { children: React.ReactNode }) {
               <h2 className="text-lg font-bold text-red-700">
                 Account Blocked by Findine Admin
               </h2>
-              <p className="text-xs text-[#64748B] leading-relaxed">
+              <p className="text-xs text-[#6f7b72] leading-relaxed">
                 Access for <strong>{org.name}</strong> ({org.email}) has been suspended by the platform administrator. Please contact 7359399121 or support@findine.indevs.in.
               </p>
             </div>
@@ -585,13 +585,13 @@ export function DashboardShell({ children }: { children: React.ReactNode }) {
             </div>
           ) : isAccessControlled ? (
             <div className="dineos-panel max-w-lg mx-auto mt-12 p-8 text-center space-y-4 border-amber-200">
-              <div className="w-12 h-12 rounded-2xl bg-[#FDF3E7] text-[#C27D38] flex items-center justify-center mx-auto">
+              <div className="w-12 h-12 rounded-2xl bg-[#fff4e9] text-[#b77a42] flex items-center justify-center mx-auto">
                 <Lock size={22} />
               </div>
-              <h2 className="text-xl font-bold text-[#1E293B]">
+              <h2 className="text-xl font-bold text-[#24342a]">
                 Access Controlled
               </h2>
-              <p className="text-xs text-[#64748B] leading-relaxed">
+              <p className="text-xs text-[#6f7b72] leading-relaxed">
                 Signed in as a <strong>Waiter</strong> ({sessionEmail || "staff account"}). Waiter accounts can only open the <strong>Order Counter</strong> page. Access to <strong>{activeLabel}</strong> and other management pages is restricted.
               </p>
               <div className="flex flex-wrap items-center justify-center gap-2 pt-2">
@@ -622,8 +622,8 @@ export function DashboardShell({ children }: { children: React.ReactNode }) {
           ) : (
             <div className="relative">
               {pendingHref && pendingHref !== pathname && (
-                <div className="fixed top-0 left-0 right-0 z-50 h-[2.5px] bg-[#EAF2F6] overflow-hidden pointer-events-none">
-                  <div className="h-full w-2/5 bg-[#3B6E8C] animate-[dashBar_0.55s_ease-in-out_infinite]" />
+                <div className="fixed top-0 left-0 right-0 z-50 h-[2.5px] bg-[#E8EFE5] overflow-hidden pointer-events-none">
+                  <div className="h-full w-2/5 bg-[#176B50] animate-[dashBar_0.55s_ease-in-out_infinite]" />
                 </div>
               )}
               <div
@@ -659,46 +659,46 @@ export function DashboardShell({ children }: { children: React.ReactNode }) {
           >
             <div className="flex items-center justify-between">
               <div className="flex items-center gap-2">
-                <CircleHelp size={18} className="text-[#3B6E8C]" />
-                <h3 className="text-sm font-bold text-[#1E293B]">Help &amp; Support</h3>
+                <CircleHelp size={18} className="text-[#246c4f]" />
+                <h3 className="text-sm font-bold text-[#24342a]">Help &amp; Support</h3>
               </div>
               <button
                 onClick={() => setHelpOpen(false)}
-                className="text-[#64748B] hover:text-[#1E293B]"
+                className="text-[#8a948c] hover:text-[#202a24]"
               >
                 <X size={16} />
               </button>
             </div>
-            <p className="text-xs text-[#64748B]">
+            <p className="text-xs text-[#6f7b72]">
               Need assistance with your restaurant dashboard? Contact our support team directly:
             </p>
             <div className="space-y-2.5">
               <a
                 href="tel:7359399121"
-                className="flex items-center gap-3 p-3 rounded-xl bg-[#F2F5F7] border border-[#E2E8F0] hover:border-[#3B6E8C] transition"
+                className="flex items-center gap-3 p-3 rounded-xl bg-[#f8f9f5] border border-[#e9ede7] hover:border-[#246c4f] transition"
               >
-                <div className="w-8 h-8 rounded-lg bg-[#EAF2F6] text-[#3B6E8C] flex items-center justify-center shrink-0">
+                <div className="w-8 h-8 rounded-lg bg-[#eaf3ec] text-[#1f694c] flex items-center justify-center shrink-0">
                   <Phone size={15} />
                 </div>
                 <div>
-                  <div className="text-[10px] font-bold uppercase tracking-wider text-[#64748B]">
+                  <div className="text-[10px] font-bold uppercase tracking-wider text-[#8a948c]">
                     Phone
                   </div>
-                  <div className="text-xs font-bold text-[#1E293B]">7359399121</div>
+                  <div className="text-xs font-bold text-[#24342a]">7359399121</div>
                 </div>
               </a>
               <a
                 href="mailto:support@findine.indevs.in"
-                className="flex items-center gap-3 p-3 rounded-xl bg-[#F2F5F7] border border-[#E2E8F0] hover:border-[#3B6E8C] transition"
+                className="flex items-center gap-3 p-3 rounded-xl bg-[#f8f9f5] border border-[#e9ede7] hover:border-[#246c4f] transition"
               >
-                <div className="w-8 h-8 rounded-lg bg-[#EAF2F6] text-[#3B6E8C] flex items-center justify-center shrink-0">
+                <div className="w-8 h-8 rounded-lg bg-[#eaf3ec] text-[#1f694c] flex items-center justify-center shrink-0">
                   <Mail size={15} />
                 </div>
                 <div>
-                  <div className="text-[10px] font-bold uppercase tracking-wider text-[#64748B]">
+                  <div className="text-[10px] font-bold uppercase tracking-wider text-[#8a948c]">
                     Email
                   </div>
-                  <div className="text-xs font-bold text-[#1E293B]">
+                  <div className="text-xs font-bold text-[#24342a]">
                     support@findine.indevs.in
                   </div>
                 </div>
@@ -745,7 +745,7 @@ export function DashboardShell({ children }: { children: React.ReactNode }) {
                       setSearchOpen(false);
                       setSearchQuery("");
                     }}
-                    className="w-full flex items-center gap-3 px-3 py-2.5 rounded-lg text-sm text-[#1E293B] hover:bg-[#EAF2F6] hover:text-[#3B6E8C] text-left transition"
+                    className="w-full flex items-center gap-3 px-3 py-2.5 rounded-lg text-sm text-[#202a24] hover:bg-[#eaf3ec] hover:text-[#1f694c] text-left transition"
                   >
                     <Icon size={16} />
                     <span>{item.label}</span>
@@ -759,8 +759,8 @@ export function DashboardShell({ children }: { children: React.ReactNode }) {
 
       {isBillingOverdue && !billingPopupDismissed && !isWaiter && (
         <div className="fixed inset-0 z-50 bg-black/50 backdrop-blur-xs flex items-center justify-center p-4">
-          <div className="w-full max-w-md rounded-2xl bg-white border border-[#E2E8F0] shadow-2xl overflow-hidden">
-            <div className="bg-[#C27D38] text-white px-6 py-4 flex items-center justify-between">
+          <div className="w-full max-w-md rounded-2xl bg-white border border-red-200 shadow-2xl overflow-hidden">
+            <div className="bg-[#DC2626] text-white px-6 py-4 flex items-center justify-between">
               <div className="flex items-center gap-2.5">
                 <Wallet size={18} />
                 <span className="font-bold text-sm">30-Day Software Bill Due</span>
