@@ -776,7 +776,7 @@ export function DineosProvider({ children }: { children: React.ReactNode }) {
       const rand = Math.random().toString(36).slice(2, 6);
       const cleanTable = table_number.toLowerCase().replace(/[^a-z0-9]/g, "");
       const code = (s.org.tenant_code || "dn-104829").toLowerCase();
-      return {
+      const next: DineosState = {
         ...s,
         tables: [
           ...s.tables,
@@ -792,8 +792,10 @@ export function DineosProvider({ children }: { children: React.ReactNode }) {
           },
         ],
       };
+      syncMenuSnapshot(next);
+      return next;
     });
-  }, []);
+  }, [syncMenuSnapshot]);
 
   const updateTableStatus = useCallback((id: string, status: TableStatus) => {
     setState((s) => ({

@@ -9,7 +9,15 @@ import {
   loadReviewGreedConfig,
   type ReviewGreedConfig,
 } from "@/lib/reviewGreed";
-import type { Coupon, MenuItem, Order, PaymentMethod } from "@/types/dineos";
+import type {
+  Coupon,
+  MenuItem,
+  Order,
+  Organization,
+  Outlet,
+  PaymentMethod,
+  DiningTable,
+} from "@/types/dineos";
 import { QrShell } from "@/components/qr/QrShell";
 import type { QrCartItem, QrCustomerProfile, QrScreen } from "@/components/qr/QrTypes";
 import {
@@ -37,6 +45,16 @@ import {
   HelpSupportScreen,
 } from "@/components/qr/QrAccountScreens";
 
+function parseTokenMeta(rawToken: string): { tenantCode: string; tableNumber: string } {
+  const token = decodeURIComponent(rawToken || "").trim();
+  const tcMatch = token.match(/^((?:fn|dn)-\d+)/i);
+  const tenantCode = tcMatch ? tcMatch[1].toUpperCase() : "";
+  // Tokens look like: fn-932217-outlet-fn-932217-1-1-ir8w -> segment before trailing 4-char random suffix
+  const segMatch = token.match(/-([a-z0-9]+)-[a-z0-9]{4}$/i);
+  const rawTbl = segMatch ? segMatch[1].toUpperCase() : "1";
+  return { tenantCode, tableNumber: rawTbl };
+}
+
 export default function QrOrderingPage() {
   const params = useParams<{ token: string }>();
   const router = useRouter();
@@ -56,9 +74,8 @@ export default function QrOrderingPage() {
     addCustomer,
   } = useDineos();
 
-  const table = tables.find(
-    (t) => t.qr_token === params?.token && t.organization_id === org.id
-  );
+  const rawToken = decodeURIComponent(params?.token || "");
+  const { tenantCode: tokenTenantCode, tableNumber: parsedTableNumber } = parseTokenMeta(rawToken);
 
   const storageKey = `dineos_qr_session_${params?.token || "default"}`;
   const enteredKey = `dineos_qr_entered_${params?.token || "default"}`;
@@ -85,21 +102,33 @@ export default function QrOrderingPage() {
   const [hasReviewed, setHasReviewed] = useState(false);
   const [reviewGreed, setReviewGreed] = useState<ReviewGreedConfig>(DEFAULT_REVIEW_GREED);
   const [remoteMenu, setRemoteMenu] = useState<{
+    org_id?: string;
     org_name?: string;
     tenant_code?: string;
     categories: typeof categories;
     menuItems: typeof menuItems;
     addons: typeof addons;
   } | null>(null);
+  const [remoteTenant, setRemoteTenant] = useState<{
+    org?: Organization;
+    outlets?: Outlet[];
+    tables?: DiningTable[];
+    categories?: typeof categories;
+    menuItems?: typeof menuItems;
+    addons?: typeof addons;
+    coupons?: Coupon[];
+  } | null>(null);
 
   useEffect(() => {
     let cancelled = false;
     const loadMenu = () => {
+      const effectiveTc =
+        tokenTenantCode || (org?.tenant_code !== "FN-000000" ? org?.tenant_code : "");
       fetch(
         `/api/menu?qr_token=${encodeURIComponent(
-          params?.token || ""
+          rawToken
         )}&org_id=${encodeURIComponent(org?.id || "")}&tenant_code=${encodeURIComponent(
-          org?.tenant_code || ""
+          effectiveTc || ""
         )}`,
         { cache: "no-store" }
       )
@@ -107,6 +136,7 @@ export default function QrOrderingPage() {
         .then((data) => {
           if (cancelled || !data?.found) return;
           setRemoteMenu({
+            org_id: data.org_id,
             org_name: data.org_name,
             tenant_code: data.tenant_code,
             categories: Array.isArray(data.categories) ? data.categories : [],
@@ -115,6 +145,27 @@ export default function QrOrderingPage() {
           });
         })
         .catch(() => {});
+
+      if (effectiveTc) {
+        fetch(`/api/tenant-state?tenant_code=${encodeURIComponent(effectiveTc)}`, {
+          cache: "no-store",
+        })
+          .then((r) => r.json())
+          .then((d) => {
+            if (!cancelled && d?.found && d?.state?.org?.id) {
+              setRemoteTenant({
+                org: d.state.org,
+                outlets: d.state.outlets,
+                tables: d.state.tables,
+                categories: d.state.categories,
+                menuItems: d.state.menuItems,
+                addons: d.state.addons,
+                coupons: d.state.coupons,
+              });
+            }
+          })
+          .catch(() => {});
+      }
     };
 
     loadMenu();
@@ -128,11 +179,54 @@ export default function QrOrderingPage() {
       window.removeEventListener("focus", onFocus);
       document.removeEventListener("visibilitychange", onFocus);
     };
-  }, [params?.token, org?.id, org?.tenant_code]);
+  }, [rawToken, tokenTenantCode, org?.id, org?.tenant_code]);
 
-  const effectiveCategories = remoteMenu ? remoteMenu.categories : categories;
-  const effectiveMenuItems = remoteMenu ? remoteMenu.menuItems : menuItems;
-  const effectiveAddons = remoteMenu ? remoteMenu.addons : addons;
+  const effectiveOrg: Organization = remoteTenant?.org || {
+    ...org,
+    id: remoteMenu?.org_id || org.id,
+    name: remoteMenu?.org_name || org.name,
+    tenant_code: tokenTenantCode || remoteMenu?.tenant_code || org.tenant_code,
+  };
+  const effectiveOutlet: Outlet = remoteTenant?.outlets?.[0] || activeOutlet;
+  const effectiveTables = remoteTenant?.tables?.length ? remoteTenant.tables : tables;
+  const matchedTable =
+    effectiveTables.find(
+      (t) => t.qr_token?.toLowerCase() === rawToken.toLowerCase()
+    ) ||
+    tables.find((t) => t.qr_token?.toLowerCase() === rawToken.toLowerCase()) ||
+    effectiveTables.find(
+      (t) => t.table_number?.toLowerCase() === parsedTableNumber.toLowerCase()
+    );
+  const table: DiningTable = matchedTable || {
+    id: `tbl-perm-${rawToken || "1"}`,
+    organization_id: effectiveOrg.id,
+    outlet_id: effectiveOutlet.id,
+    table_number: parsedTableNumber || "1",
+    floor_name: "Main Floor",
+    capacity: 4,
+    status: "occupied",
+    qr_token: rawToken || "table-1",
+  };
+
+  const effectiveCategories =
+    remoteMenu?.categories?.length
+      ? remoteMenu.categories
+      : remoteTenant?.categories?.length
+      ? remoteTenant.categories
+      : categories;
+  const effectiveMenuItems =
+    remoteMenu?.menuItems?.length
+      ? remoteMenu.menuItems
+      : remoteTenant?.menuItems?.length
+      ? remoteTenant.menuItems
+      : menuItems;
+  const effectiveAddons =
+    remoteMenu?.addons?.length
+      ? remoteMenu.addons
+      : remoteTenant?.addons?.length
+      ? remoteTenant.addons
+      : addons;
+  const baseCoupons = remoteTenant?.coupons?.length ? remoteTenant.coupons : coupons;
 
   // Check IP & phone session in backend: returning customers skip registration and go directly to order screen.
   useEffect(() => {
@@ -221,21 +315,6 @@ export default function QrOrderingPage() {
     return null;
   }
 
-  if (!table) {
-    return (
-      <div className="min-h-screen bg-[#F8F6F0] text-[#27332B] flex items-center justify-center p-6 max-w-md mx-auto">
-        <div className="rounded-2xl bg-white border border-[#EAE7DE] p-6 text-center space-y-3 shadow-sm">
-          <div className="text-base font-bold text-red-600">
-            Invalid or Expired Table QR Code
-          </div>
-          <p className="text-xs text-[#27332B]/70">
-            This QR token ({params?.token}) does not match any active table at {org.name}.
-          </p>
-        </div>
-      </div>
-    );
-  }
-
   const cartCount = cart.reduce((s, c) => s + c.quantity, 0);
   const cartSubtotal = cart.reduce((s, c) => s + c.unit_price * c.quantity, 0);
 
@@ -243,7 +322,7 @@ export default function QrOrderingPage() {
     hasReviewed && reviewGreed.enabled
       ? {
           id: "review-greed-reward",
-          organization_id: org.id,
+          organization_id: effectiveOrg.id,
           code: reviewGreed.coupon_code.toUpperCase(),
           discount_type: reviewGreed.discount_type,
           discount_value: reviewGreed.discount_value,
@@ -256,11 +335,11 @@ export default function QrOrderingPage() {
   const effectiveCoupons: Coupon[] = reviewRewardCoupon
     ? [
         reviewRewardCoupon,
-        ...coupons.filter(
+        ...baseCoupons.filter(
           (c) => c.code.toUpperCase() !== reviewRewardCoupon.code.toUpperCase()
         ),
       ]
-    : coupons;
+    : baseCoupons;
 
   const cpn = effectiveCoupons.find((c) => c.code === appliedCoupon && c.is_active);
   const discount =
@@ -270,10 +349,10 @@ export default function QrOrderingPage() {
         : cpn.discount_value
       : 0;
   const taxable = Math.max(0, cartSubtotal - discount);
-  const gst = activeOutlet.tax_inclusive
+  const gst = effectiveOutlet.tax_inclusive
     ? 0
     : Number(
-        ((taxable * (activeOutlet.cgst_rate + activeOutlet.sgst_rate)) / 100).toFixed(2)
+        ((taxable * (effectiveOutlet.cgst_rate + effectiveOutlet.sgst_rate)) / 100).toFixed(2)
       );
   const finalTotal = Number((taxable + gst).toFixed(2));
 
@@ -341,8 +420,12 @@ export default function QrOrderingPage() {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({
-        qr_token: params?.token || "",
-        tenant_code: remoteMenu?.tenant_code || org?.tenant_code || "",
+        qr_token: rawToken,
+        tenant_code:
+          tokenTenantCode ||
+          remoteMenu?.tenant_code ||
+          effectiveOrg.tenant_code ||
+          "",
         order: ord,
       }),
     }).catch(() => {});
@@ -364,7 +447,7 @@ export default function QrOrderingPage() {
   const handleReorder = (ord: Order) => {
     const validLines: QrCartItem[] = [];
     for (const it of ord.items) {
-      const m = menuItems.find((x) => x.id === it.menu_item_id && x.is_available);
+      const m = effectiveMenuItems.find((x) => x.id === it.menu_item_id && x.is_available);
       if (m) {
         validLines.push({
           key: `${m.id}_reorder_${it.id}`,
@@ -392,15 +475,17 @@ export default function QrOrderingPage() {
     router.push("/");
   };
 
-  const orgOrders = orders.filter((o) => o.organization_id === org.id);
+  const orgOrders = orders.filter(
+    (o) => o.organization_id === effectiveOrg.id || o.organization_id === org.id
+  );
   const confirmedOrder =
-    orgOrders.find((o) => o.id === confirmedOrderId) || orgOrders[0];
+    orders.find((o) => o.id === confirmedOrderId) || orgOrders[0];
   const trackedOrder =
-    orgOrders.find((o) => o.id === trackingOrderId) || orgOrders[0];
+    orders.find((o) => o.id === trackingOrderId) || orgOrders[0];
 
   return (
     <QrShell
-      restaurantName={org.name}
+      restaurantName={effectiveOrg.name}
       tableNumber={table.table_number}
       screen={screen}
       onNavigate={setScreen}
@@ -419,7 +504,7 @@ export default function QrOrderingPage() {
         >
           {screen === "register" && (
             <QrRegisterScreen
-              org={org}
+              org={effectiveOrg}
               tableNumber={table.table_number}
               onRegister={async (name, phone, email) => {
                 setCustomer((prev) => ({ ...prev, name, phone, email }));
@@ -428,7 +513,7 @@ export default function QrOrderingPage() {
                   await fetch("/api/qr/customer-session", {
                     method: "POST",
                     headers: { "Content-Type": "application/json" },
-                    body: JSON.stringify({ name, phone, email, orgId: org.id }),
+                    body: JSON.stringify({ name, phone, email, orgId: effectiveOrg.id }),
                   });
                 } catch {
                   // ignore
@@ -440,8 +525,8 @@ export default function QrOrderingPage() {
 
           {screen === "welcome" && (
             <WelcomeScreen
-              org={org}
-              outlet={activeOutlet}
+              org={effectiveOrg}
+              outlet={effectiveOutlet}
               tableNumber={table.table_number}
               reviewCount={localReviews.length}
               onOrderNow={() => {
@@ -458,8 +543,8 @@ export default function QrOrderingPage() {
 
           {screen === "home" && (
             <HomeMenuScreen
-              org={org}
-              outlet={activeOutlet}
+              org={effectiveOrg}
+              outlet={effectiveOutlet}
               tableNumber={table.table_number}
               orderType={orderType}
               categories={effectiveCategories}
@@ -508,11 +593,11 @@ export default function QrOrderingPage() {
 
           {screen === "cart" && (
             <CartScreen
-              org={org}
-              outlet={activeOutlet}
+              org={effectiveOrg}
+              outlet={effectiveOutlet}
               tableNumber={table.table_number}
               cart={cart}
-              coupons={coupons}
+              coupons={effectiveCoupons}
               appliedCoupon={appliedCoupon}
               menuItems={effectiveMenuItems}
               onUpdateQty={(key, delta) =>
@@ -574,9 +659,9 @@ export default function QrOrderingPage() {
           {screen === "payment" && (
             <PaymentScreen
               total={finalTotal}
-              orgId={org.id}
-              tenantCode={org.tenant_code}
-              qrToken={params?.token}
+              orgId={effectiveOrg.id}
+              tenantCode={tokenTenantCode || effectiveOrg.tenant_code}
+              qrToken={rawToken}
               customerName={customer.name}
               customerPhone={customer.phone}
               onPlaceOrder={handlePlaceOrder}
@@ -586,7 +671,7 @@ export default function QrOrderingPage() {
           {screen === "confirmation" && confirmedOrder && (
             <ConfirmationScreen
               order={confirmedOrder}
-              restaurantName={org.name}
+              restaurantName={effectiveOrg.name}
               onTrack={() => setScreen("tracking")}
               onBackHome={() => setScreen("home")}
             />
@@ -595,7 +680,7 @@ export default function QrOrderingPage() {
           {screen === "tracking" && (
             <TrackingScreen
               order={trackedOrder}
-              restaurantName={org.name}
+              restaurantName={effectiveOrg.name}
               onHelp={() => setScreen("help")}
             />
           )}
@@ -626,7 +711,7 @@ export default function QrOrderingPage() {
           )}
 
           {screen === "info" && (
-            <RestaurantInfoScreen org={org} outlet={activeOutlet} />
+            <RestaurantInfoScreen org={effectiveOrg} outlet={effectiveOutlet} />
           )}
 
           {screen === "reviews" && (
@@ -636,7 +721,7 @@ export default function QrOrderingPage() {
                 setLocalReviews((prev) => [
                   {
                     id: `rev-${Date.now()}`,
-                    organization_id: org.id,
+                    organization_id: effectiveOrg.id,
                     customer_name: customer.name || "Guest",
                     rating,
                     comment,
