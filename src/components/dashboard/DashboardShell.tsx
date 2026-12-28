@@ -630,27 +630,6 @@ export function DashboardShell({ children }: { children: React.ReactNode }) {
                 key={pathname}
                 className="animate-[dashPageEnter_90ms_ease-out]"
               >
-                {isAdminViewing && (
-                  <div className="mb-4 rounded-xl bg-[#1E293B] text-white px-4 py-2.5 flex flex-wrap items-center justify-between gap-2 text-xs">
-                    <span>
-                      <strong>Admin Mode:</strong> Inspecting{" "}
-                      <strong>{org.name}</strong> ({org.tenant_code})
-                    </span>
-                    <button
-                      onClick={() => {
-                        try {
-                          localStorage.removeItem("findine_admin_impersonate");
-                        } catch {
-                          // ignore
-                        }
-                        router.push("/admin");
-                      }}
-                      className="px-3 py-1 rounded-lg bg-white text-[#1E293B] font-bold hover:bg-[#EAF2F6] transition"
-                    >
-                      Back to Admin
-                    </button>
-                  </div>
-                )}
                 {children}
               </div>
               <style>{`
