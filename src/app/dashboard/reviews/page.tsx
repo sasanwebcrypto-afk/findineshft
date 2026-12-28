@@ -678,10 +678,10 @@ export default function ReviewsPage() {
               <div className="flex items-center gap-2">
                 <span className="text-xs font-bold text-[#24342a]">{rev.customer_name}</span>
                 <span
-                  className={`px-2 py-0.5 rounded-full text-[10px] font-bold ${
+                  className={`px-2.5 py-0.5 rounded-full text-[10px] font-bold ${
                     rev.source === "google"
-                      ? "bg-blue-50 text-blue-700 border border-blue-200"
-                      : "bg-[#edf6ef] text-[#176B50] border border-[#dce9df]"
+                      ? "bg-[#E6F4EA] text-[#137333] border border-[#C4EED0]"
+                      : "bg-[#F0F5F1] text-[#146C2E] border border-[#DCE5DE]"
                   }`}
                 >
                   {rev.source === "google" ? "Google" : "Dine-In / QR"}

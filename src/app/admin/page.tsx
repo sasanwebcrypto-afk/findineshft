@@ -192,29 +192,29 @@ export default function AdminPanelPage() {
   // ADMIN LOGIN GATE
   if (!authed) {
     return (
-      <div className="min-h-screen bg-[#f5f6f2] text-[#202a24] flex items-center justify-center p-4">
-        <div className="w-full max-w-md rounded-3xl bg-white border border-[#e3e7df] p-8 space-y-5 shadow-xl">
+      <div className="min-h-screen bg-[#F0F5F1] text-[#191C1A] flex items-center justify-center p-4">
+        <div className="w-full max-w-md rounded-[28px] bg-white border border-[#DCE3DC] p-8 space-y-5 shadow-[0_2px_12px_rgba(25,28,26,0.06)]">
           <div className="flex items-center gap-3">
-            <div className="w-10 h-10 rounded-xl bg-[#176B50] text-white flex items-center justify-center">
+            <div className="w-11 h-11 rounded-2xl bg-[#C4EED0] text-[#072711] flex items-center justify-center">
               <Lock className="w-5 h-5" />
             </div>
             <div>
-              <h1 className="text-lg font-bold text-[#24342a]">Findine Admin Login</h1>
-              <p className="text-xs text-[#6f7b72]">
+              <h1 className="text-lg font-semibold text-[#191C1A]">Findine Admin Login</h1>
+              <p className="text-xs text-[#424943]">
                 Sign in with administrator credentials
               </p>
             </div>
           </div>
 
           {authError && (
-            <div className="p-3 rounded-xl bg-red-50 border border-red-200 text-xs text-red-700 font-semibold">
+            <div className="p-3 rounded-2xl bg-[#FCE8E6] border border-[#F2B8B5] text-xs text-[#B3261E] font-medium">
               {authError}
             </div>
           )}
 
           <form onSubmit={handleAdminLogin} className="space-y-3">
             <div>
-              <label className="block text-[10px] font-bold uppercase text-[#6f7b72] mb-1">
+              <label htmlFor="admin-email" className="block text-[11px] font-semibold uppercase text-[#424943] mb-1">
                 Admin Email
               </label>
               <input
@@ -226,11 +226,11 @@ export default function AdminPanelPage() {
                 value={authEmail}
                 onChange={(e) => setAuthEmail(e.target.value)}
                 placeholder="Email"
-                className="w-full rounded-xl bg-[#f8f9f5] border border-[#e3e7df] px-3.5 py-2.5 text-sm"
+                className="w-full rounded-xl bg-[#F7FAF7] border border-[#C2C9C2] px-3.5 py-2.5 text-sm focus:border-[#146C2E] focus:outline-none"
               />
             </div>
             <div>
-              <label className="block text-[10px] font-bold uppercase text-[#6f7b72] mb-1">
+              <label htmlFor="admin-password" className="block text-[11px] font-semibold uppercase text-[#424943] mb-1">
                 Password
               </label>
               <PasswordInput
@@ -241,20 +241,20 @@ export default function AdminPanelPage() {
                 value={authPass}
                 onChange={(e) => setAuthPass(e.target.value)}
                 placeholder="Password"
-                className="w-full rounded-xl bg-[#f8f9f5] border border-[#e3e7df] px-3.5 py-2.5 text-sm"
+                className="w-full rounded-xl bg-[#F7FAF7] border border-[#C2C9C2] px-3.5 py-2.5 text-sm focus:border-[#146C2E] focus:outline-none"
               />
             </div>
             <button
               type="submit"
               disabled={authLoading}
-              className="w-full py-3 rounded-xl bg-[#176B50] text-white text-sm font-bold hover:bg-[#115E43] transition disabled:opacity-50"
+              className="w-full py-3 rounded-full bg-[#146C2E] text-white text-sm font-medium hover:bg-[#0F5323] transition disabled:opacity-50 cursor-pointer"
             >
               {authLoading ? "Verifying..." : "Sign In to Admin Panel"}
             </button>
           </form>
 
-          <div className="text-center pt-2 border-t border-[#e9ede7]">
-            <Link href="/" className="text-xs font-semibold text-[#176B50] hover:underline">
+          <div className="text-center pt-2 border-t border-[#E1E7E2]">
+            <Link href="/" className="text-xs font-semibold text-[#146C2E] hover:underline">
               ← Back to Findine Website
             </Link>
           </div>

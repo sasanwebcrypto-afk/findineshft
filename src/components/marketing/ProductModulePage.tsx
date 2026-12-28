@@ -107,13 +107,13 @@ export function ProductModulePage({ data }: { data: ProductPageConfig }) {
           <div className="flex flex-wrap items-center justify-center gap-3 pt-1">
             <Link
               href={data.primaryCta.href}
-              className="inline-flex items-center gap-2 px-6 py-3 rounded-full bg-[#002D23] text-white text-sm font-semibold shadow-sm hover:bg-[#001F19] transition"
+              className="inline-flex items-center gap-2 px-6 py-3 rounded-full bg-[#146C2E] text-white text-sm font-medium shadow-xs hover:bg-[#0F5323] transition"
             >
               {data.primaryCta.label} <ArrowRight className="w-4 h-4" />
             </Link>
             <Link
               href={data.secondaryCta.href}
-              className="inline-flex items-center gap-2 px-6 py-3 rounded-full bg-white border border-[#DDE5ED] text-[#1D1D1D] text-sm font-semibold hover:bg-[#EDF1F4] transition"
+              className="inline-flex items-center gap-2 px-6 py-3 rounded-full bg-white border border-[#C2C9C2] text-[#146C2E] text-sm font-medium hover:bg-[#E8EFE9] transition"
             >
               {data.secondaryCta.label} <ExternalLink className="w-3.5 h-3.5" />
             </Link>
@@ -178,9 +178,9 @@ export function ProductModulePage({ data }: { data: ProductPageConfig }) {
       {/* Optional Dark Spotlight Card */}
       {data.spotlight && (
         <section className="py-8 px-4 sm:px-6 max-w-5xl mx-auto w-full">
-          <div className="rounded-[28px] bg-[#002D23] text-white p-7 sm:p-10 space-y-6 shadow-xl">
+          <div className="rounded-[28px] bg-[#0F3822] text-white p-7 sm:p-10 space-y-6 shadow-lg border border-[#1E5636]">
             <div className="space-y-2 max-w-2xl">
-              <span className="inline-block px-3 py-1 rounded-full bg-white/10 text-[#A7F3D0] text-[10px] font-bold uppercase tracking-wider">
+              <span className="inline-block px-3.5 py-1 rounded-full bg-[#C4EED0] text-[#072711] text-[10px] font-bold uppercase tracking-wider">
                 {data.spotlight.kicker}
               </span>
               <h2
@@ -294,20 +294,20 @@ export function ProductModulePage({ data }: { data: ProductPageConfig }) {
 
       {/* Final CTA */}
       <section className="py-12 px-4 sm:px-6 max-w-5xl mx-auto w-full">
-        <div className="rounded-[28px] bg-[#002D23] text-white p-8 sm:p-12 text-center space-y-4 shadow-xl">
+        <div className="rounded-[28px] bg-[#0F3822] text-white p-8 sm:p-12 text-center space-y-4 shadow-lg border border-[#1E5636]">
           <h2
             className="text-3xl sm:text-4xl font-semibold"
-            style={{ fontFamily: "var(--font-bricolage), sans-serif" }}
+            style={{ fontFamily: "var(--font-plus-jakarta), var(--font-bricolage), sans-serif" }}
           >
             {data.finalCta.title}
           </h2>
-          <p className="text-xs sm:text-sm text-[#DDF3E8] max-w-xl mx-auto">
+          <p className="text-xs sm:text-sm text-[#C4EED0] max-w-xl mx-auto">
             {data.finalCta.subtitle}
           </p>
           <div className="flex flex-wrap justify-center gap-3 pt-2">
             <Link
               href={data.finalCta.primary.href}
-              className="inline-flex items-center gap-2 px-6 py-3 rounded-full bg-white text-[#002D23] text-xs sm:text-sm font-bold hover:bg-[#DDF3E8] transition"
+              className="inline-flex items-center gap-2 px-6 py-3 rounded-full bg-[#C4EED0] text-[#072711] text-xs sm:text-sm font-semibold hover:bg-white transition"
             >
               {data.finalCta.primary.label} <ArrowRight className="w-4 h-4" />
             </Link>

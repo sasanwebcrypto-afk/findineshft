@@ -1,27 +1,107 @@
 @import "tailwindcss";
 
 :root {
-  --background: #F8F8F5;
-  --foreground: #171A19;
-  --forest: #176B50;
-  --mint: #DDF3E8;
-  --border-neutral: #E8EBE7;
+  /* Google Material You (M3 Green Edition) Tokens */
+  --md-surface: #F7FAF7;
+  --md-surface-container-lowest: #FFFFFF;
+  --md-surface-container-low: #F0F5F1;
+  --md-surface-container: #E8EFE9;
+  --md-surface-container-high: #DEE7DF;
+  --md-primary: #146C2E;
+  --md-primary-hover: #0F5323;
+  --md-on-primary: #FFFFFF;
+  --md-primary-container: #C4EED0;
+  --md-on-primary-container: #072711;
+  --md-secondary-container: #DCE8DF;
+  --md-on-secondary-container: #152119;
+  --md-on-surface: #191C1A;
+  --md-on-surface-variant: #424943;
+  --md-outline: #727972;
+  --md-outline-variant: #C2C9C2;
+
+  --background: var(--md-surface);
+  --foreground: var(--md-on-surface);
+  --forest: var(--md-primary);
+  --mint: var(--md-primary-container);
+  --border-neutral: #DDE4DD;
 }
 
 @theme inline {
   --color-background: var(--background);
   --color-foreground: var(--foreground);
-  --font-sans: var(--font-plus-jakarta), var(--font-inter), system-ui, sans-serif;
+  --font-sans: var(--font-plus-jakarta), var(--font-dm-sans), var(--font-inter), system-ui, sans-serif;
   --font-mono: var(--font-geist-mono), monospace;
 }
 
 body {
   background: var(--background);
   color: var(--foreground);
-  font-family: var(--font-plus-jakarta), var(--font-inter), system-ui, sans-serif;
+  font-family: var(--font-plus-jakarta), var(--font-dm-sans), var(--font-inter), system-ui, sans-serif;
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
 }
 
-/* CafeFlow-inspired OLED dark dashboard scrollbar & print rules */
+button:focus-visible,
+a:focus-visible,
+input:focus-visible,
+select:focus-visible,
+textarea:focus-visible {
+  outline: 2px solid var(--md-primary);
+  outline-offset: 2px;
+}
+
+/* Google Material 3 reusable primitives */
+.m3-card {
+  background: var(--md-surface-container-lowest);
+  border: 1px solid #E1E7E2;
+  border-radius: 20px;
+  box-shadow: 0 1px 2px rgba(25, 28, 26, 0.04), 0 1px 3px 1px rgba(25, 28, 26, 0.02);
+  transition: box-shadow 0.2s cubic-bezier(0.2, 0, 0, 1), border-color 0.2s cubic-bezier(0.2, 0, 0, 1);
+}
+
+.m3-card-tonal {
+  background: var(--md-surface-container-low);
+  border: 1px solid #DDE5DE;
+  border-radius: 24px;
+}
+
+.m3-btn-filled {
+  background: var(--md-primary);
+  color: var(--md-on-primary);
+  border-radius: 9999px;
+  font-weight: 500;
+  box-shadow: 0 1px 2px rgba(20, 108, 46, 0.22);
+  transition: background-color 0.16s cubic-bezier(0.2, 0, 0, 1), box-shadow 0.16s cubic-bezier(0.2, 0, 0, 1), transform 0.12s;
+}
+.m3-btn-filled:hover {
+  background: var(--md-primary-hover);
+  box-shadow: 0 2px 6px rgba(20, 108, 46, 0.26);
+}
+
+.m3-btn-tonal {
+  background: var(--md-primary-container);
+  color: var(--md-on-primary-container);
+  border-radius: 9999px;
+  font-weight: 500;
+  transition: background-color 0.16s cubic-bezier(0.2, 0, 0, 1), transform 0.12s;
+}
+.m3-btn-tonal:hover {
+  background: #B4E5C2;
+}
+
+.m3-btn-outlined {
+  background: var(--md-surface-container-lowest);
+  color: var(--md-primary);
+  border: 1px solid var(--md-outline-variant);
+  border-radius: 9999px;
+  font-weight: 500;
+  transition: background-color 0.16s cubic-bezier(0.2, 0, 0, 1), border-color 0.16s;
+}
+.m3-btn-outlined:hover {
+  background: #EDF4EE;
+}
+
+/* Scrollbar styling */
 .dark-scroll::-webkit-scrollbar {
   width: 6px;
   height: 6px;

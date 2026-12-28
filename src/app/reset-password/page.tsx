@@ -59,74 +59,78 @@ function ResetPasswordForm() {
       initial={{ opacity: 0.001, y: 20 }}
       animate={{ opacity: 1, y: 0 }}
       transition={SPRING}
-      className="w-full max-w-md rounded-3xl bg-white border border-[#DDE5ED] p-8 space-y-5 shadow-xl"
+      className="w-full max-w-md rounded-[28px] bg-white border border-[#DCE3DC] p-8 space-y-5 shadow-[0_2px_12px_rgba(25,28,26,0.06)]"
     >
       {done ? (
         <div className="space-y-3 text-center">
-          <div className="w-12 h-12 rounded-full bg-[#EBF5EF] text-[#176B50] flex items-center justify-center mx-auto">
+          <div className="w-12 h-12 rounded-full bg-[#C4EED0] text-[#072711] flex items-center justify-center mx-auto">
             <CheckCircle2 className="w-6 h-6" />
           </div>
           <h1
-            className="text-2xl font-semibold"
-            style={{ fontFamily: "var(--font-bricolage), sans-serif" }}
+            className="text-2xl font-semibold text-[#191C1A]"
+            style={{ fontFamily: "var(--font-plus-jakarta), var(--font-bricolage), sans-serif" }}
           >
             Password Updated!
           </h1>
-          <p className="text-xs text-[#4D585F]">
+          <p className="text-xs text-[#424943]">
             Redirecting you to Sign In...
           </p>
         </div>
       ) : (
         <>
           <div>
-            <div className="inline-flex items-center gap-1.5 text-xs font-bold text-[#176B50] mb-1">
+            <div className="inline-flex items-center gap-1.5 text-xs font-semibold text-[#146C2E] mb-1">
               <KeyRound className="w-3.5 h-3.5" /> Reset Password
             </div>
             <h1
-              className="text-3xl font-semibold"
-              style={{ fontFamily: "var(--font-bricolage), sans-serif" }}
+              className="text-3xl font-semibold text-[#191C1A]"
+              style={{ fontFamily: "var(--font-plus-jakarta), var(--font-bricolage), sans-serif" }}
             >
               Set new password
             </h1>
-            <p className="text-xs text-[#4D585F] mt-1">
+            <p className="text-xs text-[#424943] mt-1">
               Choose a new password for <strong>{email || "your Findine account"}</strong>.
             </p>
           </div>
 
           {error && (
-            <div className="p-3 rounded-xl bg-red-50 border border-red-200 text-xs text-red-700">
+            <div className="p-3 rounded-2xl bg-[#FCE8E6] border border-[#F2B8B5] text-xs text-[#B3261E] font-medium">
               {error}
             </div>
           )}
 
           <form onSubmit={handleReset} className="space-y-3">
             <PasswordInput
+              id="reset-new-password"
+              name="newPassword"
               required
               minLength={6}
               value={newPassword}
               onChange={(e) => setNewPassword(e.target.value)}
               placeholder="New Password (min 6 chars)"
-              className="w-full rounded-xl bg-[#EDF1F4]/50 border border-[#DDE5ED] px-4 py-2.5 text-sm"
+              className="w-full rounded-xl bg-[#F7FAF7] border border-[#C2C9C2] px-4 py-2.5 text-sm focus:border-[#146C2E] focus:outline-none"
             />
             <PasswordInput
+              id="reset-confirm-password"
+              name="confirmPassword"
               required
               minLength={6}
               value={confirmPassword}
               onChange={(e) => setConfirmPassword(e.target.value)}
               placeholder="Confirm New Password"
-              className="w-full rounded-xl bg-[#EDF1F4]/50 border border-[#DDE5ED] px-4 py-2.5 text-sm"
+              className="w-full rounded-xl bg-[#F7FAF7] border border-[#C2C9C2] px-4 py-2.5 text-sm focus:border-[#146C2E] focus:outline-none"
             />
             <button
               type="submit"
               disabled={loading}
-              className="w-full py-3 rounded-full bg-[#002D23] hover:bg-[#001F19] text-white text-sm font-semibold shadow-md transition disabled:opacity-50"
+              className="w-full py-3 rounded-full bg-[#146C2E] hover:bg-[#0F5323] text-white text-sm font-medium shadow-xs transition disabled:opacity-50 cursor-pointer"
             >
               {loading ? "Updating Password..." : "Update Password"}
             </button>
           </form>
 
-          <div className="pt-3 border-t border-[#EDF1F4] text-center text-xs text-[#4D585F]">
-            <Link href="/login" className="font-semibold text-[#1D1D1D] underline">
+          <div className="pt-3 border-t border-[#E1E7E2] text-center text-xs text-[#424943]">
+            <Link href="/login" className="font-semibold text-[#146C2E] hover:underline">
               Back to Sign In
             </Link>
           </div>
@@ -139,8 +143,8 @@ function ResetPasswordForm() {
 export default function ResetPasswordPage() {
   return (
     <div
-      className="min-h-screen flex flex-col bg-gradient-to-b from-[#EDF1F4]/70 via-white to-white text-[#1D1D1D]"
-      style={{ fontFamily: "var(--font-figtree), Inter, sans-serif" }}
+      className="min-h-screen flex flex-col bg-[#F0F5F1] text-[#191C1A]"
+      style={{ fontFamily: "var(--font-plus-jakarta), var(--font-figtree), sans-serif" }}
     >
       <PublicHeader />
       <main className="flex-1 flex items-center justify-center p-4">

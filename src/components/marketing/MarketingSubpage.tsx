@@ -70,13 +70,13 @@ export function MarketingSubpage({
           >
             <Link
               href={ctaHref}
-              className="inline-flex items-center gap-2 px-7 py-3.5 rounded-full bg-gradient-to-b from-[#5290F4] to-[#406AE4] text-white text-sm font-semibold shadow-[0_8px_24px_rgba(64,106,228,0.3)] ring-4 ring-[#3A77E5]/15 hover:opacity-95 transition"
+              className="inline-flex items-center gap-2 px-7 py-3.5 rounded-full bg-[#146C2E] hover:bg-[#0F5323] text-white text-sm font-medium shadow-xs transition"
             >
               {ctaLabel} <ArrowRight className="w-4 h-4" />
             </Link>
             <Link
               href="/pricing"
-              className="inline-flex items-center gap-2 px-7 py-3.5 rounded-full bg-white border border-[#DDE5ED] text-[#1D1D1D] text-sm font-semibold hover:bg-[#EDF1F4] transition"
+              className="inline-flex items-center gap-2 px-7 py-3.5 rounded-full bg-white border border-[#C2C9C2] text-[#146C2E] text-sm font-medium hover:bg-[#E8EFE9] transition"
             >
               ₹0/mo + ₹1/order Pricing
             </Link>
@@ -93,7 +93,7 @@ export function MarketingSubpage({
               whileInView={{ opacity: 1, y: 0 }}
               viewport={{ once: true, amount: 0.2 }}
               transition={{ ...SPRING, delay: idx * 0.06 }}
-              className="rounded-3xl bg-[#EDF1F4] border border-[#DDE5ED] p-7 space-y-2.5"
+              className="rounded-[24px] bg-[#F0F5F1] border border-[#DCE3DC] p-7 space-y-2.5"
             >
               <div className="flex items-center gap-2.5">
                 <span className="w-7 h-7 rounded-full bg-[#10B981]/15 text-[#10B981] flex items-center justify-center shrink-0">

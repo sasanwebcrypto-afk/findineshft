@@ -83,30 +83,30 @@ function ForgotPasswordContent() {
       initial={{ opacity: 0.001, y: 20 }}
       animate={{ opacity: 1, y: 0 }}
       transition={SPRING}
-      className="w-full max-w-md rounded-3xl bg-white border border-[#DDE5ED] p-8 space-y-5 shadow-xl"
+      className="w-full max-w-md rounded-[28px] bg-white border border-[#DCE3DC] p-8 space-y-5 shadow-[0_2px_12px_rgba(25,28,26,0.06)]"
     >
       {sent ? (
         <div className="space-y-4 text-center">
-          <div className="w-12 h-12 rounded-full bg-[#EBF5EF] text-[#176B50] flex items-center justify-center mx-auto">
+          <div className="w-12 h-12 rounded-full bg-[#C4EED0] text-[#072711] flex items-center justify-center mx-auto">
             <CheckCircle2 className="w-6 h-6" />
           </div>
           <h1
-            className="text-2xl font-semibold"
-            style={{ fontFamily: "var(--font-bricolage), sans-serif" }}
+            className="text-2xl font-semibold text-[#191C1A]"
+            style={{ fontFamily: "var(--font-plus-jakarta), var(--font-bricolage), sans-serif" }}
           >
             Check your email
           </h1>
-          <p className="text-xs text-[#4D585F] leading-relaxed">
+          <p className="text-xs text-[#424943] leading-relaxed">
             We sent a password reset link to <strong>{email}</strong> (your registered OTP email).
           </p>
           {demoResetUrl && (
-            <div className="p-3 rounded-xl bg-[#EBF5EF] border border-[#DCE7E1] text-left space-y-1.5">
-              <div className="text-[10px] font-bold uppercase text-[#176B50]">
+            <div className="p-3 rounded-2xl bg-[#F0F5F1] border border-[#DCE3DC] text-left space-y-1.5">
+              <div className="text-[10px] font-bold uppercase text-[#146C2E]">
                 Dev Preview Reset Link
               </div>
               <Link
                 href={demoResetUrl}
-                className="block text-xs font-semibold text-[#002D23] underline break-all"
+                className="block text-xs font-semibold text-[#146C2E] underline break-all"
               >
                 Open Reset Password Page →
               </Link>
@@ -117,7 +117,7 @@ function ForgotPasswordContent() {
               type="button"
               onClick={() => sendReset(email)}
               disabled={loading}
-              className="text-xs font-semibold text-[#176B50] hover:underline"
+              className="text-xs font-semibold text-[#146C2E] hover:underline"
             >
               {loading ? "Resending..." : "Resend reset link"}
             </button>
@@ -127,13 +127,13 @@ function ForgotPasswordContent() {
                 setSent(false);
                 setAskEmail(true);
               }}
-              className="text-xs text-[#64748B] hover:underline"
+              className="text-xs text-[#424943] hover:underline"
             >
               Use a different email address
             </button>
             <Link
               href="/login"
-              className="inline-block text-xs font-semibold text-[#1D1D1D] underline pt-1"
+              className="inline-block text-xs font-semibold text-[#191C1A] underline pt-1"
             >
               Back to Sign In
             </Link>
@@ -141,38 +141,38 @@ function ForgotPasswordContent() {
         </div>
       ) : !askEmail && loading ? (
         <div className="space-y-3 text-center py-4">
-          <div className="w-12 h-12 rounded-full bg-[#EBF5EF] text-[#176B50] flex items-center justify-center mx-auto">
+          <div className="w-12 h-12 rounded-full bg-[#C4EED0] text-[#072711] flex items-center justify-center mx-auto">
             <Mail className="w-5 h-5 animate-pulse" />
           </div>
           <h1
-            className="text-2xl font-semibold"
-            style={{ fontFamily: "var(--font-bricolage), sans-serif" }}
+            className="text-2xl font-semibold text-[#191C1A]"
+            style={{ fontFamily: "var(--font-plus-jakarta), var(--font-bricolage), sans-serif" }}
           >
             Sending reset link...
           </h1>
-          <p className="text-xs text-[#4D585F]">
+          <p className="text-xs text-[#424943]">
             Sending password reset email to <strong>{email}</strong>
           </p>
         </div>
       ) : (
         <>
           <div>
-            <div className="inline-flex items-center gap-1.5 text-xs font-bold text-[#176B50] mb-1">
+            <div className="inline-flex items-center gap-1.5 text-xs font-semibold text-[#146C2E] mb-1">
               <Mail className="w-3.5 h-3.5" /> Password Recovery
             </div>
             <h1
-              className="text-3xl font-semibold"
-              style={{ fontFamily: "var(--font-bricolage), sans-serif" }}
+              className="text-3xl font-semibold text-[#191C1A]"
+              style={{ fontFamily: "var(--font-plus-jakarta), var(--font-bricolage), sans-serif" }}
             >
               Forgot password?
             </h1>
-            <p className="text-xs text-[#4D585F] mt-1">
+            <p className="text-xs text-[#424943] mt-1">
               Enter your registered email and we&apos;ll send you a reset link.
             </p>
           </div>
 
           {error && (
-            <div className="p-3 rounded-xl bg-red-50 border border-red-200 text-xs text-red-700">
+            <div className="p-3 rounded-2xl bg-[#FCE8E6] border border-[#F2B8B5] text-xs text-[#B3261E] font-medium">
               {error}
             </div>
           )}
@@ -187,20 +187,20 @@ function ForgotPasswordContent() {
               value={email}
               onChange={(e) => setEmail(e.target.value)}
               placeholder="owner@restaurant.in"
-              className="w-full rounded-xl bg-[#EDF1F4]/50 border border-[#DDE5ED] px-4 py-2.5 text-sm"
+              className="w-full rounded-xl bg-[#F7FAF7] border border-[#C2C9C2] px-4 py-2.5 text-sm focus:border-[#146C2E] focus:outline-none"
             />
             <button
               type="submit"
               disabled={loading}
-              className="w-full py-3 rounded-full bg-[#002D23] hover:bg-[#001F19] text-white text-sm font-semibold shadow-md inline-flex items-center justify-center gap-2 transition disabled:opacity-50"
+              className="w-full py-3 rounded-full bg-[#146C2E] hover:bg-[#0F5323] text-white text-sm font-medium shadow-xs inline-flex items-center justify-center gap-2 transition disabled:opacity-50 cursor-pointer"
             >
               {loading ? "Sending Reset Link..." : "Send Reset Link"} <ArrowRight className="w-4 h-4" />
             </button>
           </form>
 
-          <div className="pt-3 border-t border-[#EDF1F4] text-center text-xs text-[#4D585F]">
+          <div className="pt-3 border-t border-[#E1E7E2] text-center text-xs text-[#424943]">
             Remembered your password?{" "}
-            <Link href="/login" className="font-semibold text-[#1D1D1D] underline">
+            <Link href="/login" className="font-semibold text-[#146C2E] hover:underline">
               Sign in
             </Link>
           </div>
@@ -213,8 +213,8 @@ function ForgotPasswordContent() {
 export default function ForgotPasswordPage() {
   return (
     <div
-      className="min-h-screen flex flex-col bg-gradient-to-b from-[#EDF1F4]/70 via-white to-white text-[#1D1D1D]"
-      style={{ fontFamily: "var(--font-figtree), Inter, sans-serif" }}
+      className="min-h-screen flex flex-col bg-[#F0F5F1] text-[#191C1A]"
+      style={{ fontFamily: "var(--font-plus-jakarta), var(--font-figtree), sans-serif" }}
     >
       <PublicHeader />
       <main className="flex-1 flex items-center justify-center p-4">
