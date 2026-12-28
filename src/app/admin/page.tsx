@@ -216,11 +216,14 @@ export default function AdminPanelPage() {
                 Admin Email
               </label>
               <input
+                id="admin-email"
+                name="email"
                 type="email"
+                autoComplete="email"
                 required
                 value={authEmail}
                 onChange={(e) => setAuthEmail(e.target.value)}
-                placeholder="sasanwebcrypto@gmail.com"
+                placeholder="Email"
                 className="w-full rounded-xl bg-[#f8f9f5] border border-[#e3e7df] px-3.5 py-2.5 text-sm"
               />
             </div>
@@ -229,10 +232,13 @@ export default function AdminPanelPage() {
                 Password
               </label>
               <PasswordInput
+                id="admin-password"
+                name="password"
+                autoComplete="current-password"
                 required
                 value={authPass}
                 onChange={(e) => setAuthPass(e.target.value)}
-                placeholder="Admin password"
+                placeholder="Password"
                 className="w-full rounded-xl bg-[#f8f9f5] border border-[#e3e7df] px-3.5 py-2.5 text-sm"
               />
             </div>
