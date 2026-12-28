@@ -25,7 +25,11 @@ export default function LoginPage() {
       .then((r) => r.json())
       .then((d) => {
         if (!cancelled && d?.authenticated && d?.session?.tenant_code) {
-          router.replace(`/dashboard?code=${d.session.tenant_code}`);
+          const dest =
+            d.session.role === "waiter"
+              ? `/dashboard/pos?code=${d.session.tenant_code}`
+              : `/dashboard?code=${d.session.tenant_code}`;
+          router.replace(dest);
         }
       })
       .catch(() => {});
@@ -75,7 +79,11 @@ export default function LoginPage() {
         }),
       }).catch(() => {});
 
-      router.push(`/dashboard?code=${targetCode}`);
+      router.push(
+        acct.role === "waiter"
+          ? `/dashboard/pos?code=${targetCode}`
+          : `/dashboard?code=${targetCode}`
+      );
     } catch {
       setError("Network error while signing in.");
       setLoading(false);

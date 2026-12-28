@@ -33,6 +33,8 @@ export default function StaffPage() {
           password: memberPassword,
           role: memberRole,
           restName: org.name,
+          org_id: org.id,
+          tenant_code: org.tenant_code,
         }),
       });
     } catch {

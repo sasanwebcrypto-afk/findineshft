@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
-import { hashPassword, getAccountDb } from "@/lib/authStore";
+import { hashPassword, getAccountDb, upsertAccountDb } from "@/lib/authStore";
 import { listAdminTenantsDb } from "@/lib/tenantAdminStore";
+import { getSupabaseAdmin } from "@/lib/supabase/admin";
 import {
   SESSION_COOKIE_NAME,
   signSessionToken,
@@ -67,10 +68,56 @@ export async function POST(req: NextRequest) {
         );
       }
 
+      let resolvedTenantCode = rec.tenant_code || "";
+      let resolvedOrgId = rec.org_id || "";
+      let resolvedRestName = rec.restName;
+      let resolvedRole = rec.role || "owner";
+
+      // If staff/waiter account is missing tenant_code, match against workspace staff list
+      if (!resolvedTenantCode) {
+        const sb = getSupabaseAdmin();
+        if (sb) {
+          try {
+            const { data: rows } = await sb
+              .from("findine_tenant_states")
+              .select("tenant_code, state");
+            if (Array.isArray(rows)) {
+              for (const row of rows) {
+                const st = row?.state as {
+                  org?: { id?: string; name?: string; tenant_code?: string };
+                  staff?: { email?: string; role?: string }[];
+                } | null;
+                const matched = st?.staff?.find(
+                  (m) => m?.email?.trim().toLowerCase() === cleanEmail
+                );
+                if (matched) {
+                  resolvedTenantCode = String(
+                    st?.org?.tenant_code || row.tenant_code || ""
+                  ).toUpperCase();
+                  resolvedOrgId = String(st?.org?.id || "");
+                  resolvedRestName = st?.org?.name || resolvedRestName;
+                  resolvedRole = matched.role || resolvedRole;
+                  await upsertAccountDb({
+                    ...rec,
+                    tenant_code: resolvedTenantCode,
+                    org_id: resolvedOrgId,
+                    restName: resolvedRestName,
+                    role: resolvedRole,
+                  });
+                  break;
+                }
+              }
+            }
+          } catch {
+            // ignore lookup fallback errors
+          }
+        }
+      }
+
       const token = await signSessionToken({
         email: rec.email,
-        tenant_code: rec.tenant_code || "",
-        role: rec.role || "owner",
+        tenant_code: resolvedTenantCode,
+        role: resolvedRole,
       });
 
       const res = NextResponse.json({
@@ -78,12 +125,12 @@ export async function POST(req: NextRequest) {
         account: {
           email: rec.email,
           ownerName: rec.ownerName,
-          restName: rec.restName,
-          role: rec.role || "owner",
+          restName: resolvedRestName,
+          role: resolvedRole,
           city: rec.city || "",
           phone: rec.phone || "",
-          org_id: rec.org_id || "",
-          tenant_code: rec.tenant_code || "",
+          org_id: resolvedOrgId,
+          tenant_code: resolvedTenantCode,
         },
       });
       res.cookies.set(SESSION_COOKIE_NAME, token, {

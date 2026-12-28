@@ -33,6 +33,7 @@ import {
   MoreHorizontal,
   CreditCard,
   LogOut,
+  Lock,
 } from "lucide-react";
 import { useDineos } from "@/lib/store";
 import { FindineLoader } from "@/components/FindineLoader";
@@ -54,6 +55,7 @@ export function DashboardShell({ children }: { children: React.ReactNode }) {
     org,
     outlets,
     activeOutlet,
+    staff,
     tables,
     outstandingPlatformFee,
     daysSinceBillingCycle,
@@ -78,6 +80,8 @@ export function DashboardShell({ children }: { children: React.ReactNode }) {
   const [initialLoading, setInitialLoading] = useState(true);
   const [authChecked, setAuthChecked] = useState(false);
   const [isAdminViewing, setIsAdminViewing] = useState(false);
+  const [sessionEmail, setSessionEmail] = useState("");
+  const [sessionRole, setSessionRole] = useState("");
 
   useEffect(() => {
     const t = setTimeout(() => setInitialLoading(false), 180);
@@ -124,22 +128,34 @@ export function DashboardShell({ children }: { children: React.ReactNode }) {
     fetch("/api/auth/login", { cache: "no-store" })
       .then((r) => r.json())
       .then((d) => {
-        const sessionEmail = d?.session?.email?.trim().toLowerCase();
-        const orgEmail = org.email?.trim().toLowerCase();
+        const sEmail = d?.session?.email?.trim().toLowerCase() || "";
+        const orgEmail = org.email?.trim().toLowerCase() || "";
+        const sCode = d?.session?.tenant_code?.trim().toUpperCase() || "";
+        const orgCode = org.tenant_code?.trim().toUpperCase() || "";
+        const matchesOwner = Boolean(sEmail && orgEmail && sEmail === orgEmail);
+        const matchesTenant = Boolean(sCode && orgCode && sCode === orgCode);
+        const matchesStaff = Boolean(
+          sEmail &&
+            staff.some(
+              (st) => st.email?.trim().toLowerCase() === sEmail && st.is_active
+            )
+        );
         if (
           d?.authenticated &&
-          sessionEmail &&
-          orgEmail &&
-          sessionEmail === orgEmail &&
-          org.tenant_code !== "FN-000000"
+          orgCode !== "FN-000000" &&
+          (matchesOwner || matchesTenant || matchesStaff)
         ) {
+          setSessionEmail(sEmail);
+          setSessionRole(
+            d?.session?.role || (matchesOwner ? "owner" : "waiter")
+          );
           setAuthChecked(true);
         } else {
           router.replace("/login");
         }
       })
       .catch(() => router.replace("/login"));
-  }, [org.email, org.tenant_code, router]);
+  }, [org.email, org.tenant_code, staff, router]);
 
   useEffect(() => {
     setPendingHref(null);
@@ -290,6 +306,13 @@ export function DashboardShell({ children }: { children: React.ReactNode }) {
     n.label.toLowerCase().includes(searchQuery.toLowerCase())
   );
 
+  const matchedStaffRole = staff.find(
+    (st) => st.email?.trim().toLowerCase() === sessionEmail
+  )?.role;
+  const effectiveRole = (sessionRole || matchedStaffRole || "owner").toLowerCase();
+  const isWaiter = !isAdminViewing && effectiveRole === "waiter";
+  const isAccessControlled = isWaiter && pathname !== "/dashboard/pos";
+
   if (initialLoading || !authChecked) {
     return <FindineLoader label="Opening Restaurant Workspace..." />;
   }
@@ -330,6 +353,7 @@ export function DashboardShell({ children }: { children: React.ReactNode }) {
                   .map((item) => {
                     const Icon = item.icon;
                     const active = (pendingHref ?? pathname) === item.href;
+                    const lockedForWaiter = isWaiter && item.href !== "/dashboard/pos";
                     return (
                       <Link
                         key={item.href}
@@ -347,11 +371,15 @@ export function DashboardShell({ children }: { children: React.ReactNode }) {
                             router.push(item.href);
                           }
                         }}
-                        className={`nav-link cursor-pointer select-none ${active ? "active" : ""}`}
+                        className={`nav-link cursor-pointer select-none ${active ? "active" : ""} ${lockedForWaiter ? "opacity-60" : ""}`}
                       >
                         <Icon size={16} strokeWidth={1.8} />
                         <span>{item.label}</span>
-                        {item.badge && <span className="nav-count">{item.badge}</span>}
+                        {lockedForWaiter ? (
+                          <Lock size={12} className="ml-auto text-[#94A3B8]" />
+                        ) : (
+                          item.badge && <span className="nav-count">{item.badge}</span>
+                        )}
                       </Link>
                     );
                   })}
@@ -538,12 +566,48 @@ export function DashboardShell({ children }: { children: React.ReactNode }) {
                 Workspace code <strong>{blockedCode}</strong> does not match your authenticated account (<strong>{org.tenant_code}</strong>). You cannot access another user&apos;s dashboard.
               </p>
               <Link
-                href={`/dashboard?code=${org.tenant_code}`}
+                href={isWaiter ? "/dashboard/pos" : `/dashboard?code=${org.tenant_code}`}
                 onClick={() => setBlockedCode(null)}
                 className="dineos-btn dineos-btn-primary"
               >
-                Return to My Dashboard ({org.tenant_code})
+                {isWaiter ? "Return to Order Counter" : `Return to My Dashboard (${org.tenant_code})`}
               </Link>
+            </div>
+          ) : isAccessControlled ? (
+            <div className="dineos-panel max-w-lg mx-auto mt-12 p-8 text-center space-y-4 border-amber-200">
+              <div className="w-12 h-12 rounded-2xl bg-[#FDF3E7] text-[#C27D38] flex items-center justify-center mx-auto">
+                <Lock size={22} />
+              </div>
+              <h2 className="text-xl font-bold text-[#1E293B]">
+                Access Controlled
+              </h2>
+              <p className="text-xs text-[#64748B] leading-relaxed">
+                Signed in as a <strong>Waiter</strong> ({sessionEmail || "staff account"}). Waiter accounts can only open the <strong>Order Counter</strong> page. Access to <strong>{activeLabel}</strong> and other management pages is restricted.
+              </p>
+              <div className="flex flex-wrap items-center justify-center gap-2 pt-2">
+                <Link
+                  href="/dashboard/pos"
+                  className="dineos-btn dineos-btn-primary"
+                >
+                  Open Order Counter →
+                </Link>
+                <button
+                  type="button"
+                  onClick={async () => {
+                    try {
+                      localStorage.removeItem("findine_active_tenant_code");
+                      localStorage.removeItem("findine_admin_impersonate");
+                    } catch {
+                      // ignore
+                    }
+                    await fetch("/api/auth/login", { method: "DELETE" }).catch(() => {});
+                    router.replace("/login");
+                  }}
+                  className="dineos-btn dineos-btn-secondary"
+                >
+                  Sign Out
+                </button>
+              </div>
             </div>
           ) : (
             <div className="relative">

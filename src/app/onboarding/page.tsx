@@ -1,8 +1,9 @@
 "use client";
 
-import React, { useState } from "react";
+import React, { useEffect, useState } from "react";
+import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { Check, ArrowRight, ArrowLeft, SkipForward, Sparkles } from "lucide-react";
+import { Check, ArrowRight, ArrowLeft, SkipForward, Sparkles, Lock } from "lucide-react";
 import { useDineos } from "@/lib/store";
 
 const STEPS = [
@@ -43,6 +44,18 @@ export default function OnboardingPage() {
   const [gstin, setGstin] = useState(org.gstin || "");
   const [cgst, setCgst] = useState(String(activeOutlet.cgst_rate));
   const [sgst, setSgst] = useState(String(activeOutlet.sgst_rate));
+  const [waiterBlocked, setWaiterBlocked] = useState(false);
+
+  useEffect(() => {
+    fetch("/api/auth/login", { cache: "no-store" })
+      .then((r) => r.json())
+      .then((d) => {
+        if (d?.authenticated && d?.session?.role === "waiter") {
+          setWaiterBlocked(true);
+        }
+      })
+      .catch(() => {});
+  }, []);
   const [menuCatName, setMenuCatName] = useState("");
   const [prodName, setProdName] = useState("");
   const [prodPrice, setProdPrice] = useState("240");
@@ -118,6 +131,28 @@ export default function OnboardingPage() {
     setStep(next);
     updateOrg({ onboarding_step: next });
   };
+
+  if (waiterBlocked) {
+    return (
+      <div className="min-h-screen bg-[#F2F5F7] text-[#1E293B] flex flex-col items-center justify-center p-4">
+        <div className="w-full max-w-md rounded-2xl bg-white border border-[#E2E8F0] p-8 text-center space-y-4 shadow-sm">
+          <div className="w-12 h-12 rounded-2xl bg-[#FDF3E7] text-[#C27D38] flex items-center justify-center mx-auto">
+            <Lock size={22} />
+          </div>
+          <h1 className="text-xl font-bold text-[#1E293B]">Access Controlled</h1>
+          <p className="text-xs text-[#64748B] leading-relaxed">
+            Waiter accounts can only open the <strong>Order Counter</strong> page. Onboarding and setup pages are restricted.
+          </p>
+          <Link
+            href="/dashboard/pos"
+            className="inline-flex items-center justify-center px-5 py-2.5 rounded-xl bg-[#3B6E8C] text-white text-xs font-bold hover:bg-[#2F5A73] transition"
+          >
+            Open Order Counter →
+          </Link>
+        </div>
+      </div>
+    );
+  }
 
   return (
     <div className="min-h-screen bg-[#f5f6f2] text-[#202a24] flex flex-col items-center justify-center p-4">
