@@ -1,0 +1,317 @@
+import fs from "fs";
+import path from "path";
+import os from "os";
+import { getSupabaseAdmin } from "@/lib/supabase/admin";
+import {
+  computeWeakEtag,
+  getCached,
+  invalidateCache,
+  setCached,
+  singleFlight,
+  withKeyLock,
+} from "@/lib/fastCache";
+import {
+  appendLiveOrderToState,
+  LooseKot,
+  LooseOrder,
+  mergeTenantStateForDashboardWrite,
+  TenantStateBlob,
+} from "@/lib/tenantStateMerge";
+
+export const TENANT_STATE_FILE = path.join(
+  os.tmpdir(),
+  "findine_tenant_states.json"
+);
+
+const STATE_CACHE_TTL_MS = 1800;
+
+interface CachedTenantPayload {
+  found: boolean;
+  state: TenantStateBlob | null;
+  updated_at: string;
+}
+
+export function normalizeTenantCode(code?: string | null): string {
+  return String(code || "").trim().toUpperCase();
+}
+
+export function readLocalTenantStates(): Record<string, TenantStateBlob> {
+  try {
+    if (!fs.existsSync(/*turbopackIgnore: true*/ TENANT_STATE_FILE)) return {};
+    const parsed = JSON.parse(
+      fs.readFileSync(/*turbopackIgnore: true*/ TENANT_STATE_FILE, "utf8")
+    );
+    return parsed && typeof parsed === "object"
+      ? (parsed as Record<string, TenantStateBlob>)
+      : {};
+  } catch {
+    return {};
+  }
+}
+
+export function writeLocalTenantStates(
+  data: Record<string, TenantStateBlob>
+): void {
+  try {
+    fs.writeFileSync(TENANT_STATE_FILE, JSON.stringify(data), "utf8");
+  } catch {
+    // ignore read-only fs errors
+  }
+}
+
+async function fetchTenantStateRaw(
+  code: string
+): Promise<CachedTenantPayload> {
+  const sb = getSupabaseAdmin();
+  if (sb) {
+    try {
+      const { data } = await sb
+        .from("findine_tenant_states")
+        .select("state, updated_at")
+        .eq("tenant_code", code)
+        .maybeSingle();
+      if (data?.state && typeof data.state === "object") {
+        return {
+          found: true,
+          state: data.state as TenantStateBlob,
+          updated_at: String(data.updated_at || ""),
+        };
+      }
+    } catch {
+      // fallback to tmpdir storage
+    }
+  }
+
+  const allLocal = readLocalTenantStates();
+  const localState = allLocal[code];
+  if (localState && typeof localState === "object") {
+    return {
+      found: true,
+      state: localState,
+      updated_at: new Date().toISOString(),
+    };
+  }
+  return { found: false, state: null, updated_at: "" };
+}
+
+export async function getTenantStateCached(tenantCode: string): Promise<{
+  found: boolean;
+  state: TenantStateBlob | null;
+  updated_at: string;
+  etag: string;
+}> {
+  const code = normalizeTenantCode(tenantCode);
+  if (!code || code === "FN-000000") {
+    return { found: false, state: null, updated_at: "", etag: `W/"empty"` };
+  }
+
+  const cacheKey = `tenant-state:${code}`;
+  const hit = getCached<CachedTenantPayload>(cacheKey);
+  if (hit) {
+    return { ...hit.value, etag: hit.etag };
+  }
+
+  return singleFlight(`sf:${cacheKey}`, async () => {
+    const fresh = await fetchTenantStateRaw(code);
+    const etag = computeWeakEtag(
+      fresh.found ? fresh.state : { found: false, code }
+    );
+    if (fresh.found) {
+      setCached(cacheKey, fresh, STATE_CACHE_TTL_MS, etag);
+    }
+    return { ...fresh, etag };
+  });
+}
+
+async function mutateTenantStateAtomic<T>(
+  tenantCode: string,
+  mutator: (currentState: TenantStateBlob | null) => {
+    nextState: TenantStateBlob;
+    meta: T;
+  } | null
+): Promise<{
+  nextState: TenantStateBlob;
+  updated_at: string;
+  etag: string;
+  meta: T;
+} | null> {
+  const code = normalizeTenantCode(tenantCode);
+  if (!code || code === "FN-000000") return null;
+
+  return withKeyLock(`lock:tenant:${code}`, async () => {
+    const sb = getSupabaseAdmin();
+    const maxAttempts = 5;
+
+    for (let attempt = 0; attempt < maxAttempts; attempt++) {
+      let currentState: TenantStateBlob | null = null;
+      let prevUpdatedAt: string | null = null;
+      let rowExistsInDb = false;
+
+      if (sb) {
+        const { data, error } = await sb
+          .from("findine_tenant_states")
+          .select("state, updated_at")
+          .eq("tenant_code", code)
+          .maybeSingle();
+        if (!error && data?.state && typeof data.state === "object") {
+          rowExistsInDb = true;
+          currentState = data.state as TenantStateBlob;
+          prevUpdatedAt = data.updated_at ? String(data.updated_at) : null;
+        }
+      }
+
+      if (!currentState) {
+        const allLocal = readLocalTenantStates();
+        if (allLocal[code] && typeof allLocal[code] === "object") {
+          currentState = allLocal[code];
+        }
+      }
+
+      const mutation = mutator(currentState);
+      if (!mutation) return null;
+
+      const { nextState, meta } = mutation;
+      const nextUpdatedAt = new Date().toISOString();
+
+      if (sb) {
+        if (rowExistsInDb) {
+          let upd = sb
+            .from("findine_tenant_states")
+            .update({ state: nextState, updated_at: nextUpdatedAt })
+            .eq("tenant_code", code);
+          upd = prevUpdatedAt
+            ? upd.eq("updated_at", prevUpdatedAt)
+            : upd.is("updated_at", null);
+          const { data: updatedRows, error: updErr } = await upd.select(
+            "tenant_code"
+          );
+
+          if (updErr) {
+            if (attempt === maxAttempts - 1) {
+              await sb.from("findine_tenant_states").upsert(
+                {
+                  tenant_code: code,
+                  state: nextState,
+                  updated_at: nextUpdatedAt,
+                },
+                { onConflict: "tenant_code" }
+              );
+            } else {
+              await new Promise((r) =>
+                setTimeout(r, 12 + Math.floor(Math.random() * 28))
+              );
+              continue;
+            }
+          } else if (!updatedRows || updatedRows.length === 0) {
+            if (attempt === maxAttempts - 1) {
+              await sb.from("findine_tenant_states").upsert(
+                {
+                  tenant_code: code,
+                  state: nextState,
+                  updated_at: nextUpdatedAt,
+                },
+                { onConflict: "tenant_code" }
+              );
+            } else {
+              await new Promise((r) =>
+                setTimeout(r, 12 + Math.floor(Math.random() * 28))
+              );
+              continue;
+            }
+          }
+        } else {
+          const { error: insErr } = await sb
+            .from("findine_tenant_states")
+            .insert({
+              tenant_code: code,
+              state: nextState,
+              updated_at: nextUpdatedAt,
+            });
+          if (insErr) {
+            if (insErr.code === "23505" && attempt < maxAttempts - 1) {
+              await new Promise((r) =>
+                setTimeout(r, 12 + Math.floor(Math.random() * 28))
+              );
+              continue;
+            }
+            if (attempt === maxAttempts - 1) {
+              await sb.from("findine_tenant_states").upsert(
+                {
+                  tenant_code: code,
+                  state: nextState,
+                  updated_at: nextUpdatedAt,
+                },
+                { onConflict: "tenant_code" }
+              );
+            }
+          }
+        }
+      }
+
+      const allLocal = readLocalTenantStates();
+      allLocal[code] = nextState;
+      writeLocalTenantStates(allLocal);
+
+      const etag = computeWeakEtag(nextState);
+      setCached(
+        `tenant-state:${code}`,
+        { found: true, state: nextState, updated_at: nextUpdatedAt },
+        STATE_CACHE_TTL_MS,
+        etag
+      );
+      invalidateCache("admin-tenants:", true);
+
+      return { nextState, updated_at: nextUpdatedAt, etag, meta };
+    }
+
+    return null;
+  });
+}
+
+export async function saveDashboardTenantStateAtomic(
+  tenantCode: string,
+  clientState: TenantStateBlob
+): Promise<{
+  nextState: TenantStateBlob;
+  updated_at: string;
+  etag: string;
+} | null> {
+  const res = await mutateTenantStateAtomic(tenantCode, (serverState) => ({
+    nextState: mergeTenantStateForDashboardWrite(serverState, clientState),
+    meta: true,
+  }));
+  if (!res) return null;
+  return {
+    nextState: res.nextState,
+    updated_at: res.updated_at,
+    etag: res.etag,
+  };
+}
+
+export async function pushLiveOrderAtomic(
+  tenantCode: string,
+  order: LooseOrder,
+  kot?: LooseKot | null
+): Promise<{
+  nextState: TenantStateBlob;
+  updated_at: string;
+  etag: string;
+  kotNumber: string;
+} | null> {
+  const res = await mutateTenantStateAtomic(tenantCode, (serverState) => {
+    if (!serverState) return null;
+    const { nextState, kotNumber } = appendLiveOrderToState(
+      serverState,
+      order,
+      kot
+    );
+    return { nextState, meta: { kotNumber } };
+  });
+  if (!res) return null;
+  return {
+    nextState: res.nextState,
+    updated_at: res.updated_at,
+    etag: res.etag,
+    kotNumber: res.meta.kotNumber,
+  };
+}

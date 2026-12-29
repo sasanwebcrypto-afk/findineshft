@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useEffect, useState } from "react";
+import React, { useEffect, useMemo, useRef, useState } from "react";
 import { useParams, useRouter } from "next/navigation";
 import { AnimatePresence, motion } from "framer-motion";
 import { useDineos } from "@/lib/store";
@@ -117,46 +117,75 @@ export default function QrOrderingPage() {
     menuItems?: typeof menuItems;
     addons?: typeof addons;
     coupons?: Coupon[];
+    orders?: Order[];
   } | null>(null);
+
+  const menuEtagRef = useRef<string>("");
+  const tenantEtagRef = useRef<string>("");
+  const hasMenuRef = useRef(false);
+  const isTrackingActive = screen === "tracking" || screen === "confirmation";
 
   useEffect(() => {
     let cancelled = false;
     let inFlight = false;
-    const loadMenu = () => {
+    const loadMenu = (includeMenu = true) => {
       if (inFlight || cancelled) return;
       inFlight = true;
       const effectiveTc =
         tokenTenantCode || (org?.tenant_code !== "FN-000000" ? org?.tenant_code : "");
-      const reqs: Promise<unknown>[] = [
-        fetch(
-          `/api/menu?qr_token=${encodeURIComponent(
-            rawToken
-          )}&org_id=${encodeURIComponent(org?.id || "")}&tenant_code=${encodeURIComponent(
-            effectiveTc || ""
-          )}`,
-          { cache: "no-store" }
-        )
-          .then((r) => (r.ok ? r.json().catch(() => null) : null))
-          .then((data) => {
-            if (cancelled || !data?.found) return;
-            setRemoteMenu({
-              org_id: data.org_id,
-              org_name: data.org_name,
-              tenant_code: data.tenant_code,
-              categories: Array.isArray(data.categories) ? data.categories : [],
-              menuItems: Array.isArray(data.menuItems) ? data.menuItems : [],
-              addons: Array.isArray(data.addons) ? data.addons : [],
-            });
-          })
-          .catch(() => {}),
-      ];
+      const reqs: Promise<unknown>[] = [];
+
+      if (includeMenu || !hasMenuRef.current) {
+        reqs.push(
+          fetch(
+            `/api/menu?qr_token=${encodeURIComponent(
+              rawToken
+            )}&org_id=${encodeURIComponent(org?.id || "")}&tenant_code=${encodeURIComponent(
+              effectiveTc || ""
+            )}`,
+            {
+              cache: "no-store",
+              headers: menuEtagRef.current
+                ? { "If-None-Match": menuEtagRef.current }
+                : undefined,
+            }
+          )
+            .then(async (r) => {
+              if (r.status === 304) return null;
+              const et = r.headers.get("etag");
+              if (et) menuEtagRef.current = et;
+              return r.ok ? r.json().catch(() => null) : null;
+            })
+            .then((data) => {
+              if (cancelled || !data?.found) return;
+              hasMenuRef.current = true;
+              setRemoteMenu({
+                org_id: data.org_id,
+                org_name: data.org_name,
+                tenant_code: data.tenant_code,
+                categories: Array.isArray(data.categories) ? data.categories : [],
+                menuItems: Array.isArray(data.menuItems) ? data.menuItems : [],
+                addons: Array.isArray(data.addons) ? data.addons : [],
+              });
+            })
+            .catch(() => {})
+        );
+      }
 
       if (effectiveTc) {
         reqs.push(
           fetch(`/api/tenant-state?tenant_code=${encodeURIComponent(effectiveTc)}`, {
             cache: "no-store",
+            headers: tenantEtagRef.current
+              ? { "If-None-Match": tenantEtagRef.current }
+              : undefined,
           })
-            .then((r) => (r.ok ? r.json().catch(() => null) : null))
+            .then(async (r) => {
+              if (r.status === 304) return null;
+              const et = r.headers.get("etag");
+              if (et) tenantEtagRef.current = et;
+              return r.ok ? r.json().catch(() => null) : null;
+            })
             .then((d) => {
               if (!cancelled && d?.found && d?.state?.org?.id) {
                 setRemoteTenant({
@@ -167,6 +196,7 @@ export default function QrOrderingPage() {
                   menuItems: d.state.menuItems,
                   addons: d.state.addons,
                   coupons: d.state.coupons,
+                  orders: Array.isArray(d.state.orders) ? d.state.orders : undefined,
                 });
               }
             })
@@ -179,9 +209,10 @@ export default function QrOrderingPage() {
       });
     };
 
-    loadMenu();
-    const interval = setInterval(loadMenu, 5000);
-    const onFocus = () => loadMenu();
+    loadMenu(true);
+    const pollMs = isTrackingActive ? 5000 : 25000;
+    const interval = setInterval(() => loadMenu(!isTrackingActive), pollMs);
+    const onFocus = () => loadMenu(true);
     window.addEventListener("focus", onFocus);
     document.addEventListener("visibilitychange", onFocus);
     return () => {
@@ -190,7 +221,7 @@ export default function QrOrderingPage() {
       window.removeEventListener("focus", onFocus);
       document.removeEventListener("visibilitychange", onFocus);
     };
-  }, [rawToken, tokenTenantCode, org?.id, org?.tenant_code]);
+  }, [rawToken, tokenTenantCode, org?.id, org?.tenant_code, isTrackingActive]);
 
   const effectiveOrg: Organization = remoteTenant?.org || {
     ...org,
@@ -332,6 +363,17 @@ export default function QrOrderingPage() {
     }
   }, [storageKey, cart, favorites, recentSearches, customer, appliedCoupon]);
 
+  const combinedOrders = useMemo(() => {
+    const map = new Map<string, Order>();
+    for (const o of orders) map.set(o.id, o);
+    if (remoteTenant?.orders) {
+      for (const o of remoteTenant.orders) map.set(o.id, o);
+    }
+    return Array.from(map.values()).sort(
+      (a, b) => new Date(b.created_at).getTime() - new Date(a.created_at).getTime()
+    );
+  }, [orders, remoteTenant]);
+
   if (redirecting) {
     return null;
   }
@@ -413,6 +455,11 @@ export default function QrOrderingPage() {
     const ord = createOrder({
       source: "qr",
       order_type: orderType,
+      organization_id: effectiveOrg.id,
+      outlet_id: effectiveOutlet.id,
+      cgst_rate: effectiveOutlet.cgst_rate,
+      sgst_rate: effectiveOutlet.sgst_rate,
+      tax_inclusive: effectiveOutlet.tax_inclusive,
       table_id: orderType === "dine_in" ? table.id : null,
       table_number: orderType === "dine_in" ? table.table_number : null,
       customer_name: customer.name.trim() || "QR Table Guest",
@@ -458,6 +505,14 @@ export default function QrOrderingPage() {
       }).catch(() => {});
       addCustomer({ name: customer.name.trim(), phone: customer.phone.trim(), tags: ["QR Guest"] });
     }
+    setRemoteTenant((prev) =>
+      prev
+        ? {
+            ...prev,
+            orders: [ord, ...(prev.orders || []).filter((x) => x.id !== ord.id)],
+          }
+        : prev
+    );
     setConfirmedOrderId(ord.id);
     setTrackingOrderId(ord.id);
     setCart([]);
@@ -496,13 +551,13 @@ export default function QrOrderingPage() {
     router.push("/");
   };
 
-  const orgOrders = orders.filter(
+  const orgOrders = combinedOrders.filter(
     (o) => o.organization_id === effectiveOrg.id || o.organization_id === org.id
   );
   const confirmedOrder =
-    orders.find((o) => o.id === confirmedOrderId) || orgOrders[0];
+    combinedOrders.find((o) => o.id === confirmedOrderId) || orgOrders[0];
   const trackedOrder =
-    orders.find((o) => o.id === trackingOrderId) || orgOrders[0];
+    combinedOrders.find((o) => o.id === trackingOrderId) || orgOrders[0];
 
   return (
     <QrShell
@@ -709,7 +764,7 @@ export default function QrOrderingPage() {
           {screen === "history" && (
             <OrderHistoryScreen
               orders={orgOrders}
-              menuItems={menuItems}
+              menuItems={effectiveMenuItems}
               onTrack={(id) => {
                 setTrackingOrderId(id);
                 setScreen("tracking");

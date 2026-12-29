@@ -1,0 +1,479 @@
+export interface LooseOrder {
+  id?: string;
+  organization_id?: string;
+  outlet_id?: string;
+  order_number?: string;
+  invoice_number?: string;
+  source?: string;
+  order_type?: string;
+  table_id?: string | null;
+  table_number?: string | null;
+  status?: string;
+  total_amount?: number;
+  payment_status?: string;
+  payment_method?: string;
+  is_held?: boolean;
+  items?: unknown[];
+  completed_at?: string | null;
+  created_at?: string;
+  updated_at?: string;
+  [k: string]: unknown;
+}
+
+export interface LooseKot {
+  id?: string;
+  organization_id?: string;
+  outlet_id?: string;
+  order_id?: string;
+  order_number?: string;
+  table_number?: string | null;
+  kot_number?: string;
+  station?: string;
+  items?: unknown[];
+  status?: string;
+  created_at?: string;
+  [k: string]: unknown;
+}
+
+export interface LooseLedgerEntry {
+  id?: string;
+  organization_id?: string;
+  outlet_id?: string;
+  order_id?: string;
+  order_number?: string;
+  fee_amount?: number;
+  status?: string;
+  idempotency_key?: string;
+  billed_at?: string;
+  settled_at?: string | null;
+  [k: string]: unknown;
+}
+
+export interface LooseNotification {
+  id?: string;
+  title?: string;
+  message?: string;
+  target_role?: string;
+  phone?: string;
+  type?: string;
+  is_read?: boolean;
+  created_at?: string;
+  [k: string]: unknown;
+}
+
+export interface LooseTable {
+  id?: string;
+  status?: string;
+  [k: string]: unknown;
+}
+
+export interface LooseEntity {
+  id?: string;
+  created_at?: string;
+  reply?: string | null;
+  [k: string]: unknown;
+}
+
+export type TenantStateBlob = Record<string, unknown>;
+
+const ORDER_STATUS_RANK: Record<string, number> = {
+  new: 1,
+  accepted: 2,
+  preparing: 3,
+  ready: 4,
+  served: 5,
+  completed: 6,
+  cancelled: 7,
+  refunded: 8,
+};
+
+const PAYMENT_STATUS_RANK: Record<string, number> = {
+  unpaid: 0,
+  partial: 1,
+  paid: 2,
+  refunded: 3,
+};
+
+const KOT_STATUS_RANK: Record<string, number> = {
+  new: 1,
+  preparing: 2,
+  ready: 3,
+};
+
+const LEDGER_STATUS_RANK: Record<string, number> = {
+  charged: 1,
+  credited: 2,
+  settled: 3,
+};
+
+function toMs(iso?: string | null): number {
+  if (!iso) return 0;
+  const parsed = Date.parse(iso);
+  return Number.isFinite(parsed) ? parsed : 0;
+}
+
+export function buildInvoiceNumber(order: LooseOrder): string {
+  if (order.invoice_number) return String(order.invoice_number);
+  const datePart = new Date(toMs(order.created_at) || Date.now())
+    .toISOString()
+    .slice(0, 10)
+    .replace(/-/g, "");
+  const suffix =
+    String(order.order_number || order.id || "100")
+      .replace(/[^A-Za-z0-9]/g, "")
+      .slice(-6) || "100";
+  return `INV-${datePart}-${suffix}`;
+}
+
+function mergeOrderPair(a: LooseOrder, b: LooseOrder): LooseOrder {
+  const aTime = toMs(a.updated_at || a.created_at);
+  const bTime = toMs(b.updated_at || b.created_at);
+  const aRank = ORDER_STATUS_RANK[String(a.status || "")] || 0;
+  const bRank = ORDER_STATUS_RANK[String(b.status || "")] || 0;
+  const aPayRank = PAYMENT_STATUS_RANK[String(a.payment_status || "unpaid")] || 0;
+  const bPayRank = PAYMENT_STATUS_RANK[String(b.payment_status || "unpaid")] || 0;
+
+  const primary = bTime > aTime ? b : aTime > bTime ? a : bRank >= aRank ? b : a;
+  const bestStatus = bRank > aRank ? b.status : a.status;
+  const bestPaymentStatus = bPayRank > aPayRank ? b.payment_status : a.payment_status;
+
+  return {
+    ...primary,
+    status: primary === b && bTime > aTime && bRank === aRank ? b.status : bestStatus,
+    payment_status: bestPaymentStatus,
+    invoice_number: a.invoice_number || b.invoice_number || buildInvoiceNumber(primary),
+    completed_at: a.completed_at || b.completed_at || null,
+  };
+}
+
+function ensureLedgerIntegrity(
+  orders: LooseOrder[],
+  existingLedger: LooseLedgerEntry[]
+): LooseLedgerEntry[] {
+  const byKey = new Map<string, LooseLedgerEntry>();
+  for (const entry of existingLedger) {
+    if (!entry) continue;
+    const key = String(entry.idempotency_key || entry.id || "");
+    if (!key) continue;
+    const prev = byKey.get(key);
+    if (!prev) {
+      byKey.set(key, entry);
+      continue;
+    }
+    const prevRank = LEDGER_STATUS_RANK[String(prev.status || "charged")] || 1;
+    const curRank = LEDGER_STATUS_RANK[String(entry.status || "charged")] || 1;
+    if (curRank >= prevRank) {
+      byKey.set(key, {
+        ...prev,
+        ...entry,
+        status: curRank >= prevRank ? entry.status : prev.status,
+        settled_at: entry.settled_at || prev.settled_at || null,
+      });
+    }
+  }
+
+  for (const ord of orders) {
+    if (!ord?.id || ord.is_held) continue;
+    const items = Array.isArray(ord.items) ? ord.items : [];
+    if (items.length === 0) continue;
+    const idempKey = `order_fee_${ord.id}`;
+    if (!byKey.has(idempKey)) {
+      byKey.set(idempKey, {
+        id: `fee-${ord.id}`,
+        organization_id: ord.organization_id || "",
+        outlet_id: ord.outlet_id || "",
+        order_id: ord.id,
+        order_number: ord.order_number || "ORD",
+        fee_amount: 1,
+        status: "charged",
+        idempotency_key: idempKey,
+        billed_at: ord.created_at || new Date().toISOString(),
+      });
+    }
+  }
+
+  return Array.from(byKey.values()).sort(
+    (a, b) => toMs(b.billed_at) - toMs(a.billed_at)
+  );
+}
+
+/**
+ * Merges a dashboard state write on top of the latest server state so
+ * concurrent QR/POS orders, KOTs, notifications, and ₹1 ledger fees
+ * written milliseconds earlier are NEVER overwritten.
+ */
+export function mergeTenantStateForDashboardWrite(
+  serverState: TenantStateBlob | null,
+  clientState: TenantStateBlob
+): TenantStateBlob {
+  if (!serverState || typeof serverState !== "object") {
+    const clientOrders = Array.isArray(clientState.orders)
+      ? (clientState.orders as LooseOrder[])
+      : [];
+    const clientLedger = Array.isArray(clientState.ledger)
+      ? (clientState.ledger as LooseLedgerEntry[])
+      : [];
+    return {
+      ...clientState,
+      ledger: ensureLedgerIntegrity(clientOrders, clientLedger),
+    };
+  }
+
+  const serverOrders = Array.isArray(serverState.orders)
+    ? (serverState.orders as LooseOrder[])
+    : [];
+  const clientOrders = Array.isArray(clientState.orders)
+    ? (clientState.orders as LooseOrder[])
+    : [];
+
+  const clientOrderIds = new Set(
+    clientOrders.map((o) => String(o?.id || "")).filter(Boolean)
+  );
+  const orderMap = new Map<string, LooseOrder>();
+  for (const o of serverOrders) {
+    if (o?.id) orderMap.set(o.id, o);
+  }
+  for (const o of clientOrders) {
+    if (!o?.id) continue;
+    const prev = orderMap.get(o.id);
+    orderMap.set(o.id, prev ? mergeOrderPair(prev, o) : o);
+  }
+  const mergedOrders = Array.from(orderMap.values()).sort(
+    (a, b) => toMs(b.created_at) - toMs(a.created_at)
+  );
+
+  // Merge KOTs monotonically
+  const serverKots = Array.isArray(serverState.kots)
+    ? (serverState.kots as LooseKot[])
+    : [];
+  const clientKots = Array.isArray(clientState.kots)
+    ? (clientState.kots as LooseKot[])
+    : [];
+  const kotMap = new Map<string, LooseKot>();
+  for (const k of [...serverKots, ...clientKots]) {
+    if (!k?.id && !k?.order_id) continue;
+    const key = String(k.order_id || k.id);
+    const prev = kotMap.get(key);
+    if (!prev) {
+      kotMap.set(key, k);
+    } else {
+      const prevRank = KOT_STATUS_RANK[String(prev.status || "new")] || 1;
+      const curRank = KOT_STATUS_RANK[String(k.status || "new")] || 1;
+      kotMap.set(key, curRank >= prevRank ? { ...prev, ...k } : prev);
+    }
+  }
+  const mergedKots = Array.from(kotMap.values()).sort(
+    (a, b) => toMs(b.created_at) - toMs(a.created_at)
+  );
+
+  // Merge Ledger monotonically and guarantee 100% ₹1/order integrity
+  const serverLedger = Array.isArray(serverState.ledger)
+    ? (serverState.ledger as LooseLedgerEntry[])
+    : [];
+  const clientLedger = Array.isArray(clientState.ledger)
+    ? (clientState.ledger as LooseLedgerEntry[])
+    : [];
+  const mergedLedger = ensureLedgerIntegrity(mergedOrders, [
+    ...serverLedger,
+    ...clientLedger,
+  ]);
+
+  // Merge Notifications monotonically (keep read sticky, cap to 200 recent)
+  const serverNotifs = Array.isArray(serverState.notifications)
+    ? (serverState.notifications as LooseNotification[])
+    : [];
+  const clientNotifs = Array.isArray(clientState.notifications)
+    ? (clientState.notifications as LooseNotification[])
+    : [];
+  const notifMap = new Map<string, LooseNotification>();
+  for (const n of [...serverNotifs, ...clientNotifs]) {
+    if (!n?.id) continue;
+    const prev = notifMap.get(n.id);
+    notifMap.set(
+      n.id,
+      prev
+        ? { ...prev, ...n, is_read: Boolean(prev.is_read || n.is_read) }
+        : n
+    );
+  }
+  const mergedNotifs = Array.from(notifMap.values())
+    .sort((a, b) => toMs(b.created_at) - toMs(a.created_at))
+    .slice(0, 200);
+
+  // Preserve occupied table status for brand-new server-only live orders
+  const newServerOccupiedTableIds = new Set<string>();
+  for (const o of serverOrders) {
+    if (
+      o?.id &&
+      !clientOrderIds.has(o.id) &&
+      o.table_id &&
+      o.status !== "completed" &&
+      o.status !== "cancelled" &&
+      o.status !== "refunded"
+    ) {
+      newServerOccupiedTableIds.add(String(o.table_id));
+    }
+  }
+  const baseTables = Array.isArray(clientState.tables)
+    ? (clientState.tables as LooseTable[])
+    : Array.isArray(serverState.tables)
+    ? (serverState.tables as LooseTable[])
+    : [];
+  const mergedTables =
+    newServerOccupiedTableIds.size > 0
+      ? baseTables.map((t) =>
+          t?.id && newServerOccupiedTableIds.has(String(t.id))
+            ? { ...t, status: "occupied" }
+            : t
+        )
+      : baseTables;
+
+  // Union customers & reviews by id so concurrent QR customer registrations/reviews never vanish
+  const mergeById = (srv: unknown, cli: unknown): LooseEntity[] => {
+    const map = new Map<string, LooseEntity>();
+    if (Array.isArray(srv)) {
+      for (const item of srv as LooseEntity[]) {
+        if (item?.id) map.set(item.id, item);
+      }
+    }
+    if (Array.isArray(cli)) {
+      for (const item of cli as LooseEntity[]) {
+        if (!item?.id) continue;
+        const prev = map.get(item.id);
+        map.set(item.id, prev ? { ...prev, ...item } : item);
+      }
+    }
+    return Array.from(map.values());
+  };
+
+  return {
+    ...clientState,
+    orders: mergedOrders,
+    kots: mergedKots,
+    ledger: mergedLedger,
+    notifications: mergedNotifs,
+    tables: mergedTables,
+    customers: mergeById(serverState.customers, clientState.customers),
+    reviews: mergeById(serverState.reviews, clientState.reviews),
+  };
+}
+
+/**
+ * Idempotently appends an incoming live order + KOT + table occupancy + notification
+ * + ₹1 ledger entry onto the current tenant state without overwriting concurrent orders.
+ */
+export function appendLiveOrderToState(
+  currentState: TenantStateBlob,
+  order: LooseOrder,
+  kot?: LooseKot | null
+): {
+  nextState: TenantStateBlob;
+  kotNumber: string;
+} {
+  const prevOrders = Array.isArray(currentState.orders)
+    ? (currentState.orders as LooseOrder[])
+    : [];
+  const prevKots = Array.isArray(currentState.kots)
+    ? (currentState.kots as LooseKot[])
+    : [];
+  const prevTables = Array.isArray(currentState.tables)
+    ? (currentState.tables as LooseTable[])
+    : [];
+  const prevNotifs = Array.isArray(currentState.notifications)
+    ? (currentState.notifications as LooseNotification[])
+    : [];
+  const prevLedger = Array.isArray(currentState.ledger)
+    ? (currentState.ledger as LooseLedgerEntry[])
+    : [];
+
+  const stateOrgId = (currentState.org as { id?: string } | undefined)?.id;
+  const stateOutletId = currentState.activeOutletId
+    ? String(currentState.activeOutletId)
+    : undefined;
+
+  const enrichedOrder: LooseOrder = {
+    ...order,
+    organization_id: stateOrgId || order.organization_id || "",
+    outlet_id: stateOutletId || order.outlet_id || "",
+    invoice_number: buildInvoiceNumber(order),
+  };
+
+  const existingOrderIdx = prevOrders.findIndex((o) => o?.id === enrichedOrder.id);
+  const nextOrders =
+    existingOrderIdx >= 0
+      ? prevOrders.map((o, idx) =>
+          idx === existingOrderIdx ? mergeOrderPair(o, enrichedOrder) : o
+        )
+      : [enrichedOrder, ...prevOrders];
+
+  const kotTicket: LooseKot = kot
+    ? { ...kot }
+    : {
+        id: `kot-${enrichedOrder.id}`,
+        organization_id: enrichedOrder.organization_id || "",
+        outlet_id: enrichedOrder.outlet_id || "",
+        order_id: enrichedOrder.id,
+        order_number: enrichedOrder.order_number || "ORD",
+        table_number: enrichedOrder.table_number || null,
+        kot_number: `KOT-${101 + prevKots.length}`,
+        station: "Main Kitchen",
+        items: Array.isArray(enrichedOrder.items)
+          ? (
+              enrichedOrder.items as {
+                name: string;
+                quantity: number;
+                variant_name?: string;
+                special_instructions?: string;
+              }[]
+            ).map((i) => ({
+              name: i.name,
+              quantity: i.quantity,
+              variant_name: i.variant_name,
+              special_instructions: i.special_instructions,
+            }))
+          : [],
+        status: "new",
+        created_at: enrichedOrder.created_at || new Date().toISOString(),
+      };
+
+  const kotExists = prevKots.some(
+    (k) => k?.id === kotTicket.id || (enrichedOrder.id && k?.order_id === enrichedOrder.id)
+  );
+  const nextKots = kotExists ? prevKots : [kotTicket, ...prevKots];
+
+  const nextLedger = ensureLedgerIntegrity(nextOrders, prevLedger);
+
+  const nextTables = enrichedOrder.table_id
+    ? prevTables.map((t) =>
+        t?.id === enrichedOrder.table_id ? { ...t, status: "occupied" } : t
+      )
+    : prevTables;
+
+  const notif: LooseNotification = {
+    id: `notif-live-${enrichedOrder.id}`,
+    title: `New ${String(enrichedOrder.source || "QR").toUpperCase()} Order`,
+    message: `${enrichedOrder.order_number || "Order"} (${
+      enrichedOrder.table_number
+        ? `Table ${enrichedOrder.table_number}`
+        : enrichedOrder.order_type || "Dine-In"
+    }) — ₹${enrichedOrder.total_amount ?? 0}`,
+    target_role: "all",
+    type: "info",
+    created_at: enrichedOrder.created_at || new Date().toISOString(),
+    is_read: false,
+  };
+  const notifExists = prevNotifs.some((n) => n?.id === notif.id);
+  const nextNotifs = notifExists ? prevNotifs : [notif, ...prevNotifs].slice(0, 200);
+
+  return {
+    nextState: {
+      ...currentState,
+      orders: nextOrders,
+      kots: nextKots,
+      tables: nextTables,
+      notifications: nextNotifs,
+      ledger: nextLedger,
+    },
+    kotNumber: String(kotTicket.kot_number || "KOT"),
+  };
+}

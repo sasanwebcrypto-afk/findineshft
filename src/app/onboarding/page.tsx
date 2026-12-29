@@ -26,6 +26,7 @@ export default function OnboardingPage() {
   const {
     org,
     activeOutlet,
+    categories,
     updateOrg,
     updateOutlet,
     addCategory,
@@ -36,7 +37,7 @@ export default function OnboardingPage() {
   } = useDineos();
 
   const [step, setStep] = useState<number>(Math.min(org.onboarding_step || 1, 12));
-  const [ownerName, setOwnerName] = useState("Kabir Malhotra");
+  const [ownerName, setOwnerName] = useState("");
   const [restName, setRestName] = useState(org.name);
   const [outletName, setOutletName] = useState(activeOutlet.name);
   const [outletCity, setOutletCity] = useState(activeOutlet.city);
@@ -83,7 +84,8 @@ export default function OnboardingPage() {
       }
       if (step === 7 && prodName.trim()) {
         addMenuItem({
-          category_id: "cat-1",
+          category_id:
+            categories[categories.length - 1]?.id || categories[0]?.id || "cat-1",
           name: prodName.trim(),
           price: Number(prodPrice) || 200,
           cost_price: 60,

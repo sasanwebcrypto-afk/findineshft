@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { hashPassword, getAccountDb, upsertAccountDb } from "@/lib/authStore";
-import { listAdminTenantsDb } from "@/lib/tenantAdminStore";
+import { findAdminTenantDb } from "@/lib/tenantAdminStore";
 import { getSupabaseAdmin } from "@/lib/supabase/admin";
 import {
   SESSION_COOKIE_NAME,
@@ -14,17 +14,21 @@ export async function GET(req: NextRequest) {
   if (!session) {
     return NextResponse.json({ authenticated: false }, { status: 200 });
   }
-  const tenants = await listAdminTenantsDb();
   const sEmail = session.email.toLowerCase();
   const sCode = (session.tenant_code || "").toUpperCase();
-  const matchedTenant = tenants.find((t) => t.email.toLowerCase() === sEmail);
-  if (matchedTenant?.blocked) {
+  const matchedTenant = await findAdminTenantDb({
+    email: sEmail,
+    tenant_code: sCode,
+  });
+  if (matchedTenant?.blocked && matchedTenant.email.toLowerCase() === sEmail) {
     return NextResponse.json({ authenticated: false, blocked: true }, { status: 403 });
   }
 
   // Always preserve Owner role when logged in with the registered workspace email
   const isOwnerEmail = Boolean(
-    matchedTenant && (!sCode || matchedTenant.tenant_code.toUpperCase() === sCode)
+    matchedTenant &&
+      matchedTenant.email.toLowerCase() === sEmail &&
+      (!sCode || matchedTenant.tenant_code.toUpperCase() === sCode)
   );
   if (isOwnerEmail && session.role !== "owner") {
     const resolvedCode = sCode || matchedTenant!.tenant_code.toUpperCase();
@@ -57,11 +61,8 @@ export async function POST(req: NextRequest) {
       );
     }
 
-    const tenants = await listAdminTenantsDb();
-    const blockedTenant = tenants.find(
-      (t) => t.email.toLowerCase() === cleanEmail && t.blocked
-    );
-    if (blockedTenant) {
+    const matchedByEmail = await findAdminTenantDb({ email: cleanEmail });
+    if (matchedByEmail?.blocked && matchedByEmail.email.toLowerCase() === cleanEmail) {
       return NextResponse.json(
         {
           ok: false,
@@ -92,12 +93,13 @@ export async function POST(req: NextRequest) {
       let resolvedRestName = rec.restName;
       let resolvedRole = rec.role || "owner";
 
-      const ownerTenant = tenants.find(
-        (t) =>
-          t.email.toLowerCase() === cleanEmail &&
-          (!resolvedTenantCode ||
-            t.tenant_code.toUpperCase() === resolvedTenantCode.toUpperCase())
-      );
+      const ownerTenant =
+        matchedByEmail &&
+        matchedByEmail.email.toLowerCase() === cleanEmail &&
+        (!resolvedTenantCode ||
+          matchedByEmail.tenant_code.toUpperCase() === resolvedTenantCode.toUpperCase())
+          ? matchedByEmail
+          : null;
       if (ownerTenant) {
         resolvedTenantCode = resolvedTenantCode || ownerTenant.tenant_code;
         resolvedRole = "owner";

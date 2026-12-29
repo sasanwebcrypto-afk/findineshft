@@ -37,6 +37,11 @@ import { createClient, isSupabaseConfigured } from "@/lib/supabase/client";
 export interface CreateOrderInput {
   source: OrderSource;
   order_type: OrderType;
+  organization_id?: string;
+  outlet_id?: string;
+  cgst_rate?: number;
+  sgst_rate?: number;
+  tax_inclusive?: boolean;
   table_id?: string | null;
   table_number?: string | null;
   customer_id?: string | null;
@@ -334,6 +339,8 @@ const DineosContext = createContext<DineosContextValue | null>(null);
 export function DineosProvider({ children }: { children: React.ReactNode }) {
   const [state, setState] = useState<DineosState>(getInitialState);
   const stateRef = useRef<DineosState>(state);
+  const lastRemoteStateRef = useRef<DineosState | null>(null);
+  const remoteEtagRef = useRef<string>("");
   const [hydrated, setHydrated] = useState(false);
 
   useEffect(() => {
@@ -377,10 +384,17 @@ export function DineosProvider({ children }: { children: React.ReactNode }) {
       fetch(`/api/tenant-state?tenant_code=${encodeURIComponent(codeToLoad)}`, {
         cache: "no-store",
       })
-        .then((r) => (r.ok ? r.json().catch(() => null) : null))
+        .then(async (r) => {
+          if (!r.ok) return null;
+          const et = r.headers.get("etag");
+          if (et) remoteEtagRef.current = et;
+          return r.json().catch(() => null);
+        })
         .then((d) => {
           if (!cancelled && d?.found && d?.state?.org?.id) {
-            setState(d.state as DineosState);
+            const remoteState = d.state as DineosState;
+            lastRemoteStateRef.current = remoteState;
+            setState(remoteState);
           }
         })
         .catch(() => {});
@@ -427,26 +441,35 @@ export function DineosProvider({ children }: { children: React.ReactNode }) {
     if (!hydrated) return;
     const code = state.org?.tenant_code;
     if (!code || code === "FN-000000") return;
+    const isRemoteSynced = state === lastRemoteStateRef.current;
     try {
       localStorage.setItem(ACTIVE_TENANT_KEY, code);
       localStorage.setItem(stateKeyFor(code), JSON.stringify(state));
-      const ch = new BroadcastChannel("dineos_realtime");
-      ch.postMessage({ type: "SYNC", payload: state });
-      ch.close();
+      if (!isRemoteSynced) {
+        const ch = new BroadcastChannel("dineos_realtime");
+        ch.postMessage({ type: "SYNC", payload: state });
+        ch.close();
+      }
     } catch {
       // ignore
     }
+    if (isRemoteSynced) return;
     const timer = setTimeout(() => {
       fetch("/api/tenant-state", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ tenant_code: code, state }),
-      }).catch(() => {});
+      })
+        .then((r) => {
+          const et = r.headers.get("etag");
+          if (et) remoteEtagRef.current = et;
+        })
+        .catch(() => {});
     }, 450);
     return () => clearTimeout(timer);
   }, [state, hydrated]);
 
-  // Cross-device real-time sync poll (only runs on /dashboard or /qr pages, never public marketing pages)
+  // Cross-device real-time sync poll (runs only on /dashboard; /qr/* manages its own single poll)
   useEffect(() => {
     if (!hydrated) return;
     const code = state.org?.tenant_code;
@@ -459,14 +482,23 @@ export function DineosProvider({ children }: { children: React.ReactNode }) {
       if (typeof window === "undefined" || typeof document === "undefined") return;
       if (document.visibilityState !== "visible") return;
       const p = window.location.pathname;
-      if (!p.startsWith("/dashboard") && !p.startsWith("/qr")) return;
+      if (!p.startsWith("/dashboard")) return;
       if (inFlight) return;
 
       inFlight = true;
       fetch(`/api/tenant-state?tenant_code=${encodeURIComponent(code)}`, {
         cache: "no-store",
+        headers: remoteEtagRef.current
+          ? { "If-None-Match": remoteEtagRef.current }
+          : undefined,
       })
-        .then((r) => r.json())
+        .then(async (r) => {
+          if (r.status === 304) return null;
+          const et = r.headers.get("etag");
+          if (et) remoteEtagRef.current = et;
+          if (!r.ok) return null;
+          return r.json().catch(() => null);
+        })
         .then((d) => {
           if (cancelled || !d?.found || !d?.state?.org?.id) return;
           const remote = d.state as DineosState;
@@ -476,26 +508,32 @@ export function DineosProvider({ children }: { children: React.ReactNode }) {
               prev.kots.length === (remote.kots?.length || 0) &&
               prev.orders.length === (remote.orders?.length || 0) &&
               prev.ledger.length === (remote.ledger?.length || 0) &&
+              prev.customers.length === (remote.customers?.length || 0) &&
+              prev.reviews.length === (remote.reviews?.length || 0) &&
               prev.kots.map((k) => k.status).join(",") ===
                 (remote.kots || []).map((k) => k.status).join(",") &&
-              prev.orders.map((o) => o.status).join(",") ===
-                (remote.orders || []).map((o) => o.status).join(",");
+              prev.orders.map((o) => `${o.status}:${o.payment_status}`).join(",") ===
+                (remote.orders || []).map((o) => `${o.status}:${o.payment_status}`).join(",");
             if (sameCounts) return prev;
-            return {
+            const syncedState: DineosState = {
               ...prev,
               orders: remote.orders || prev.orders,
               kots: remote.kots || prev.kots,
               notifications: remote.notifications || prev.notifications,
               tables: remote.tables || prev.tables,
               ledger: remote.ledger || prev.ledger,
+              customers: remote.customers || prev.customers,
+              reviews: remote.reviews || prev.reviews,
             };
+            lastRemoteStateRef.current = syncedState;
+            return syncedState;
           });
         })
         .catch(() => {})
         .finally(() => {
           inFlight = false;
         });
-    }, 2500);
+    }, 3000);
 
     return () => {
       cancelled = true;
@@ -509,7 +547,9 @@ export function DineosProvider({ children }: { children: React.ReactNode }) {
       ch = new BroadcastChannel("dineos_realtime");
       ch.onmessage = (e) => {
         if (e.data?.type === "SYNC" && e.data?.payload) {
-          setState(e.data.payload);
+          const synced = e.data.payload as DineosState;
+          lastRemoteStateRef.current = synced;
+          setState(synced);
         }
       };
     } catch {
@@ -860,24 +900,44 @@ export function DineosProvider({ children }: { children: React.ReactNode }) {
 
   const createOrder = useCallback((input: CreateOrderInput): Order => {
     const snap = stateRef.current;
-    const orderId = `ord-${Date.now()}`;
-    const outlet = snap.outlets.find((o) => o.id === snap.activeOutletId) || snap.outlets[0];
-    const orderNum = `ORD-${1003 + snap.orders.length}`;
+    const uid = Math.random().toString(36).slice(2, 7);
+    const ts = Date.now();
+    const orderId = `ord-${ts}-${uid}`;
+    const baseOutlet =
+      snap.outlets.find((o) => o.id === (input.outlet_id || snap.activeOutletId)) ||
+      snap.outlets[0];
+    const effectiveTaxInclusive =
+      input.tax_inclusive !== undefined ? input.tax_inclusive : baseOutlet.tax_inclusive;
+    const effectiveCgstRate =
+      input.cgst_rate !== undefined ? input.cgst_rate : baseOutlet.cgst_rate;
+    const effectiveSgstRate =
+      input.sgst_rate !== undefined ? input.sgst_rate : baseOutlet.sgst_rate;
+    const effectiveOrgId = input.organization_id || snap.org.id;
+    const effectiveOutletId = input.outlet_id || baseOutlet.id;
+
+    const orderNum =
+      input.source === "qr"
+        ? `QR-${String(ts).slice(-4)}${Math.floor(10 + Math.random() * 89)}`
+        : `ORD-${1003 + snap.orders.length}`;
     const invoiceNum = `INV-${new Date().toISOString().slice(0, 10).replace(/-/g, "")}-${
       orderNum.replace(/[^A-Za-z0-9]/g, "")
     }`;
     const subtotal = input.items.reduce((acc, it) => acc + it.total_price, 0);
     const discount = Math.min(input.discount_amount || 0, subtotal);
     const taxable = Math.max(0, subtotal - discount);
-    const cgst = outlet.tax_inclusive ? 0 : Number(((taxable * outlet.cgst_rate) / 100).toFixed(2));
-    const sgst = outlet.tax_inclusive ? 0 : Number(((taxable * outlet.sgst_rate) / 100).toFixed(2));
+    const cgst = effectiveTaxInclusive
+      ? 0
+      : Number(((taxable * effectiveCgstRate) / 100).toFixed(2));
+    const sgst = effectiveTaxInclusive
+      ? 0
+      : Number(((taxable * effectiveSgstRate) / 100).toFixed(2));
     const total = Number((taxable + cgst + sgst).toFixed(2));
     const now = new Date().toISOString();
 
     const createdOrder: Order = {
       id: orderId,
-      organization_id: snap.org.id,
-      outlet_id: outlet.id,
+      organization_id: effectiveOrgId,
+      outlet_id: effectiveOutletId,
       order_number: orderNum,
       invoice_number: invoiceNum,
       source: input.source,
@@ -900,7 +960,7 @@ export function DineosProvider({ children }: { children: React.ReactNode }) {
       is_held: Boolean(input.is_held),
       items: input.items.map((it, idx) => ({
         ...it,
-        id: `oi-${Date.now()}-${idx}`,
+        id: `oi-${ts}-${uid}-${idx}`,
         order_id: orderId,
       })),
       created_at: now,
@@ -911,9 +971,9 @@ export function DineosProvider({ children }: { children: React.ReactNode }) {
       const newKot: KotTicket | null = input.is_held
         ? null
         : {
-            id: `kot-${Date.now()}`,
-            organization_id: s.org.id,
-            outlet_id: outlet.id,
+            id: `kot-${ts}-${uid}`,
+            organization_id: effectiveOrgId || s.org.id,
+            outlet_id: effectiveOutletId,
             order_id: orderId,
             order_number: orderNum,
             table_number: input.table_number || null,
@@ -947,9 +1007,9 @@ export function DineosProvider({ children }: { children: React.ReactNode }) {
       const newLedgerEntry =
         !input.is_held && hasItems
           ? {
-              id: `fee-${Date.now()}`,
-              organization_id: s.org.id,
-              outlet_id: outlet.id,
+              id: `fee-${orderId}`,
+              organization_id: effectiveOrgId || s.org.id,
+              outlet_id: effectiveOutletId,
               order_id: orderId,
               order_number: orderNum,
               fee_amount: 1,
@@ -981,7 +1041,7 @@ export function DineosProvider({ children }: { children: React.ReactNode }) {
         ledger: newLedgerEntry ? [newLedgerEntry, ...s.ledger] : s.ledger,
         notifications: [
           {
-            id: `notif-${Date.now()}`,
+            id: `notif-${ts}-${uid}`,
             title: `New ${input.source.toUpperCase()} Order`,
             message: `${orderNum} (${input.table_number || input.order_type}) — ₹${total}`,
             target_role: "all",

@@ -54,16 +54,39 @@ export async function GET(req: NextRequest) {
   const sb = getSupabaseAdmin();
   if (sb) {
     try {
-      const { data } = await sb
-        .from("findine_payment_tx")
-        .select("*")
-        .order("created_at", { ascending: false })
-        .limit(500);
-      if (Array.isArray(data) && data.length > 0) {
-        all = data as YoupiTransaction[];
+      if (txId) {
+        const { data } = await sb
+          .from("findine_payment_tx")
+          .select("*")
+          .eq("id", txId)
+          .limit(1)
+          .maybeSingle();
+        if (data) {
+          return NextResponse.json({
+            found: true,
+            transaction: data as YoupiTransaction,
+          });
+        }
+      } else if (orgId || tenantCode) {
+        const safeOrg = orgId.replace(/[^a-zA-Z0-9_-]/g, "");
+        const safeCode = tenantCode.replace(/[^a-zA-Z0-9_-]/g, "");
+        let query = sb.from("findine_payment_tx").select("*");
+        if (safeOrg && safeCode) {
+          query = query.or(`org_id.eq."${safeOrg}",tenant_code.eq."${safeCode}"`);
+        } else if (safeOrg) {
+          query = query.eq("org_id", safeOrg);
+        } else if (safeCode) {
+          query = query.eq("tenant_code", safeCode);
+        }
+        const { data } = await query
+          .order("created_at", { ascending: false })
+          .limit(500);
+        if (Array.isArray(data)) {
+          all = data as YoupiTransaction[];
+        }
       }
     } catch {
-      // fallback
+      // fallback to tmpdir store
     }
   }
 

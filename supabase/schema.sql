@@ -412,3 +412,142 @@ ALTER TABLE notifications ENABLE ROW LEVEL SECURITY;
 ALTER PUBLICATION supabase_realtime ADD TABLE orders;
 ALTER PUBLICATION supabase_realtime ADD TABLE kot_tickets;
 ALTER PUBLICATION supabase_realtime ADD TABLE dining_tables;
+
+-- 9. FINDINE HIGH-THROUGHPUT RUNTIME TABLES & PRODUCTION INDEXES
+CREATE TABLE IF NOT EXISTS findine_tenant_states (
+  tenant_code TEXT PRIMARY KEY,
+  state JSONB NOT NULL DEFAULT '{}'::jsonb,
+  updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+CREATE INDEX IF NOT EXISTS idx_findine_tenant_states_updated_at
+  ON findine_tenant_states (updated_at DESC);
+
+CREATE TABLE IF NOT EXISTS findine_menus (
+  org_id TEXT PRIMARY KEY,
+  org_name TEXT,
+  tenant_code TEXT,
+  qr_tokens JSONB NOT NULL DEFAULT '[]'::jsonb,
+  categories JSONB NOT NULL DEFAULT '[]'::jsonb,
+  menu_items JSONB NOT NULL DEFAULT '[]'::jsonb,
+  addons JSONB NOT NULL DEFAULT '[]'::jsonb,
+  updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+CREATE INDEX IF NOT EXISTS idx_findine_menus_tenant_code
+  ON findine_menus (tenant_code);
+CREATE INDEX IF NOT EXISTS idx_findine_menus_qr_tokens_gin
+  ON findine_menus USING GIN (qr_tokens);
+CREATE INDEX IF NOT EXISTS idx_findine_menus_updated_at
+  ON findine_menus (updated_at DESC);
+
+CREATE TABLE IF NOT EXISTS findine_accounts (
+  email TEXT PRIMARY KEY,
+  password_hash TEXT NOT NULL,
+  owner_name TEXT,
+  rest_name TEXT,
+  org_id TEXT,
+  tenant_code TEXT,
+  role TEXT DEFAULT 'owner',
+  city TEXT,
+  phone TEXT,
+  verified BOOLEAN DEFAULT FALSE,
+  verification_code TEXT,
+  verification_expires_at TIMESTAMPTZ,
+  reset_token TEXT,
+  reset_expires_at TIMESTAMPTZ,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+CREATE INDEX IF NOT EXISTS idx_findine_accounts_tenant_code
+  ON findine_accounts (tenant_code);
+CREATE INDEX IF NOT EXISTS idx_findine_accounts_reset_token
+  ON findine_accounts (reset_token) WHERE reset_token IS NOT NULL;
+
+CREATE TABLE IF NOT EXISTS findine_admin_tenants (
+  id TEXT PRIMARY KEY,
+  tenant_code TEXT NOT NULL,
+  restaurant_name TEXT NOT NULL,
+  owner_name TEXT NOT NULL,
+  email TEXT NOT NULL,
+  phone TEXT DEFAULT '',
+  city TEXT DEFAULT '',
+  blocked BOOLEAN NOT NULL DEFAULT FALSE,
+  blocked_at TIMESTAMPTZ,
+  total_orders INTEGER NOT NULL DEFAULT 0,
+  settled_income NUMERIC(12,2) NOT NULL DEFAULT 0,
+  pending_payment NUMERIC(12,2) NOT NULL DEFAULT 0,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+  last_active_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+CREATE INDEX IF NOT EXISTS idx_findine_admin_tenants_email
+  ON findine_admin_tenants (LOWER(email));
+CREATE INDEX IF NOT EXISTS idx_findine_admin_tenants_code
+  ON findine_admin_tenants (tenant_code);
+
+CREATE TABLE IF NOT EXISTS findine_payment_configs (
+  org_id TEXT PRIMARY KEY,
+  tenant_code TEXT,
+  qr_tokens JSONB DEFAULT '[]'::jsonb,
+  provider TEXT NOT NULL DEFAULT 'youpi_pg',
+  enabled BOOLEAN NOT NULL DEFAULT TRUE,
+  upi_vpa TEXT NOT NULL,
+  merchant_name TEXT NOT NULL,
+  youpi_api_url TEXT,
+  youpi_merchant_id TEXT,
+  youpi_api_key TEXT,
+  youpi_webhook_secret TEXT,
+  updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+CREATE INDEX IF NOT EXISTS idx_findine_payment_configs_code
+  ON findine_payment_configs (tenant_code);
+CREATE INDEX IF NOT EXISTS idx_findine_payment_configs_qr_tokens_gin
+  ON findine_payment_configs USING GIN (qr_tokens);
+
+CREATE TABLE IF NOT EXISTS findine_payment_tx (
+  id TEXT PRIMARY KEY,
+  org_id TEXT,
+  tenant_code TEXT,
+  order_ref TEXT,
+  amount NUMERIC(12,2) NOT NULL,
+  upi_vpa TEXT,
+  merchant_name TEXT,
+  upi_uri TEXT,
+  youpi_payment_id TEXT,
+  youpi_checkout_url TEXT,
+  utr TEXT,
+  customer_name TEXT,
+  customer_phone TEXT,
+  status TEXT NOT NULL DEFAULT 'INITIATED',
+  created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+  updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+CREATE INDEX IF NOT EXISTS idx_findine_payment_tx_org_created
+  ON findine_payment_tx (org_id, created_at DESC);
+CREATE INDEX IF NOT EXISTS idx_findine_payment_tx_code_created
+  ON findine_payment_tx (tenant_code, created_at DESC);
+
+CREATE TABLE IF NOT EXISTS findine_ip_sessions (
+  ip TEXT PRIMARY KEY,
+  email TEXT,
+  name TEXT,
+  phone TEXT,
+  role TEXT DEFAULT 'owner',
+  tenant_code TEXT,
+  updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+CREATE INDEX IF NOT EXISTS idx_findine_ip_sessions_phone
+  ON findine_ip_sessions (phone) WHERE phone IS NOT NULL;
+
+CREATE TABLE IF NOT EXISTS findine_queries (
+  id TEXT PRIMARY KEY,
+  name TEXT NOT NULL,
+  email TEXT NOT NULL,
+  phone TEXT DEFAULT '',
+  restaurant TEXT DEFAULT '',
+  subject TEXT DEFAULT 'General Inquiry',
+  message TEXT NOT NULL,
+  status TEXT NOT NULL DEFAULT 'open',
+  admin_reply TEXT,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+  updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+CREATE INDEX IF NOT EXISTS idx_findine_queries_created_at
+  ON findine_queries (created_at DESC);

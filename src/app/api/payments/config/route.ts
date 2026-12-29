@@ -3,8 +3,15 @@ import fs from "fs";
 import path from "path";
 import os from "os";
 import { getSupabaseAdmin } from "@/lib/supabase/admin";
+import {
+  getCached,
+  invalidateCache,
+  setCached,
+  singleFlight,
+} from "@/lib/fastCache";
 
 const CONFIG_FILE = path.join(os.tmpdir(), "findine_payments_config.json");
+const PAY_CFG_CACHE_TTL_MS = 30_000;
 
 export interface PaymentIntegrationConfig {
   org_id: string;
@@ -65,25 +72,62 @@ export async function findPaymentConfigDb(params: {
   tenant_code?: string;
   qr_token?: string;
 }): Promise<PaymentIntegrationConfig | null> {
-  const sb = getSupabaseAdmin();
-  if (sb) {
-    try {
-      const { data } = await sb.from("findine_payment_configs").select("*");
-      if (Array.isArray(data) && data.length > 0) {
-        const list = data as PaymentIntegrationConfig[];
-        const found =
-          (params.qr_token && list.find((c) => c.qr_tokens?.includes(params.qr_token!))) ||
-          (params.org_id && list.find((c) => c.org_id === params.org_id)) ||
-          (params.tenant_code &&
-            list.find((c) => c.tenant_code?.toUpperCase() === params.tenant_code!.toUpperCase())) ||
-          null;
-        if (found) return found;
+  const qrToken = params.qr_token?.trim() || "";
+  const orgId = params.org_id?.trim() || "";
+  const tenantCode = params.tenant_code?.trim().toUpperCase() || "";
+  const cacheKey = `paycfg:${qrToken}:${orgId}:${tenantCode}`;
+  const hit = getCached<PaymentIntegrationConfig | null>(cacheKey);
+  if (hit) return hit.value;
+
+  return singleFlight(`sf:${cacheKey}`, async () => {
+    const sb = getSupabaseAdmin();
+    let found: PaymentIntegrationConfig | null = null;
+
+    if (sb) {
+      try {
+        if (qrToken) {
+          const { data } = await sb
+            .from("findine_payment_configs")
+            .select("*")
+            .contains("qr_tokens", [qrToken])
+            .limit(1)
+            .maybeSingle();
+          if (data) found = data as PaymentIntegrationConfig;
+        }
+        if (!found && orgId) {
+          const { data } = await sb
+            .from("findine_payment_configs")
+            .select("*")
+            .eq("org_id", orgId)
+            .limit(1)
+            .maybeSingle();
+          if (data) found = data as PaymentIntegrationConfig;
+        }
+        if (!found && tenantCode && tenantCode !== "FN-000000") {
+          const { data } = await sb
+            .from("findine_payment_configs")
+            .select("*")
+            .eq("tenant_code", tenantCode)
+            .limit(1)
+            .maybeSingle();
+          if (data) found = data as PaymentIntegrationConfig;
+        }
+      } catch {
+        // fallback to local file
       }
-    } catch {
-      // fallback
     }
-  }
-  return findPaymentConfig(params);
+
+    if (!found) {
+      found = findPaymentConfig({
+        org_id: orgId,
+        tenant_code: tenantCode,
+        qr_token: qrToken,
+      });
+    }
+
+    setCached(cacheKey, found, PAY_CFG_CACHE_TTL_MS);
+    return found;
+  });
 }
 
 export async function GET(req: NextRequest) {
@@ -153,6 +197,7 @@ export async function POST(req: NextRequest) {
       updated_at: new Date().toISOString(),
     };
     writeAllPaymentConfigs(all);
+    invalidateCache("paycfg:", true);
 
     const sb = getSupabaseAdmin();
     if (sb) {

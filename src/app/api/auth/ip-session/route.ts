@@ -2,7 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import fs from "fs";
 import path from "path";
 import os from "os";
-import { listAdminTenantsDb } from "@/lib/tenantAdminStore";
+import { findAdminTenantDb } from "@/lib/tenantAdminStore";
 import { getSupabaseAdmin } from "@/lib/supabase/admin";
 
 export interface IpAuthSession {
@@ -72,15 +72,17 @@ export async function GET(req: NextRequest) {
     }
   }
 
-  if (!sess || sess.email.toLowerCase() === "sasanwebcrypto@gmail.com") {
+  if (
+    !sess ||
+    !sess.email ||
+    sess.role?.startsWith("qr_customer") ||
+    sess.email.toLowerCase() === "sasanwebcrypto@gmail.com"
+  ) {
     return NextResponse.json({ authenticated: false, ip });
   }
 
-  const tenants = await listAdminTenantsDb();
-  const blocked = tenants.some(
-    (t) => t.email.toLowerCase() === sess!.email.toLowerCase() && t.blocked
-  );
-  if (blocked) {
+  const matched = await findAdminTenantDb({ email: sess.email });
+  if (matched?.blocked && matched.email.toLowerCase() === sess.email.toLowerCase()) {
     return NextResponse.json({ authenticated: false, blocked: true, ip });
   }
 

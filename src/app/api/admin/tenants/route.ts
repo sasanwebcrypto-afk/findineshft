@@ -1,42 +1,53 @@
 import { NextRequest, NextResponse } from "next/server";
-import fs from "fs";
-import path from "path";
 import {
+  findAdminTenantDb,
   listAdminTenantsDb,
   upsertAdminTenantDb,
   writeAdminTenantsDb,
 } from "@/lib/tenantAdminStore";
-import { listAccountsDb } from "@/lib/authStore";
+import { getAccountDb, listAccountsDb } from "@/lib/authStore";
 import { readAllPaymentConfigs } from "@/app/api/payments/config/route";
 import { getSupabaseAdmin } from "@/lib/supabase/admin";
-
-function readTenantStatesMap(): Record<
-  string,
-  {
-    outlets?: unknown[];
-    menuItems?: unknown[];
-    orders?: unknown[];
-    customers?: unknown[];
-    tables?: unknown[];
-  }
-> {
-  try {
-    const file = path.join(process.cwd(), ".findine-tenant-states.json");
-    if (!fs.existsSync(file)) return {};
-    return JSON.parse(fs.readFileSync(file, "utf8")) || {};
-  } catch {
-    return {};
-  }
-}
+import { readLocalTenantStates } from "@/lib/tenantStateStore";
 
 export async function GET(req: NextRequest) {
-  const email = req.nextUrl.searchParams.get("email")?.trim().toLowerCase();
-  const code = req.nextUrl.searchParams.get("tenant_code")?.trim().toUpperCase();
-  let tenants = await listAdminTenantsDb();
+  const email = req.nextUrl.searchParams.get("email")?.trim().toLowerCase() || "";
+  const code = req.nextUrl.searchParams.get("tenant_code")?.trim().toUpperCase() || "";
+
+  // Fast single-tenant lookup path used by DashboardShell on every page load (zero full-table scans)
+  if (email || code) {
+    let match = await findAdminTenantDb({ email, tenant_code: code });
+    if (!match && email) {
+      const acct = await getAccountDb(email);
+      if (acct?.verified && acct.tenant_code) {
+        match = await upsertAdminTenantDb({
+          id: acct.org_id,
+          tenant_code: acct.tenant_code,
+          restaurant_name: acct.restName,
+          owner_name: acct.ownerName,
+          email: acct.email,
+          phone: acct.phone,
+          city: acct.city,
+        });
+      }
+    }
+    return NextResponse.json({
+      ok: true,
+      found: Boolean(match),
+      blocked: Boolean(match?.blocked),
+      tenant: match || null,
+    });
+  }
+
+  const [initialTenants, accounts] = await Promise.all([
+    listAdminTenantsDb(),
+    listAccountsDb(),
+  ]);
+  let tenants = initialTenants;
 
   // Ensure all verified accounts appear in Admin
-  const accounts = (await listAccountsDb()).filter((a) => a.verified);
-  for (const a of accounts) {
+  const verifiedAccounts = accounts.filter((a) => a.verified);
+  for (const a of verifiedAccounts) {
     const exists = tenants.some(
       (t) =>
         t.email.toLowerCase() === a.email.toLowerCase() ||
@@ -56,21 +67,16 @@ export async function GET(req: NextRequest) {
     }
   }
 
-  if (email || code) {
-    const match = tenants.find(
-      (t) =>
-        (email && t.email.toLowerCase() === email) ||
-        (code && t.tenant_code.toUpperCase() === code)
-    );
-    return NextResponse.json({
-      ok: true,
-      found: Boolean(match),
-      blocked: Boolean(match?.blocked),
-      tenant: match || null,
-    });
-  }
-
-  let statesMap = readTenantStatesMap();
+  let statesMap = readLocalTenantStates() as Record<
+    string,
+    {
+      outlets?: unknown[];
+      menuItems?: unknown[];
+      orders?: unknown[];
+      customers?: unknown[];
+      tables?: unknown[];
+    }
+  >;
   let payConfigs = readAllPaymentConfigs();
   const sb = getSupabaseAdmin();
   if (sb) {

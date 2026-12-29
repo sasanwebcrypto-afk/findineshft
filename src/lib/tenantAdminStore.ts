@@ -2,6 +2,12 @@ import fs from "fs";
 import path from "path";
 import os from "os";
 import { getSupabaseAdmin } from "@/lib/supabase/admin";
+import {
+  getCached,
+  invalidateCache,
+  setCached,
+  singleFlight,
+} from "@/lib/fastCache";
 
 export interface AdminTenantRecord {
   id: string;
@@ -21,6 +27,8 @@ export interface AdminTenantRecord {
 }
 
 const TENANTS_FILE = path.join(os.tmpdir(), "findine_admin_tenants.json");
+const TENANT_CACHE_TTL_MS = 15_000;
+const TENANT_LIST_CACHE_TTL_MS = 5_000;
 
 const SEED_TENANTS: AdminTenantRecord[] = [];
 
@@ -52,7 +60,8 @@ export function upsertAdminTenant(
   const existingIdx = items.findIndex(
     (t) =>
       t.email.toLowerCase() === cleanEmail ||
-      (patch.tenant_code && t.tenant_code === patch.tenant_code)
+      (patch.tenant_code &&
+        t.tenant_code.toUpperCase() === patch.tenant_code.toUpperCase())
   );
   const now = new Date().toISOString();
 
@@ -71,7 +80,7 @@ export function upsertAdminTenant(
   const created: AdminTenantRecord = {
     id: patch.id || `org-${Date.now()}`,
     tenant_code:
-      patch.tenant_code || `DN-${Math.floor(100000 + Math.random() * 900000)}`,
+      patch.tenant_code || `FN-${Math.floor(100000 + Math.random() * 900000)}`,
     restaurant_name: patch.restaurant_name || "New Restaurant",
     owner_name: patch.owner_name || "Owner",
     email: cleanEmail,
@@ -89,19 +98,96 @@ export function upsertAdminTenant(
   return created;
 }
 
-export async function listAdminTenantsDb(): Promise<AdminTenantRecord[]> {
-  const sb = getSupabaseAdmin();
-  if (sb) {
-    try {
-      const { data } = await sb.from("findine_admin_tenants").select("*");
-      if (Array.isArray(data) && data.length > 0) {
-        return data as AdminTenantRecord[];
+export async function findAdminTenantDb(params: {
+  email?: string;
+  tenant_code?: string;
+  id?: string;
+}): Promise<AdminTenantRecord | null> {
+  const cleanEmail = params.email?.trim().toLowerCase() || "";
+  const cleanCode = params.tenant_code?.trim().toUpperCase() || "";
+  const cleanId = params.id?.trim() || "";
+  if (!cleanEmail && !cleanCode && !cleanId) return null;
+
+  const cacheKey = `admin-tenant:${cleanId}:${cleanCode}:${cleanEmail}`;
+  const hit = getCached<AdminTenantRecord | null>(cacheKey);
+  if (hit) return hit.value;
+
+  return singleFlight(`sf:${cacheKey}`, async () => {
+    const sb = getSupabaseAdmin();
+    let found: AdminTenantRecord | null = null;
+
+    if (sb) {
+      try {
+        if (cleanId) {
+          const { data } = await sb
+            .from("findine_admin_tenants")
+            .select("*")
+            .eq("id", cleanId)
+            .limit(1)
+            .maybeSingle();
+          if (data) found = data as AdminTenantRecord;
+        }
+        if (!found && cleanCode && cleanCode !== "FN-000000") {
+          const { data } = await sb
+            .from("findine_admin_tenants")
+            .select("*")
+            .eq("tenant_code", cleanCode)
+            .limit(1)
+            .maybeSingle();
+          if (data) found = data as AdminTenantRecord;
+        }
+        if (!found && cleanEmail) {
+          const { data } = await sb
+            .from("findine_admin_tenants")
+            .select("*")
+            .eq("email", cleanEmail)
+            .limit(1)
+            .maybeSingle();
+          if (data) found = data as AdminTenantRecord;
+        }
+      } catch {
+        // fallback to local file
       }
-    } catch {
-      // fallback
     }
-  }
-  return readAdminTenants();
+
+    if (!found) {
+      const local = readAdminTenants();
+      found =
+        local.find(
+          (t) =>
+            (cleanId && t.id === cleanId) ||
+            (cleanCode && t.tenant_code.toUpperCase() === cleanCode) ||
+            (cleanEmail && t.email.toLowerCase() === cleanEmail)
+        ) || null;
+    }
+
+    setCached(cacheKey, found, TENANT_CACHE_TTL_MS);
+    return found;
+  });
+}
+
+export async function listAdminTenantsDb(): Promise<AdminTenantRecord[]> {
+  const hit = getCached<AdminTenantRecord[]>("admin-tenants:list");
+  if (hit) return hit.value;
+
+  return singleFlight("sf:admin-tenants:list", async () => {
+    const sb = getSupabaseAdmin();
+    if (sb) {
+      try {
+        const { data } = await sb.from("findine_admin_tenants").select("*");
+        if (Array.isArray(data) && data.length > 0) {
+          const typed = data as AdminTenantRecord[];
+          setCached("admin-tenants:list", typed, TENANT_LIST_CACHE_TTL_MS);
+          return typed;
+        }
+      } catch {
+        // fallback
+      }
+    }
+    const local = readAdminTenants();
+    setCached("admin-tenants:list", local, TENANT_LIST_CACHE_TTL_MS);
+    return local;
+  });
 }
 
 export async function upsertAdminTenantDb(
@@ -109,31 +195,22 @@ export async function upsertAdminTenantDb(
 ): Promise<AdminTenantRecord> {
   const sb = getSupabaseAdmin();
   const cleanEmail = patch.email.trim().toLowerCase();
-  let existingFromDb: AdminTenantRecord | undefined;
+  const cleanCode = patch.tenant_code?.trim().toUpperCase();
 
-  if (sb) {
-    try {
-      const { data } = await sb.from("findine_admin_tenants").select("*");
-      if (Array.isArray(data)) {
-        existingFromDb = (data as AdminTenantRecord[]).find(
-          (t) =>
-            (patch.id && t.id === patch.id) ||
-            t.email.toLowerCase() === cleanEmail ||
-            (patch.tenant_code &&
-              t.tenant_code.toUpperCase() === patch.tenant_code.toUpperCase())
-        );
-      }
-    } catch {
-      // ignore
-    }
-  }
+  invalidateCache("admin-tenant", true);
+
+  const existingFromDb = await findAdminTenantDb({
+    id: patch.id,
+    tenant_code: cleanCode,
+    email: cleanEmail,
+  });
 
   const mergedPatch: Partial<AdminTenantRecord> & { email: string } = existingFromDb
     ? {
         ...existingFromDb,
         ...patch,
         id: existingFromDb.id,
-        tenant_code: patch.tenant_code || existingFromDb.tenant_code,
+        tenant_code: cleanCode || existingFromDb.tenant_code,
         owner_name: patch.owner_name || existingFromDb.owner_name,
         blocked: patch.blocked !== undefined ? patch.blocked : existingFromDb.blocked,
         blocked_at:
@@ -144,7 +221,10 @@ export async function upsertAdminTenantDb(
             : existingFromDb.blocked_at,
         created_at: existingFromDb.created_at,
       }
-    : patch;
+    : {
+        ...patch,
+        ...(cleanCode ? { tenant_code: cleanCode } : {}),
+      };
 
   const rec = upsertAdminTenant(mergedPatch);
   if (sb) {
@@ -154,11 +234,13 @@ export async function upsertAdminTenantDb(
       // ignore
     }
   }
+  invalidateCache("admin-tenant", true);
   return rec;
 }
 
 export async function writeAdminTenantsDb(items: AdminTenantRecord[]): Promise<void> {
   writeAdminTenants(items);
+  invalidateCache("admin-tenant", true);
   const sb = getSupabaseAdmin();
   if (sb && items.length > 0) {
     try {

@@ -1,89 +1,86 @@
 import { NextRequest, NextResponse } from "next/server";
-import fs from "fs";
-import path from "path";
-import { getSupabaseAdmin } from "@/lib/supabase/admin";
-
-const STATE_FILE = path.join(process.cwd(), ".findine-tenant-states.json");
-
-function readAllStates(): Record<string, unknown> {
-  try {
-    if (!fs.existsSync(STATE_FILE)) return {};
-    const raw = fs.readFileSync(STATE_FILE, "utf8");
-    const parsed = JSON.parse(raw);
-    return parsed && typeof parsed === "object" ? parsed : {};
-  } catch {
-    return {};
-  }
-}
-
-function writeAllStates(data: Record<string, unknown>) {
-  try {
-    fs.writeFileSync(STATE_FILE, JSON.stringify(data), "utf8");
-  } catch {
-    // ignore
-  }
-}
+import { isIfNoneMatchHit } from "@/lib/fastCache";
+import {
+  getTenantStateCached,
+  normalizeTenantCode,
+  saveDashboardTenantStateAtomic,
+} from "@/lib/tenantStateStore";
+import { TenantStateBlob } from "@/lib/tenantStateMerge";
 
 export async function GET(req: NextRequest) {
-  const code = req.nextUrl.searchParams.get("tenant_code")?.trim().toUpperCase() || "";
-  if (!code) {
-    return NextResponse.json({ found: false });
+  const code = normalizeTenantCode(req.nextUrl.searchParams.get("tenant_code"));
+  if (!code || code === "FN-000000") {
+    return NextResponse.json({ found: false }, { status: 200 });
   }
 
-  const sb = getSupabaseAdmin();
-  if (sb) {
-    try {
-      const { data } = await sb
-        .from("findine_tenant_states")
-        .select("state")
-        .eq("tenant_code", code)
-        .maybeSingle();
-      if (data?.state) {
-        return NextResponse.json({ found: true, state: data.state });
+  const res = await getTenantStateCached(code);
+  if (isIfNoneMatchHit(req.headers.get("if-none-match"), res.etag)) {
+    return new NextResponse(null, {
+      status: 304,
+      headers: {
+        ETag: res.etag,
+        "Cache-Control": "no-cache",
+      },
+    });
+  }
+
+  if (!res.found || !res.state) {
+    return NextResponse.json(
+      { found: false },
+      {
+        headers: {
+          ETag: res.etag,
+          "Cache-Control": "no-store",
+        },
       }
-    } catch {
-      // fallback to local
-    }
+    );
   }
 
-  const all = readAllStates();
-  const state = all[code] || null;
-  if (!state) {
-    return NextResponse.json({ found: false });
-  }
-  return NextResponse.json({ found: true, state });
+  return NextResponse.json(
+    { found: true, state: res.state, updated_at: res.updated_at },
+    {
+      headers: {
+        ETag: res.etag,
+        "Cache-Control": "no-cache",
+      },
+    }
+  );
 }
 
 export async function POST(req: NextRequest) {
   try {
     const body = await req.json();
-    const code = String(body?.tenant_code || "").trim().toUpperCase();
-    if (!code || !body?.state) {
-      return NextResponse.json({ error: "tenant_code and state required" }, { status: 400 });
+    const code = normalizeTenantCode(body?.tenant_code);
+    if (!code || code === "FN-000000" || !body?.state || typeof body.state !== "object") {
+      return NextResponse.json(
+        { ok: false, error: "Invalid tenant state payload" },
+        { status: 400 }
+      );
     }
 
-    const all = readAllStates();
-    all[code] = body.state;
-    writeAllStates(all);
+    const saved = await saveDashboardTenantStateAtomic(
+      code,
+      body.state as TenantStateBlob
+    );
+    if (!saved) {
+      return NextResponse.json(
+        { ok: false, error: "Failed to persist tenant state" },
+        { status: 500 }
+      );
+    }
 
-    const sb = getSupabaseAdmin();
-    if (sb) {
-      try {
-        await sb.from("findine_tenant_states").upsert(
-          {
-            tenant_code: code,
-            state: body.state,
-            updated_at: new Date().toISOString(),
-          },
-          { onConflict: "tenant_code" }
-        );
-      } catch {
-        // ignore
+    return NextResponse.json(
+      { ok: true, updated_at: saved.updated_at },
+      {
+        headers: {
+          ETag: saved.etag,
+        },
       }
-    }
-
-    return NextResponse.json({ ok: true });
-  } catch {
-    return NextResponse.json({ error: "Invalid payload" }, { status: 400 });
+    );
+  } catch (err) {
+    return NextResponse.json(
+      { ok: false, error: err instanceof Error ? err.message : "Save failed" },
+      { status: 500 }
+    );
   }
 }

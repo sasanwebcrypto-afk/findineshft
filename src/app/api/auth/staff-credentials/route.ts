@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { hashPassword, getAccountDb, upsertAccountDb } from "@/lib/authStore";
-import { listAdminTenantsDb } from "@/lib/tenantAdminStore";
+import { findAdminTenantDb } from "@/lib/tenantAdminStore";
 
 export async function POST(req: NextRequest) {
   try {
@@ -33,13 +33,16 @@ export async function POST(req: NextRequest) {
     const cleanCode = (tenant_code || existing?.tenant_code || "")
       .trim()
       .toUpperCase();
-    const tenants = await listAdminTenantsDb();
+    const matchedTenant = await findAdminTenantDb({
+      email: cleanEmail,
+      tenant_code: cleanCode,
+    });
     const isRegisteredOwner =
       existing?.role === "owner" ||
-      tenants.some(
-        (t) =>
-          t.email.toLowerCase() === cleanEmail &&
-          (!cleanCode || t.tenant_code.toUpperCase() === cleanCode)
+      Boolean(
+        matchedTenant &&
+          matchedTenant.email.toLowerCase() === cleanEmail &&
+          (!cleanCode || matchedTenant.tenant_code.toUpperCase() === cleanCode)
       );
     const safeRole = isRegisteredOwner
       ? "owner"
