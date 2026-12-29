@@ -18,10 +18,11 @@
   - BREWIE AI Analytics (`/analytics`)
 
 ## Key Links
-- Homepage: https://findine.indevs.in/
-- All Features: https://findine.indevs.in/features
-- Pricing: https://findine.indevs.in/pricing
-- Compare vs Petpooja, GoFrugal, SlickPOS, Restroworks: https://findine.indevs.in/compare
-- Free Restaurant POS: https://findine.indevs.in/free-restaurant-pos
-- Best Free POS Software India: https://findine.indevs.in/best-free-pos-software-india
-- Full Technical Documentation: https://findine.indevs.in/llms-full.txt
+- Homepage: https://findine-two.vercel.app/
+- QR Ordering System: https://findine-two.vercel.app/qr-ordering-system
+- All Features: https://findine-two.vercel.app/features
+- Pricing: https://findine-two.vercel.app/pricing
+- Compare vs Petpooja, GoFrugal, SlickPOS, Restroworks: https://findine-two.vercel.app/compare
+- Free Restaurant POS: https://findine-two.vercel.app/free-restaurant-pos
+- Best Free POS Software India: https://findine-two.vercel.app/best-free-pos-software-india
+- Full Technical Documentation: https://findine-two.vercel.app/llms-full.txt

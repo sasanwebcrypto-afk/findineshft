@@ -1,4 +1,13 @@
+import type { Metadata } from "next";
 import { MarketingSubpage } from "@/components/marketing/MarketingSubpage";
+import { buildPageMetadata } from "@/lib/seo";
+
+export const metadata: Metadata = buildPageMetadata({
+  path: "/tables",
+  title: "Visual Restaurant Floor Planner & Permanent Table QR Codes | Findine",
+  description:
+    "Manage table occupancy across floors and download printable permanent Table QR standees for contactless dine-in ordering in Findine.",
+});
 
 export default function TablesMarketingPage() {
   return (

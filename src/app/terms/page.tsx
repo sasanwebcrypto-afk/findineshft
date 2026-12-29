@@ -1,4 +1,13 @@
+import type { Metadata } from "next";
 import { PublicHeader, PublicFooter } from "@/components/marketing/PublicChrome";
+import { buildPageMetadata } from "@/lib/seo";
+
+export const metadata: Metadata = buildPageMetadata({
+  path: "/terms",
+  title: "Terms and Conditions | Findine Restaurant & Cafe Software",
+  description:
+    "Findine terms of service covering ₹0/month software access and transparent idempotent ₹1 per confirmed digital order usage billing.",
+});
 
 export default function TermsPage() {
   return (

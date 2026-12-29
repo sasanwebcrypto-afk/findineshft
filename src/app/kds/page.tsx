@@ -1,4 +1,13 @@
+import type { Metadata } from "next";
 import { MarketingSubpage } from "@/components/marketing/MarketingSubpage";
+import { buildPageMetadata } from "@/lib/seo";
+
+export const metadata: Metadata = buildPageMetadata({
+  path: "/kds",
+  title: "Live Kitchen Display System (KDS) & Station KOT Routing | Findine",
+  description:
+    "Replace noisy paper printers with Findine live Kitchen Display System (KDS): color-coded tickets, prep timers, and instant waiter Ready alerts.",
+});
 
 export default function KdsMarketingPage() {
   return (

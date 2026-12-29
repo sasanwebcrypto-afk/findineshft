@@ -8,7 +8,7 @@ export function StructuredData() {
     name: BRAND_NAME,
     alternateName: [BRAND_ALT, "Finedine", "Findine POS", "Findable POS"],
     url: SITE_URL,
-    logo: `${SITE_URL}/findable-logo.png`,
+    logo: `${SITE_URL}/findine-logo.png`,
     contactPoint: [
       {
         "@type": "ContactPoint",
@@ -42,7 +42,7 @@ export function StructuredData() {
     applicationSubCategory: "Restaurant Point of Sale & Management Software",
     operatingSystem: "Web, Windows, macOS, Android, iOS",
     url: SITE_URL,
-    image: `${SITE_URL}/findable-logo.png`,
+    image: `${SITE_URL}/findine-logo.png`,
     description:
       "All-in-one ₹0/month restaurant and cafe management software with Cloud POS billing, QR table ordering, Kitchen Display System (KDS), multi-branch management, recipe inventory, AI Google review growth, and 0%-fee YouPI-PG UPI payments.",
     offers: {

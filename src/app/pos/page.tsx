@@ -1,4 +1,13 @@
+import type { Metadata } from "next";
 import { MarketingSubpage } from "@/components/marketing/MarketingSubpage";
+import { buildPageMetadata } from "@/lib/seo";
+
+export const metadata: Metadata = buildPageMetadata({
+  path: "/pos",
+  title: "Cloud POS Terminal — Fast Restaurant & Cafe Billing | Findine",
+  description:
+    "Touch-friendly Cloud POS built for peak rush: variants, add-ons, hold/resume, split bills, dynamic YouPI-PG UPI QR, and 58mm/80mm GST thermal printing.",
+});
 
 export default function PosSoftwarePage() {
   return (

@@ -1,4 +1,13 @@
+import type { Metadata } from "next";
 import { PublicHeader, PublicFooter } from "@/components/marketing/PublicChrome";
+import { buildPageMetadata } from "@/lib/seo";
+
+export const metadata: Metadata = buildPageMetadata({
+  path: "/privacy",
+  title: "Privacy Policy | Findine Restaurant & Cafe Software",
+  description:
+    "Findine enforces multi-tenant workspace isolation so your sales, guest contacts, and recipes remain private and never sold or shared.",
+});
 
 export default function PrivacyPage() {
   return (

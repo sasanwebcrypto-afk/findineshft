@@ -1,4 +1,13 @@
+import type { Metadata } from "next";
 import { MarketingSubpage } from "@/components/marketing/MarketingSubpage";
+import { buildPageMetadata } from "@/lib/seo";
+
+export const metadata: Metadata = buildPageMetadata({
+  path: "/loyalty",
+  title: "Restaurant CRM, Loyalty Points & Guest Rewards | Findine",
+  description:
+    "Turn one-time QR & POS guests into repeat regulars with automatic loyalty points, campaign promo codes, and Google review rewards on Findine.",
+});
 
 export default function LoyaltyMarketingPage() {
   return (

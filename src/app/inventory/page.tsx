@@ -1,4 +1,13 @@
+import type { Metadata } from "next";
 import { MarketingSubpage } from "@/components/marketing/MarketingSubpage";
+import { buildPageMetadata } from "@/lib/seo";
+
+export const metadata: Metadata = buildPageMetadata({
+  path: "/inventory",
+  title: "Restaurant Inventory & Recipe Auto-Deduction Software | Findine",
+  description:
+    "Link recipes to raw materials, auto-deduct stock on completed orders, manage supplier POs, and trigger <3-serving owner alerts with Findine.",
+});
 
 export default function InventoryMarketingPage() {
   return (

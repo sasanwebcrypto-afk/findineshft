@@ -2,7 +2,15 @@ import type { MetadataRoute } from "next";
 import { SITE_URL } from "@/lib/seo";
 
 export default function robots(): MetadataRoute.Robots {
-  const disallow = ["/dashboard/", "/admin/", "/api/"];
+  const disallow = [
+    "/dashboard/",
+    "/admin/",
+    "/api/",
+    "/qr/",
+    "/onboarding",
+    "/forgot-password",
+    "/reset-password",
+  ];
   return {
     rules: [
       {

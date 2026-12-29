@@ -1,4 +1,13 @@
+import type { Metadata } from "next";
 import { MarketingSubpage } from "@/components/marketing/MarketingSubpage";
+import { buildPageMetadata } from "@/lib/seo";
+
+export const metadata: Metadata = buildPageMetadata({
+  path: "/analytics",
+  title: "Restaurant Sales, GST & Revenue Analytics | Findine",
+  description:
+    "Monitor live intraday sales, POS vs QR channel breakdown, CGST/SGST summaries, best-selling dishes, and CSV/PDF reports in Findine.",
+});
 
 export default function AnalyticsMarketingPage() {
   return (

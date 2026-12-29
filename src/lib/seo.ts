@@ -1,3 +1,5 @@
+import type { Metadata } from "next";
+
 export const SITE_URL =
   process.env.NEXT_PUBLIC_SITE_URL?.replace(/\/$/, "") ||
   (process.env.VERCEL_PROJECT_PRODUCTION_URL
@@ -6,6 +8,52 @@ export const SITE_URL =
 
 export const BRAND_NAME = "Findine";
 export const BRAND_ALT = "Findable";
+
+export function buildPageMetadata({
+  path,
+  title,
+  description,
+  keywords,
+}: {
+  path: string;
+  title: string;
+  description: string;
+  keywords?: string[];
+}): Metadata {
+  const canonicalPath = path === "/" ? "/" : path.startsWith("/") ? path : `/${path}`;
+  const fullUrl = `${SITE_URL}${canonicalPath === "/" ? "" : canonicalPath}`;
+  const kws = keywords || MASTER_SEO_KEYWORDS;
+  return {
+    title,
+    description,
+    keywords: kws,
+    alternates: {
+      canonical: canonicalPath,
+    },
+    openGraph: {
+      type: "website",
+      locale: "en_IN",
+      url: fullUrl,
+      siteName: BRAND_NAME,
+      title,
+      description,
+      images: [
+        {
+          url: "/findine-logo.png",
+          width: 512,
+          height: 512,
+          alt: `${BRAND_NAME} — ${title}`,
+        },
+      ],
+    },
+    twitter: {
+      card: "summary_large_image",
+      title,
+      description,
+      images: ["/findine-logo.png"],
+    },
+  };
+}
 
 export const MASTER_SEO_KEYWORDS: string[] = [
   "Findine",

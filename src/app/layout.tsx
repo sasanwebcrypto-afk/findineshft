@@ -67,9 +67,6 @@ export const metadata: Metadata = {
   verification: {
     google: "BB_5GhGz-23Rhf_g7LBrpltn9nz0Dmb5KYH6JnTmcG8",
   },
-  alternates: {
-    canonical: SITE_URL,
-  },
   openGraph: {
     type: "website",
     locale: "en_IN",
