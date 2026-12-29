@@ -11,6 +11,7 @@ import {
   withKeyLock,
 } from "@/lib/fastCache";
 import {
+  appendCustomerToState,
   appendLiveOrderToState,
   LooseKot,
   LooseOrder,
@@ -314,4 +315,23 @@ export async function pushLiveOrderAtomic(
     etag: res.etag,
     kotNumber: res.meta.kotNumber,
   };
+}
+
+export async function pushCustomerAtomic(
+  tenantCode: string,
+  customer: {
+    name: string;
+    phone: string;
+    email?: string;
+    tags?: string[];
+  }
+): Promise<boolean> {
+  const res = await mutateTenantStateAtomic(tenantCode, (serverState) => {
+    if (!serverState) return null;
+    return {
+      nextState: appendCustomerToState(serverState, customer),
+      meta: true,
+    };
+  });
+  return Boolean(res);
 }

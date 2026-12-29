@@ -34,13 +34,13 @@ interface CartLine {
 export default function PosTerminalPage() {
   const {
     activeOutlet,
-    categories,
-    menuItems,
+    branchCategories: categories,
+    branchMenuItems: menuItems,
     addons,
-    tables,
+    branchTables: tables,
     customers,
     coupons,
-    orders,
+    branchOrders: orders,
     createOrder,
     updateOrderStatus,
     resumeHeldOrder,
@@ -50,7 +50,10 @@ export default function PosTerminalPage() {
   const [selectedCat, setSelectedCat] = useState<string>("all");
   const [search, setSearch] = useState("");
   const [orderType, setOrderType] = useState<OrderType>("dine_in");
-  const [tableId, setTableId] = useState<string>(tables[0]?.id || "");
+  const [tableId, setTableId] = useState<string>("");
+  const effectiveTableId = tables.some((t) => t.id === tableId)
+    ? tableId
+    : tables[0]?.id || "";
   const [customerId, setCustomerId] = useState<string>("");
   const [couponInput, setCouponInput] = useState("");
   const [appliedCoupon, setAppliedCoupon] = useState<string | null>(null);
@@ -150,7 +153,10 @@ export default function PosTerminalPage() {
 
   const submitPosOrder = (opts: { hold?: boolean; completeNow?: boolean }) => {
     if (cart.length === 0) return;
-    const tbl = orderType === "dine_in" ? tables.find((t) => t.id === tableId) : undefined;
+    const tbl =
+      orderType === "dine_in"
+        ? tables.find((t) => t.id === effectiveTableId)
+        : undefined;
     const cust = customers.find((c) => c.id === customerId);
 
     const created = createOrder({
@@ -298,8 +304,15 @@ export default function PosTerminalPage() {
                 />
               </div>
               <div className="p-2.5 flex-1 flex flex-col justify-between">
-                <div className="text-xs font-bold text-[#24342a] line-clamp-2">
-                  {item.name}
+                <div>
+                  <div className="text-xs font-bold text-[#24342a] line-clamp-2">
+                    {item.name}
+                  </div>
+                  {item.description && (
+                    <div className="text-[10px] text-[#6f7b72] line-clamp-1 mt-0.5">
+                      {item.description}
+                    </div>
+                  )}
                 </div>
                 <div className="flex items-center justify-between mt-2">
                   <span className="text-xs font-bold text-[#1f694c] tabular-nums">
@@ -336,7 +349,7 @@ export default function PosTerminalPage() {
         <div className="grid grid-cols-2 gap-2 mb-3">
           {orderType === "dine_in" && (
             <select
-              value={tableId}
+              value={effectiveTableId}
               onChange={(e) => setTableId(e.target.value)}
               className="rounded-lg bg-[#f8f9f5] border border-[#e9ede7] px-2.5 py-1.5 text-xs text-[#202a24]"
             >
@@ -445,6 +458,34 @@ export default function PosTerminalPage() {
               <TicketPercent className="w-3.5 h-3.5" /> Apply
             </button>
           </div>
+          {coupons.some((c) => c.is_active) && (
+            <div className="flex flex-wrap gap-1">
+              {coupons
+                .filter((c) => c.is_active)
+                .map((c) => (
+                  <button
+                    key={c.id}
+                    type="button"
+                    onClick={() => {
+                      const next = appliedCoupon === c.code ? null : c.code;
+                      setAppliedCoupon(next);
+                      setCouponInput(next || "");
+                    }}
+                    className={`px-2 py-0.5 rounded-full text-[10px] font-bold border transition ${
+                      appliedCoupon === c.code
+                        ? "bg-[#246c4f] border-[#246c4f] text-white"
+                        : "bg-[#f8f9f5] border-[#e9ede7] text-[#1f694c] hover:border-[#246c4f]"
+                    }`}
+                  >
+                    {c.code} (
+                    {c.discount_type === "percent"
+                      ? `${c.discount_value}%`
+                      : `₹${c.discount_value}`}
+                    )
+                  </button>
+                ))}
+            </div>
+          )}
 
           {/* Totals */}
           <div className="space-y-1 text-xs">

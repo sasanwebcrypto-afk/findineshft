@@ -15,7 +15,11 @@ import { useDineos } from "@/lib/store";
 import { formatINR } from "@/lib/utils";
 
 export default function AnalyticsPage() {
-  const { orders, ingredients, menuItems } = useDineos();
+  const {
+    branchOrders: orders,
+    branchIngredients: ingredients,
+    branchMenuItems: menuItems,
+  } = useDineos();
 
   const validOrders = orders.filter(
     (o) => o.status !== "cancelled" && o.status !== "refunded"

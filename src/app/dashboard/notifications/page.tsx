@@ -11,6 +11,8 @@ import {
   AlertTriangle,
   ChefHat,
   FileBarChart2,
+  ExternalLink,
+  Star,
 } from "lucide-react";
 import { useDineos } from "@/lib/store";
 import { TimeAgo } from "@/components/TimeAgo";
@@ -175,7 +177,14 @@ export default function NotificationsPage() {
           {filteredNotifs.map((n) => (
             <div
               key={n.id}
+              onClick={() => {
+                if (n.action_url) {
+                  window.open(n.action_url, "_blank", "noopener,noreferrer");
+                }
+              }}
               className={`p-3.5 rounded-xl border flex items-start justify-between gap-3 ${
+                n.action_url ? "cursor-pointer hover:border-[#246c4f] transition" : ""
+              } ${
                 n.is_read
                   ? "bg-[#fbfcf9] border-[#e9ede7]"
                   : "bg-[#f4f8f2] border-[#cde0cf]"
@@ -190,6 +199,8 @@ export default function NotificationsPage() {
                       ? "bg-[#edf3fb] text-[#436892]"
                       : n.type === "daily_report"
                       ? "bg-[#edf6ef] text-[#2c7957]"
+                      : n.type === "review_request"
+                      ? "bg-amber-50 text-amber-600"
                       : "bg-[#f5f6f2] text-[#6f7b72]"
                   }`}
                 >
@@ -199,6 +210,8 @@ export default function NotificationsPage() {
                     <ChefHat className="w-4 h-4" />
                   ) : n.type === "daily_report" ? (
                     <FileBarChart2 className="w-4 h-4" />
+                  ) : n.type === "review_request" ? (
+                    <Star className="w-4 h-4" />
                   ) : (
                     <Bell className="w-4 h-4" />
                   )}
@@ -215,6 +228,17 @@ export default function NotificationsPage() {
                   <p className="text-xs text-[#59665c] mt-0.5 leading-relaxed">
                     {n.message}
                   </p>
+                  {n.action_url && (
+                    <a
+                      href={n.action_url}
+                      target="_blank"
+                      rel="noreferrer"
+                      onClick={(e) => e.stopPropagation()}
+                      className="inline-flex items-center gap-1 mt-1.5 text-[11px] font-bold text-[#176B50] hover:underline"
+                    >
+                      {n.action_label || "Open Link →"} <ExternalLink className="w-3 h-3" />
+                    </a>
+                  )}
                 </div>
               </div>
               <span className="text-[10px] text-[#8a948c] shrink-0">

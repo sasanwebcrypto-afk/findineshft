@@ -1,3 +1,5 @@
+import type { Organization } from "@/types/dineos";
+
 export interface ReviewGreedConfig {
   enabled: boolean;
   headline: string;
@@ -45,26 +47,50 @@ export function saveReviewGreedConfig(orgId: string, config: ReviewGreedConfig) 
   }
 }
 
-export function getGoogleReviewWriteUrl(orgId: string): string {
-  if (typeof window === "undefined") {
-    return "https://www.google.com/maps";
+export function getGoogleReviewWriteUrl(
+  orgId: string,
+  org?: Partial<Organization> | null
+): string {
+  if (org?.google_review_url?.trim()) {
+    return org.google_review_url.trim();
   }
-  try {
-    const raw = localStorage.getItem(`dineos_google_profile_${orgId}`);
-    if (raw) {
-      const parsed = JSON.parse(raw);
-      const placeId = parsed?.profile?.placeId;
-      if (placeId && !String(placeId).startsWith("ChIJ_FINDINE")) {
-        return `https://search.google.com/local/writereview?placeid=${encodeURIComponent(
-          placeId
-        )}`;
+  if (
+    org?.google_place_id?.trim() &&
+    !org.google_place_id.startsWith("ChIJ_FINDINE")
+  ) {
+    return `https://search.google.com/local/writereview?placeid=${encodeURIComponent(
+      org.google_place_id.trim()
+    )}`;
+  }
+  if (org?.google_maps_url?.trim()) {
+    return org.google_maps_url.trim();
+  }
+
+  if (typeof window !== "undefined") {
+    try {
+      const raw = localStorage.getItem(`dineos_google_profile_${orgId}`);
+      if (raw) {
+        const parsed = JSON.parse(raw);
+        if (parsed?.profile?.reviewUrl) return parsed.profile.reviewUrl;
+        const placeId = parsed?.profile?.placeId;
+        if (placeId && !String(placeId).startsWith("ChIJ_FINDINE")) {
+          return `https://search.google.com/local/writereview?placeid=${encodeURIComponent(
+            placeId
+          )}`;
+        }
+        if (parsed?.profile?.mapsUrl) {
+          return parsed.profile.mapsUrl;
+        }
       }
-      if (parsed?.profile?.mapsUrl) {
-        return parsed.profile.mapsUrl;
-      }
+    } catch {
+      // ignore
     }
-  } catch {
-    // ignore
+  }
+
+  if (org?.name?.trim()) {
+    return `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(
+      org.name.trim()
+    )}`;
   }
   return "https://www.google.com/maps";
 }

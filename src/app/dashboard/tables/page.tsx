@@ -9,7 +9,7 @@ import type { DiningTable, TableStatus } from "@/types/dineos";
 const emptySubscribe = () => () => {};
 
 export default function TablesPage() {
-  const { org, tables, addTable, updateTableStatus } = useDineos();
+  const { org, branchTables: tables, addTable, updateTableStatus } = useDineos();
   const [tableNum, setTableNum] = useState("");
   const [floorName, setFloorName] = useState("Main Floor");
   const [capacity, setCapacity] = useState("4");

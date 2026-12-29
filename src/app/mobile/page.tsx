@@ -18,6 +18,7 @@ import {
   ExternalLink,
   Smartphone,
   ArrowRight,
+  TicketPercent,
 } from "lucide-react";
 import { useDineos } from "@/lib/store";
 import { formatINR } from "@/lib/utils";
@@ -36,17 +37,68 @@ interface MobileSession {
 
 const SESSION_KEY = "findine_mobile_app_session";
 
+interface MobileNotifView {
+  id: string;
+  title: string;
+  message: string;
+  created_at: string;
+  is_read: boolean;
+  action_url?: string;
+  action_label?: string;
+}
+
+function MobileNotificationCard({
+  n,
+  borderClass = "border-[#dce9df]",
+}: {
+  n: MobileNotifView;
+  borderClass?: string;
+}) {
+  return (
+    <div
+      onClick={() => {
+        if (n.action_url) {
+          window.open(n.action_url, "_blank", "noopener,noreferrer");
+        }
+      }}
+      className={`rounded-2xl bg-white border ${borderClass} p-3.5 space-y-1 ${
+        n.action_url ? "cursor-pointer hover:border-[#176B50]" : ""
+      }`}
+    >
+      <div className="flex items-center justify-between">
+        <span className="text-xs font-bold text-[#176B50]">{n.title}</span>
+        <span className="text-[10px] text-[#8a948c]">
+          <TimeAgo iso={n.created_at} />
+        </span>
+      </div>
+      <p className="text-xs text-[#4a594e]">{n.message}</p>
+      {n.action_url && (
+        <a
+          href={n.action_url}
+          target="_blank"
+          rel="noreferrer"
+          onClick={(e) => e.stopPropagation()}
+          className="inline-flex items-center gap-1 text-[11px] font-bold text-[#176B50] underline pt-0.5"
+        >
+          {n.action_label || "Open Link →"} <ExternalLink className="w-3 h-3" />
+        </a>
+      )}
+    </div>
+  );
+}
+
 export default function MobileAppPage() {
   const {
     org,
     activeOutlet,
     staff,
-    categories,
-    menuItems,
-    tables,
-    orders,
-    kots,
-    ingredients,
+    branchCategories: categories,
+    branchMenuItems: menuItems,
+    branchTables: tables,
+    branchOrders: orders,
+    branchKots: kots,
+    branchIngredients: ingredients,
+    coupons,
     notifications,
     notificationRecipients,
     outstandingPlatformFee,
@@ -55,6 +107,7 @@ export default function MobileAppPage() {
     addNotificationRecipient,
     sendDailyOwnerReport,
     markNotificationsRead,
+    switchWorkspace,
   } = useDineos();
 
   const [session, setSession] = useState<MobileSession | null>(null);
@@ -71,7 +124,11 @@ export default function MobileAppPage() {
   // Mobile POS state
   const [selectedCat, setSelectedCat] = useState<string>("all");
   const [orderType, setOrderType] = useState<OrderType>("dine_in");
-  const [selectedTableId, setSelectedTableId] = useState<string>(tables[0]?.id || "");
+  const [selectedTableId, setSelectedTableId] = useState<string>("");
+  const effectiveTableId = tables.some((t) => t.id === selectedTableId)
+    ? selectedTableId
+    : tables[0]?.id || "";
+  const [appliedCoupon, setAppliedCoupon] = useState<string | null>(null);
   const [cart, setCart] = useState<{ id: string; name: string; price: number; qty: number }[]>([]);
   const [payMethod, setPayMethod] = useState<PaymentMethod>("upi");
   const [collectNow, setCollectNow] = useState(false);
@@ -299,6 +356,20 @@ export default function MobileAppPage() {
         role,
       };
 
+      const targetTenant = authAcct?.tenant_code?.trim().toUpperCase() || "";
+      if (
+        targetTenant &&
+        targetTenant !== "FN-000000" &&
+        targetTenant !== org.tenant_code?.toUpperCase()
+      ) {
+        await switchWorkspace({
+          tenant_code: targetTenant,
+          org_id: authAcct?.org_id,
+          name: authAcct?.restName,
+          email: cleanEmail,
+        });
+      }
+
       setWaiterTab("pos");
       setOwnerTab("overview");
       setSession(nextSession);
@@ -356,7 +427,20 @@ export default function MobileAppPage() {
   const filteredMenu = menuItems.filter(
     (m) => m.is_available && (selectedCat === "all" || m.category_id === selectedCat)
   );
-  const cartTotal = cart.reduce((s, c) => s + c.price * c.qty, 0);
+  const cartSubtotal = cart.reduce((s, c) => s + c.price * c.qty, 0);
+  const activeCouponObj = coupons.find(
+    (c) => c.code === appliedCoupon && c.is_active
+  );
+  const cartDiscount =
+    activeCouponObj && cartSubtotal >= activeCouponObj.min_order_amount
+      ? activeCouponObj.discount_type === "percent"
+        ? Math.min(
+            (cartSubtotal * activeCouponObj.discount_value) / 100,
+            activeCouponObj.max_discount || 9999
+          )
+        : activeCouponObj.discount_value
+      : 0;
+  const cartTotal = Math.max(0, Number((cartSubtotal - cartDiscount).toFixed(2)));
 
   const addToCart = (item: { id: string; name: string; price: number }) => {
     setCart((prev) => {
@@ -376,14 +460,15 @@ export default function MobileAppPage() {
 
   const handlePlacePosOrder = () => {
     if (cart.length === 0) return;
-    const tbl = tables.find((t) => t.id === selectedTableId);
+    const tbl = tables.find((t) => t.id === effectiveTableId);
     createOrder({
       source: "pos",
       order_type: orderType,
       table_id: orderType === "dine_in" ? tbl?.id || null : null,
       table_number: orderType === "dine_in" ? tbl?.table_number || null : null,
       customer_name: session?.role === "waiter" ? `Waiter (${session.name})` : "Counter Guest",
-      discount_amount: 0,
+      discount_amount: cartDiscount,
+      coupon_code: appliedCoupon,
       payment_method: collectNow ? payMethod : "cash",
       mark_paid: collectNow,
       items: cart.map((c) => ({
@@ -397,6 +482,7 @@ export default function MobileAppPage() {
       })),
     });
     setCart([]);
+    setAppliedCoupon(null);
     setPosNotice("Order sent to Kitchen (KDS)!");
     setTimeout(() => setPosNotice(""), 3000);
   };
@@ -509,10 +595,13 @@ export default function MobileAppPage() {
     );
   }
 
-  // Role-filtered notifications: Waiters get ALL order notifications (ready alerts + live orders); Owners get stock & daily sales alerts
-  const waiterOrderNotifications = [
+  // Role-filtered notifications: Waiters get ALL order notifications (ready alerts + live orders); Owners get stock, daily sales, and review notifications
+  const waiterOrderNotifications: MobileNotifView[] = [
     ...notifications.filter(
-      (n) => n.target_role === "waiter" || n.type === "order_ready"
+      (n) =>
+        n.target_role === "waiter" ||
+        n.type === "order_ready" ||
+        n.type === "review_request"
     ),
     ...orders.slice(0, 12).map((o) => ({
       id: `live-ord-${o.id}`,
@@ -528,9 +617,11 @@ export default function MobileAppPage() {
     })),
   ];
 
-  const roleNotifications =
+  const roleNotifications: MobileNotifView[] =
     session.role === "owner"
-      ? notifications.filter((n) => n.target_role === "owner")
+      ? notifications.filter(
+          (n) => n.target_role === "owner" || n.type === "review_request"
+        )
       : waiterOrderNotifications;
   const unreadRoleCount = roleNotifications.filter((n) => !n.is_read).length;
 
@@ -567,7 +658,7 @@ export default function MobileAppPage() {
         </div>
         {orderType === "dine_in" && (
           <select
-            value={selectedTableId}
+            value={effectiveTableId}
             onChange={(e) => setSelectedTableId(e.target.value)}
             className="w-full rounded-xl bg-[#f8f9f5] border border-[#e3e7df] px-3 py-2 text-xs font-semibold"
           >
@@ -579,6 +670,41 @@ export default function MobileAppPage() {
           </select>
         )}
       </div>
+
+      {/* Live Coupons & Offers */}
+      {coupons.some((c) => c.is_active) && (
+        <div className="rounded-2xl bg-white border border-[#dce9df] p-3 space-y-2">
+          <div className="flex items-center gap-1.5 text-[10px] font-bold uppercase tracking-wider text-[#176B50]">
+            <TicketPercent className="w-3.5 h-3.5" />
+            <span>Live Coupons &amp; Offers ({coupons.filter((c) => c.is_active).length})</span>
+          </div>
+          <div className="flex gap-2 overflow-x-auto pb-0.5">
+            {coupons
+              .filter((c) => c.is_active)
+              .map((c) => {
+                const selected = appliedCoupon === c.code;
+                return (
+                  <button
+                    key={c.id}
+                    type="button"
+                    onClick={() => setAppliedCoupon(selected ? null : c.code)}
+                    className={`px-3 py-1.5 rounded-xl text-[11px] font-bold whitespace-nowrap border transition ${
+                      selected
+                        ? "bg-[#176B50] border-[#176B50] text-white"
+                        : "bg-[#eaf3ec] border-[#dce9df] text-[#176B50]"
+                    }`}
+                  >
+                    {c.code} ·{" "}
+                    {c.discount_type === "percent"
+                      ? `${c.discount_value}% OFF`
+                      : `₹${c.discount_value} OFF`}
+                    {c.min_order_amount > 0 ? ` (Min ₹${c.min_order_amount})` : ""}
+                  </button>
+                );
+              })}
+          </div>
+        </div>
+      )}
 
       {/* Category Filter */}
       <div className="flex gap-2 overflow-x-auto pb-1">
@@ -626,6 +752,11 @@ export default function MobileAppPage() {
                   <div className="text-xs font-bold text-[#24342a] leading-snug">
                     {item.name}
                   </div>
+                  {item.description && (
+                    <div className="text-[10px] text-[#6f7b72] line-clamp-1 mt-0.5">
+                      {item.description}
+                    </div>
+                  )}
                   <div className="text-xs font-bold text-[#176B50] mt-0.5">
                     {formatINR(item.price)}
                   </div>
@@ -805,18 +936,7 @@ export default function MobileAppPage() {
                 ) : (
                   <div className="space-y-2">
                     {roleNotifications.map((n) => (
-                      <div
-                        key={n.id}
-                        className="rounded-2xl bg-white border border-[#dce9df] p-3.5 space-y-1"
-                      >
-                        <div className="flex items-center justify-between">
-                          <span className="text-xs font-bold text-[#176B50]">{n.title}</span>
-                          <span className="text-[10px] text-[#8a948c]">
-                            <TimeAgo iso={n.created_at} />
-                          </span>
-                        </div>
-                        <p className="text-xs text-[#4a594e]">{n.message}</p>
-                      </div>
+                      <MobileNotificationCard key={n.id} n={n} />
                     ))}
                   </div>
                 )}
@@ -833,18 +953,7 @@ export default function MobileAppPage() {
                 </div>
               ) : (
                 roleNotifications.map((n) => (
-                  <div
-                    key={n.id}
-                    className="rounded-2xl bg-white border border-[#dce9df] p-3.5 space-y-1"
-                  >
-                    <div className="flex items-center justify-between">
-                      <span className="text-xs font-bold text-[#176B50]">{n.title}</span>
-                      <span className="text-[10px] text-[#8a948c]">
-                        <TimeAgo iso={n.created_at} />
-                      </span>
-                    </div>
-                    <p className="text-xs text-[#4a594e]">{n.message}</p>
-                  </div>
+                  <MobileNotificationCard key={n.id} n={n} />
                 ))
               )}
             </div>
@@ -1021,15 +1130,11 @@ export default function MobileAppPage() {
                     Owner Notifications &amp; Daily Sales Updates ({roleNotifications.length})
                   </div>
                   {roleNotifications.map((n) => (
-                    <div key={n.id} className="rounded-2xl bg-white border border-[#e9ede6] p-3.5 space-y-1">
-                      <div className="flex items-center justify-between">
-                        <span className="text-xs font-bold text-[#176B50]">{n.title}</span>
-                        <span className="text-[10px] text-[#8a948c]">
-                          <TimeAgo iso={n.created_at} />
-                        </span>
-                      </div>
-                      <p className="text-xs text-[#4a594e]">{n.message}</p>
-                    </div>
+                    <MobileNotificationCard
+                      key={n.id}
+                      n={n}
+                      borderClass="border-[#e9ede6]"
+                    />
                   ))}
                 </div>
               </div>

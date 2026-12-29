@@ -28,7 +28,9 @@ function ReviewOfferContent() {
   const [unlocking, setUnlocking] = useState(false);
 
   const offer = mounted ? loadReviewGreedConfig(orgId) : DEFAULT_REVIEW_GREED;
-  const googleUrl = mounted ? getGoogleReviewWriteUrl(orgId) : "https://www.google.com/maps";
+  const googleUrl = mounted
+    ? getGoogleReviewWriteUrl(orgId, org)
+    : "https://www.google.com/maps";
 
   const handleReviewRedirect = async () => {
     setUnlocking(true);

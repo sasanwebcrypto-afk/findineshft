@@ -1,30 +1,57 @@
 "use client";
 
 import React, { useState } from "react";
-import { FlaskConical, Link as LinkIcon } from "lucide-react";
+import { FlaskConical, Link as LinkIcon, Trash2, CheckCircle2 } from "lucide-react";
 import { useDineos } from "@/lib/store";
 import { formatINR } from "@/lib/utils";
 
 export default function IngredientsRecipesPage() {
-  const { menuItems, ingredients, recipes, linkRecipe } = useDineos();
-  const [selectedItemId, setSelectedItemId] = useState(menuItems[0]?.id || "");
-  const [selectedIngId, setSelectedIngId] = useState(ingredients[0]?.id || "");
+  const {
+    branchMenuItems,
+    branchIngredients,
+    recipes,
+    linkRecipe,
+    unlinkRecipe,
+  } = useDineos();
+  const [selectedItemId, setSelectedItemId] = useState(branchMenuItems[0]?.id || "");
+  const [selectedIngId, setSelectedIngId] = useState(branchIngredients[0]?.id || "");
   const [qty, setQty] = useState("15");
+  const [notice, setNotice] = useState("");
+
+  const effectiveItemId = branchMenuItems.some((m) => m.id === selectedItemId)
+    ? selectedItemId
+    : branchMenuItems[0]?.id || "";
+  const effectiveIngId = branchIngredients.some((i) => i.id === selectedIngId)
+    ? selectedIngId
+    : branchIngredients[0]?.id || "";
 
   const handleLink = (e: React.FormEvent) => {
     e.preventDefault();
-    if (!selectedItemId || !selectedIngId) return;
-    linkRecipe(selectedItemId, selectedIngId, Number(qty) || 1);
+    if (!effectiveItemId || !effectiveIngId) return;
+    linkRecipe(effectiveItemId, effectiveIngId, Number(qty) || 1);
+    const dish = branchMenuItems.find((m) => m.id === effectiveItemId)?.name || "Dish";
+    const ing = branchIngredients.find((i) => i.id === effectiveIngId)?.name || "Ingredient";
+    setNotice(`Linked ${ing} (${Number(qty) || 1}) to ${dish}.`);
+    setTimeout(() => setNotice(""), 2500);
   };
 
   return (
     <div className="space-y-5">
       <div>
-        <h1 className="text-lg font-bold text-[#24342a]">Ingredients & Recipe Costing</h1>
+        <h1 className="text-lg font-bold text-[#24342a]">
+          Ingredients &amp; Recipe Costing
+        </h1>
         <p className="text-xs text-[#6f7b72]">
           Map exact raw ingredient quantities to menu items for automatic stock deduction and food-cost margins.
         </p>
       </div>
+
+      {notice && (
+        <div className="p-3 rounded-xl bg-[#edf6ef] border border-[#dce9df] text-xs font-semibold text-[#176B50] flex items-center gap-2">
+          <CheckCircle2 className="w-4 h-4 shrink-0" />
+          <span>{notice}</span>
+        </div>
+      )}
 
       <form
         onSubmit={handleLink}
@@ -35,11 +62,11 @@ export default function IngredientsRecipesPage() {
             MENU PRODUCT
           </label>
           <select
-            value={selectedItemId}
+            value={effectiveItemId}
             onChange={(e) => setSelectedItemId(e.target.value)}
             className="w-full rounded-lg bg-[#f8f9f5] border border-[#e9ede7] px-3 py-2 text-xs text-[#202a24]"
           >
-            {menuItems.map((m) => (
+            {branchMenuItems.map((m) => (
               <option key={m.id} value={m.id}>
                 {m.name}
               </option>
@@ -51,11 +78,11 @@ export default function IngredientsRecipesPage() {
             INGREDIENT
           </label>
           <select
-            value={selectedIngId}
+            value={effectiveIngId}
             onChange={(e) => setSelectedIngId(e.target.value)}
             className="w-full rounded-lg bg-[#f8f9f5] border border-[#e9ede7] px-3 py-2 text-xs text-[#202a24]"
           >
-            {ingredients.map((i) => (
+            {branchIngredients.map((i) => (
               <option key={i.id} value={i.id}>
                 {i.name} ({i.unit})
               </option>
@@ -68,6 +95,7 @@ export default function IngredientsRecipesPage() {
           </label>
           <input
             type="number"
+            step="any"
             value={qty}
             onChange={(e) => setQty(e.target.value)}
             className="w-full rounded-lg bg-[#f8f9f5] border border-[#e9ede7] px-3 py-2 text-xs text-[#202a24]"
@@ -82,10 +110,10 @@ export default function IngredientsRecipesPage() {
       </form>
 
       <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-        {menuItems.map((item) => {
+        {branchMenuItems.map((item) => {
           const itemRecs = recipes.filter((r) => r.menu_item_id === item.id);
           const recipeCost = itemRecs.reduce((sum, r) => {
-            const ing = ingredients.find((i) => i.id === r.ingredient_id);
+            const ing = branchIngredients.find((i) => i.id === r.ingredient_id);
             return sum + (ing ? ing.cost_per_unit * r.quantity_required : 0);
           }, 0);
 
@@ -105,16 +133,26 @@ export default function IngredientsRecipesPage() {
               ) : (
                 <div className="space-y-1">
                   {itemRecs.map((r) => {
-                    const ing = ingredients.find((i) => i.id === r.ingredient_id);
+                    const ing = branchIngredients.find((i) => i.id === r.ingredient_id);
                     return (
                       <div
                         key={r.id}
-                        className="flex justify-between text-xs text-[#59665c] bg-[#f8f9f5] border border-[#e9ede7] px-3 py-1.5 rounded-lg"
+                        className="flex justify-between items-center text-xs text-[#59665c] bg-[#f8f9f5] border border-[#e9ede7] px-3 py-1.5 rounded-lg"
                       >
-                        <span>{ing?.name}</span>
-                        <span className="font-semibold">
-                          {r.quantity_required} {ing?.unit}
-                        </span>
+                        <span>{ing?.name || "Removed ingredient"}</span>
+                        <div className="flex items-center gap-2">
+                          <span className="font-semibold">
+                            {r.quantity_required} {ing?.unit}
+                          </span>
+                          <button
+                            type="button"
+                            onClick={() => unlinkRecipe(item.id, r.ingredient_id)}
+                            className="text-[#8a948c] hover:text-red-600"
+                            title="Unlink"
+                          >
+                            <Trash2 className="w-3.5 h-3.5" />
+                          </button>
+                        </div>
                       </div>
                     );
                   })}

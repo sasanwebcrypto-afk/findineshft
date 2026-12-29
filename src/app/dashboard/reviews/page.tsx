@@ -6,6 +6,7 @@ import { useDineos } from "@/lib/store";
 import { TimeAgo } from "@/components/TimeAgo";
 import {
   DEFAULT_REVIEW_GREED,
+  getGoogleReviewWriteUrl,
   loadReviewGreedConfig,
   saveReviewGreedConfig,
   type ReviewGreedConfig,
@@ -67,7 +68,15 @@ const DEFAULT_GOOGLE_REVIEWS: GoogleReviewItem[] = [
 ];
 
 export default function ReviewsPage() {
-  const { org, reviews, coupons, addCoupon, replyReview } = useDineos();
+  const {
+    org,
+    reviews,
+    coupons,
+    updateOrg,
+    addCoupon,
+    replyReview,
+    pushNotification,
+  } = useDineos();
   const [replyText, setReplyText] = useState<Record<string, string>>({});
   const [sourceFilter, setSourceFilter] = useState<"all" | "google" | "in_app">("all");
   const [modalOpen, setModalOpen] = useState(false);
@@ -78,6 +87,7 @@ export default function ReviewsPage() {
   const [greedSaved, setGreedSaved] = useState(false);
   const [qrCustomers, setQrCustomers] = useState<RegisteredQrCustomer[]>([]);
   const [sendingPhone, setSendingPhone] = useState<string | null>(null);
+  const [reviewNotice, setReviewNotice] = useState("");
 
   const [formBusinessName, setFormBusinessName] = useState("");
   const [formPlaceId, setFormPlaceId] = useState("");
@@ -171,7 +181,11 @@ export default function ReviewsPage() {
     });
 
     const refreshCustomers = () => {
-      fetch("/api/qr/customer-session?all=1")
+      const qs =
+        org.id && org.tenant_code !== "FN-000000"
+          ? `&orgId=${encodeURIComponent(org.id)}`
+          : "";
+      fetch(`/api/qr/customer-session?all=1${qs}`, { cache: "no-store" })
         .then((r) => (r.ok ? r.json().catch(() => null) : null))
         .then((data) => {
           if (!cancelled && Array.isArray(data?.customers)) {
@@ -184,12 +198,12 @@ export default function ReviewsPage() {
     const timer = setInterval(() => {
       refreshCustomers();
       setNowMs(Date.now());
-    }, 30000);
+    }, 6000);
     return () => {
       cancelled = true;
       clearInterval(timer);
     };
-  }, [org.id, org.name]);
+  }, [org.id, org.name, org.tenant_code]);
 
   const buildOfferLink = useCallback(
     (c: RegisteredQrCustomer) => {
@@ -205,6 +219,7 @@ export default function ReviewsPage() {
     async (c: RegisteredQrCustomer) => {
       setSendingPhone(c.phone);
       const link = buildOfferLink(c);
+      const directGoogleReviewUrl = getGoogleReviewWriteUrl(org.id, org);
       try {
         await fetch("/api/notifications/sms", {
           method: "POST",
@@ -212,7 +227,8 @@ export default function ReviewsPage() {
           body: JSON.stringify({
             to: c.phone,
             role: "customer",
-            message: `Hi ${c.name}, thank you for visiting ${org.name}! ${greedConfig.headline} Tap here to leave a Google review & unlock your discount: ${link}`,
+            restaurantName: org.name,
+            message: `Hi ${c.name}, thank you for visiting ${org.name}! ${greedConfig.headline} Leave your Google review here: ${directGoogleReviewUrl} (or unlock reward at ${link})`,
           }),
         });
         if (c.email) {
@@ -240,6 +256,21 @@ export default function ReviewsPage() {
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify({ phone: c.phone, reviewLinkSent: true }),
         });
+        pushNotification({
+          title: `Google Review Request Sent • ${c.name}`,
+          message: `Dispatched to ${c.phone}. Tap to open ${
+            org.google_business_name || org.name
+          }'s Google Business Profile review page.`,
+          target_role: "all",
+          phone: c.phone,
+          type: "review_request",
+          action_url: directGoogleReviewUrl,
+          action_label: "Open Google Review Page & Profile →",
+        });
+        setReviewNotice(
+          `Sent Google Review notification & SMS request to ${c.name} (${c.phone}). Clicking the notification opens your Google Business Profile review page.`
+        );
+        setTimeout(() => setReviewNotice(""), 4500);
         setQrCustomers((prev) =>
           prev.map((item) =>
             item.phone === c.phone
@@ -253,8 +284,26 @@ export default function ReviewsPage() {
         setSendingPhone(null);
       }
     },
-    [buildOfferLink, greedConfig, org.name]
+    [buildOfferLink, greedConfig, org, pushNotification]
   );
+
+  const handleSendTestReviewNotification = () => {
+    const directGoogleReviewUrl = getGoogleReviewWriteUrl(org.id, org);
+    pushNotification({
+      title: `Review Request: ${org.google_business_name || org.name}`,
+      message: `${greedConfig.headline} — Click to open ${
+        org.google_business_name || org.name
+      }'s live Google Business Profile review page.`,
+      target_role: "all",
+      type: "review_request",
+      action_url: directGoogleReviewUrl,
+      action_label: "Open Google Review Page →",
+    });
+    setReviewNotice(
+      `Generated clickable Google Review notification pointing to: ${directGoogleReviewUrl}`
+    );
+    setTimeout(() => setReviewNotice(""), 5000);
+  };
 
   useEffect(() => {
     if (!greedConfig.enabled || qrCustomers.length === 0 || nowMs === 0) return;
@@ -307,14 +356,29 @@ export default function ReviewsPage() {
       return;
     }
     setFormError("");
+    const cleanPlaceId = formPlaceId.trim();
+    const cleanMapsUrl =
+      formMapsUrl.trim() ||
+      `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(
+        formBusinessName.trim()
+      )}`;
+    const reviewUrl = cleanPlaceId
+      ? `https://search.google.com/local/writereview?placeid=${encodeURIComponent(
+          cleanPlaceId
+        )}`
+      : cleanMapsUrl;
     const profile: GoogleProfileConnection = {
       businessName: formBusinessName.trim(),
-      placeId: formPlaceId.trim() || "ChIJ_FINDINE_VERIFIED",
-      mapsUrl:
-        formMapsUrl.trim() ||
-        `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(formBusinessName.trim())}`,
+      placeId: cleanPlaceId,
+      mapsUrl: cleanMapsUrl,
       connectedAt: new Date().toISOString(),
     };
+    updateOrg({
+      google_business_name: formBusinessName.trim(),
+      google_place_id: cleanPlaceId || null,
+      google_maps_url: cleanMapsUrl,
+      google_review_url: reviewUrl,
+    });
     setModalOpen(false);
     await fetchAndSyncGoogleReviews(profile, []);
   };
@@ -328,6 +392,12 @@ export default function ReviewsPage() {
     setGoogleProfile(null);
     setGoogleReviews([]);
     setSourceFilter("all");
+    updateOrg({
+      google_business_name: null,
+      google_place_id: null,
+      google_maps_url: null,
+      google_review_url: null,
+    });
     persistGoogleState(null, []);
   };
 
@@ -572,14 +642,23 @@ export default function ReviewsPage() {
           </div>
 
           <div className="md:col-span-3 flex flex-wrap items-center justify-between gap-3 pt-1">
-            <a
-              href={`/review-offer?org=${encodeURIComponent(org.id)}&name=Guest`}
-              target="_blank"
-              rel="noreferrer"
-              className="inline-flex items-center gap-1.5 text-xs font-semibold text-[#176B50] hover:underline"
-            >
-              Preview Customer Review Offer Screen <ExternalLink className="w-3.5 h-3.5" />
-            </a>
+            <div className="flex flex-wrap items-center gap-3">
+              <a
+                href={`/review-offer?org=${encodeURIComponent(org.id)}&name=Guest`}
+                target="_blank"
+                rel="noreferrer"
+                className="inline-flex items-center gap-1.5 text-xs font-semibold text-[#176B50] hover:underline"
+              >
+                Preview Customer Review Offer Screen <ExternalLink className="w-3.5 h-3.5" />
+              </a>
+              <button
+                type="button"
+                onClick={handleSendTestReviewNotification}
+                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-[#eaf3ec] border border-[#dce9df] text-xs font-bold text-[#176B50] hover:bg-[#dce9df]"
+              >
+                <Send className="w-3 h-3" /> Send Test Google Review Notification
+              </button>
+            </div>
 
             <div className="flex items-center gap-2">
               {greedSaved && (
@@ -592,6 +671,19 @@ export default function ReviewsPage() {
               </button>
             </div>
           </div>
+          {reviewNotice && (
+            <div className="md:col-span-3 rounded-xl bg-[#eaf3ec] border border-[#dce9df] px-3 py-2 text-xs font-semibold text-[#176B50] flex flex-wrap items-center justify-between gap-2">
+              <span>{reviewNotice}</span>
+              <a
+                href={getGoogleReviewWriteUrl(org.id, org)}
+                target="_blank"
+                rel="noreferrer"
+                className="underline font-bold inline-flex items-center gap-1"
+              >
+                Open Google Review Page <ExternalLink className="w-3 h-3" />
+              </a>
+            </div>
+          )}
         </form>
 
         {/* New Customers 15-Minute Review Link Queue */}

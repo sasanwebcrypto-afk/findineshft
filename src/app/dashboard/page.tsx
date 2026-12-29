@@ -70,7 +70,13 @@ function buildRealChartData(
 }
 
 export default function DashboardOverviewPage() {
-  const { orders, tables, menuItems, updateOrderStatus } = useDineos();
+  const {
+    activeOutlet,
+    branchOrders: orders,
+    branchTables: tables,
+    branchMenuItems: menuItems,
+    updateOrderStatus,
+  } = useDineos();
   const [period, setPeriod] = useState<"This week" | "This month">("This week");
   const [showAllOrders, setShowAllOrders] = useState(false);
 
@@ -142,6 +148,9 @@ export default function DashboardOverviewPage() {
           <h1>
             Good afternoon<span className="wave">✳</span>
           </h1>
+          <p className="text-xs text-[#6f7b72] mt-0.5">
+            {activeOutlet.name} · {activeOutlet.city}
+          </p>
         </div>
         <div className="welcome-actions">
           <Link href="/dashboard/tables" className="dineos-btn dineos-btn-secondary">

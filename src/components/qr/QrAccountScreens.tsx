@@ -13,7 +13,9 @@ import {
   HelpCircle,
   ChevronDown,
   Mail,
+  ExternalLink,
 } from "lucide-react";
+import { getGoogleReviewWriteUrl } from "@/lib/reviewGreed";
 import { formatINR } from "@/lib/utils";
 import { TimeAgo } from "@/components/TimeAgo";
 import type {
@@ -329,9 +331,14 @@ export function RewardsScreen({
 
 export function NotificationsScreen({
   notifications,
+  org,
 }: {
   notifications: AppNotification[];
+  org?: Organization;
 }) {
+  const fallbackReviewUrl = org
+    ? getGoogleReviewWriteUrl(org.id, org)
+    : undefined;
   return (
     <div className="p-4 space-y-3">
       <h2
@@ -340,18 +347,42 @@ export function NotificationsScreen({
       >
         Notifications
       </h2>
-      {notifications.slice(0, 8).map((n) => (
-        <div
-          key={n.id}
-          className="p-3.5 rounded-2xl bg-white border border-[#EAE7DE] flex items-start gap-3"
-        >
-          <Bell className="w-4 h-4 text-[#214A35] shrink-0 mt-0.5" />
-          <div className="min-w-0 flex-1">
-            <div className="text-xs font-bold">{n.title}</div>
-            <div className="text-[11px] text-[#27332B]/70 mt-0.5">{n.message}</div>
+      {notifications.slice(0, 12).map((n) => {
+        const targetUrl =
+          n.action_url ||
+          (n.type === "review_request" ? fallbackReviewUrl : undefined);
+        return (
+          <div
+            key={n.id}
+            onClick={() => {
+              if (targetUrl) {
+                window.open(targetUrl, "_blank", "noopener,noreferrer");
+              }
+            }}
+            className={`p-3.5 rounded-2xl bg-white border border-[#EAE7DE] flex items-start gap-3 ${
+              targetUrl ? "cursor-pointer hover:border-[#214A35]" : ""
+            }`}
+          >
+            <Bell className="w-4 h-4 text-[#214A35] shrink-0 mt-0.5" />
+            <div className="min-w-0 flex-1">
+              <div className="text-xs font-bold">{n.title}</div>
+              <div className="text-[11px] text-[#27332B]/70 mt-0.5">{n.message}</div>
+              {targetUrl && (
+                <a
+                  href={targetUrl}
+                  target="_blank"
+                  rel="noreferrer"
+                  onClick={(e) => e.stopPropagation()}
+                  className="inline-flex items-center gap-1 mt-1.5 text-[11px] font-bold text-[#214A35] underline"
+                >
+                  {n.action_label || "Open Google Review Page →"}{" "}
+                  <ExternalLink className="w-3 h-3" />
+                </a>
+              )}
+            </div>
           </div>
-        </div>
-      ))}
+        );
+      })}
     </div>
   );
 }
@@ -363,6 +394,7 @@ export function RestaurantInfoScreen({
   org: Organization;
   outlet: Outlet;
 }) {
+  const googleReviewUrl = getGoogleReviewWriteUrl(org.id, org);
   return (
     <div className="p-4 space-y-4">
       <h2
@@ -384,13 +416,25 @@ export function RestaurantInfoScreen({
         </div>
         <div className="flex items-center gap-2.5">
           <Phone className="w-4 h-4 text-[#214A35] shrink-0" />
-          <span>{outlet.phone}</span>
+          <span>{outlet.phone || org.phone || "Contact restaurant"}</span>
         </div>
         {org.fssai_license && (
           <div className="pt-2 border-t border-[#EAE7DE] text-[11px] text-[#27332B]/65">
             FSSAI License: {org.fssai_license} • GSTIN: {outlet.gstin || org.gstin}
           </div>
         )}
+        <div className="pt-2 border-t border-[#EAE7DE] flex flex-wrap gap-2">
+          <a
+            href={googleReviewUrl}
+            target="_blank"
+            rel="noreferrer"
+            className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-[#214A35] text-white text-xs font-bold"
+          >
+            <Star className="w-3.5 h-3.5 fill-[#C49A5A] text-[#C49A5A]" />
+            Review {org.google_business_name || org.name} on Google{" "}
+            <ExternalLink className="w-3 h-3" />
+          </a>
+        </div>
       </div>
     </div>
   );

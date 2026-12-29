@@ -1,11 +1,31 @@
 "use client";
 
 import React, { useState } from "react";
-import { Store, Plus, CheckCircle2, MapPin, Phone, Receipt } from "lucide-react";
+import { useRouter } from "next/navigation";
+import {
+  Store,
+  Plus,
+  CheckCircle2,
+  MapPin,
+  Phone,
+  Receipt,
+  ArrowUpRight,
+} from "lucide-react";
 import { useDineos } from "@/lib/store";
 
 export default function BranchesPage() {
-  const { org, outlets, activeOutletId, setActiveOutletId, addOutlet, updateOutlet } = useDineos();
+  const router = useRouter();
+  const {
+    org,
+    outlets,
+    activeOutletId,
+    orders,
+    tables,
+    menuItems,
+    setActiveOutletId,
+    addOutlet,
+    updateOutlet,
+  } = useDineos();
   const [name, setName] = useState("");
   const [city, setCity] = useState("");
   const [address, setAddress] = useState("");
@@ -14,14 +34,17 @@ export default function BranchesPage() {
   const [cgst, setCgst] = useState("2.5");
   const [sgst, setSgst] = useState("2.5");
   const [printer, setPrinter] = useState<"80mm" | "58mm">("80mm");
+  const [createdOutletId, setCreatedOutletId] = useState<string | null>(null);
   const [notice, setNotice] = useState("");
+
+  const primaryId = outlets[0]?.id;
 
   const handleAdd = (e: React.FormEvent) => {
     e.preventDefault();
     if (!name.trim()) return;
     const cgstNum = Number(cgst) || 2.5;
     const sgstNum = Number(sgst) || 2.5;
-    addOutlet({
+    const created = addOutlet({
       name: name.trim(),
       city: city.trim() || "Mumbai",
       address: address.trim() || "Main Street",
@@ -34,7 +57,11 @@ export default function BranchesPage() {
       printer_width: printer,
       is_active: true,
     });
-    setNotice(`Branch "${name.trim()}" added successfully.`);
+    setActiveOutletId(created.id);
+    setCreatedOutletId(created.id);
+    setNotice(
+      `Branch "${created.name}" created with its own clean isolated workspace (0 orders, 0 tables).`
+    );
     setName("");
     setCity("");
     setAddress("");
@@ -42,13 +69,20 @@ export default function BranchesPage() {
     setGstin("");
   };
 
+  const openBranchDashboard = (outletId: string) => {
+    setActiveOutletId(outletId);
+    router.push("/dashboard");
+  };
+
   return (
     <div className="space-y-5">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
-          <h1 className="text-lg font-bold text-[#24342a]">Branches &amp; Outlets</h1>
+          <h1 className="text-lg font-bold text-[#24342a]">
+            Branches &amp; Outlets
+          </h1>
           <p className="text-xs text-[#6f7b72]">
-            Add new restaurant branches under <strong>{org.name}</strong>, configure branch GST/printer settings, and switch active locations.
+            Add new restaurant branches under <strong>{org.name}</strong>. Every new branch opens a completely clean, isolated dashboard with zero cross-branch data bleed.
           </p>
         </div>
         <span className="px-3 py-1 rounded-full bg-[#eaf3ec] text-[#176B50] text-xs font-bold">
@@ -57,8 +91,17 @@ export default function BranchesPage() {
       </div>
 
       {notice && (
-        <div className="p-3 rounded-xl bg-[#eaf3ec] border border-[#dce9df] text-xs font-semibold text-[#176B50]">
-          {notice}
+        <div className="p-3 rounded-xl bg-[#eaf3ec] border border-[#dce9df] text-xs font-semibold text-[#176B50] flex flex-wrap items-center justify-between gap-2">
+          <span>{notice}</span>
+          {createdOutletId && (
+            <button
+              type="button"
+              onClick={() => openBranchDashboard(createdOutletId)}
+              className="inline-flex items-center gap-1 px-3 py-1.5 rounded-lg bg-[#176B50] text-white text-xs font-bold hover:bg-[#115E43]"
+            >
+              Open Clean Branch Dashboard <ArrowUpRight className="w-3.5 h-3.5" />
+            </button>
+          )}
         </div>
       )}
 
@@ -131,7 +174,7 @@ export default function BranchesPage() {
         </div>
         <div className="flex justify-end">
           <button type="submit" className="dineos-btn dineos-btn-primary">
-            <Plus className="w-3.5 h-3.5" /> Create Branch
+            <Plus className="w-3.5 h-3.5" /> Create Clean Branch
           </button>
         </div>
       </form>
@@ -139,10 +182,20 @@ export default function BranchesPage() {
       <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
         {outlets.map((o) => {
           const isActive = o.id === activeOutletId;
+          const isPrimary = o.id === primaryId;
+          const oOrders = orders.filter((x) =>
+            x.outlet_id ? x.outlet_id === o.id : isPrimary
+          ).length;
+          const oTables = tables.filter((x) =>
+            x.outlet_id ? x.outlet_id === o.id : isPrimary
+          ).length;
+          const oDishes = menuItems.filter((x) =>
+            x.outlet_id ? x.outlet_id === o.id : isPrimary
+          ).length;
           return (
             <div
               key={o.id}
-              className={`dineos-panel transition ${
+              className={`dineos-panel transition space-y-3 ${
                 isActive ? "border-[#246c4f] bg-[#f4f8f2]" : ""
               }`}
             >
@@ -152,7 +205,9 @@ export default function BranchesPage() {
                     <Store className="w-4 h-4" />
                   </div>
                   <div>
-                    <div className="text-sm font-bold text-[#24342a]">{o.name}</div>
+                    <div className="text-sm font-bold text-[#24342a]">
+                      {o.name}
+                    </div>
                     <div className="text-xs text-[#6f7b72] flex items-center gap-1 mt-0.5">
                       <MapPin className="w-3 h-3 shrink-0" />
                       <span>
@@ -162,37 +217,51 @@ export default function BranchesPage() {
                     </div>
                   </div>
                 </div>
-                {isActive ? (
+                {isActive && (
                   <span className="status-pill status-completed shrink-0">
                     <CheckCircle2 className="w-3 h-3" /> ACTIVE
                   </span>
-                ) : (
-                  <button
-                    onClick={() => setActiveOutletId(o.id)}
-                    className="dineos-btn dineos-btn-primary shrink-0"
-                  >
-                    Switch Branch
-                  </button>
                 )}
               </div>
 
-              <div className="mt-3 pt-3 border-t border-[#edf0eb] flex flex-wrap items-center justify-between gap-2 text-[11px] text-[#6f7b72]">
+              <div className="flex flex-wrap items-center gap-2 text-[11px] font-semibold text-[#24342a]">
+                <span className="px-2 py-0.5 rounded bg-white border border-[#e3e7df]">
+                  {oOrders} Orders
+                </span>
+                <span className="px-2 py-0.5 rounded bg-white border border-[#e3e7df]">
+                  {oTables} Tables
+                </span>
+                <span className="px-2 py-0.5 rounded bg-white border border-[#e3e7df]">
+                  {oDishes} Dishes
+                </span>
+              </div>
+
+              <div className="pt-3 border-t border-[#edf0eb] flex flex-wrap items-center justify-between gap-2 text-[11px] text-[#6f7b72]">
                 <span className="inline-flex items-center gap-1">
-                  <Receipt className="w-3 h-3" /> GST: {o.cgst_rate}% + {o.sgst_rate}% •{" "}
-                  {o.printer_width}
+                  <Receipt className="w-3 h-3" /> GST: {o.cgst_rate}% +{" "}
+                  {o.sgst_rate}% • {o.printer_width}
                 </span>
                 {o.phone && (
                   <span className="inline-flex items-center gap-1">
                     <Phone className="w-3 h-3" /> {o.phone}
                   </span>
                 )}
-                <button
-                  type="button"
-                  onClick={() => updateOutlet(o.id, { is_active: !o.is_active })}
-                  className="text-[11px] font-semibold text-[#176B50] underline"
-                >
-                  {o.is_active ? "Open" : "Paused"}
-                </button>
+                <div className="flex items-center gap-2 ml-auto">
+                  <button
+                    type="button"
+                    onClick={() => updateOutlet(o.id, { is_active: !o.is_active })}
+                    className="text-[11px] font-semibold text-[#176B50] underline"
+                  >
+                    {o.is_active ? "Open" : "Paused"}
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => openBranchDashboard(o.id)}
+                    className="dineos-btn dineos-btn-primary text-[11px] py-1.5 px-3"
+                  >
+                    Open Dashboard <ArrowUpRight className="w-3 h-3" />
+                  </button>
+                </div>
               </div>
             </div>
           );

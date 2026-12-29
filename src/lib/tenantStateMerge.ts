@@ -477,3 +477,69 @@ export function appendLiveOrderToState(
     kotNumber: String(kotTicket.kot_number || "KOT"),
   };
 }
+
+export function appendCustomerToState(
+  currentState: TenantStateBlob,
+  customer: {
+    name: string;
+    phone: string;
+    email?: string;
+    tags?: string[];
+  }
+): TenantStateBlob {
+  const prevCustomers = Array.isArray(currentState.customers)
+    ? (currentState.customers as {
+        id?: string;
+        organization_id?: string;
+        name?: string;
+        phone?: string;
+        email?: string;
+        loyalty_points?: number;
+        total_spent?: number;
+        visit_count?: number;
+        tags?: string[];
+        created_at?: string;
+      }[])
+    : [];
+
+  const normPhone = customer.phone.replace(/\D/g, "").slice(-10);
+  const existingIdx = prevCustomers.findIndex(
+    (c) => normPhone && String(c?.phone || "").replace(/\D/g, "").slice(-10) === normPhone
+  );
+  const stateOrgId = String(
+    (currentState.org as { id?: string } | undefined)?.id || ""
+  );
+
+  let nextCustomers = prevCustomers;
+  if (existingIdx >= 0) {
+    const ex = prevCustomers[existingIdx];
+    nextCustomers = prevCustomers.map((c, idx) =>
+      idx === existingIdx
+        ? {
+            ...ex,
+            name: customer.name || ex.name,
+            email: customer.email || ex.email,
+          }
+        : c
+    );
+  } else {
+    const created = {
+      id: `cust-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+      organization_id: stateOrgId,
+      name: customer.name,
+      phone: customer.phone,
+      email: customer.email || "",
+      loyalty_points: 50,
+      total_spent: 0,
+      visit_count: 0,
+      tags: customer.tags || ["QR Registered"],
+      created_at: new Date().toISOString(),
+    };
+    nextCustomers = [created, ...prevCustomers];
+  }
+
+  return {
+    ...currentState,
+    customers: nextCustomers,
+  };
+}

@@ -26,6 +26,10 @@ export interface Organization {
   fssai_license?: string | null;
   phone?: string | null;
   email?: string | null;
+  google_business_name?: string | null;
+  google_place_id?: string | null;
+  google_maps_url?: string | null;
+  google_review_url?: string | null;
   onboarding_step: number;
   onboarding_completed: boolean;
   created_at: string;
@@ -291,7 +295,9 @@ export interface AppNotification {
   message: string;
   target_role: "owner" | "waiter" | "all";
   phone?: string;
-  type: "inventory" | "daily_report" | "order_ready" | "info";
+  type: "inventory" | "daily_report" | "order_ready" | "review_request" | "info";
+  action_url?: string;
+  action_label?: string;
   is_read: boolean;
   created_at: string;
 }

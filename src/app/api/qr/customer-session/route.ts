@@ -4,6 +4,7 @@ import path from "path";
 import os from "os";
 import { getSupabaseAdmin } from "@/lib/supabase/admin";
 import { getCached, invalidateCache, setCached } from "@/lib/fastCache";
+import { normalizeTenantCode, pushCustomerAtomic } from "@/lib/tenantStateStore";
 
 export interface IpCustomerRecord {
   name: string;
@@ -11,6 +12,7 @@ export interface IpCustomerRecord {
   email?: string;
   ip: string;
   orgId?: string;
+  tenantCode?: string;
   registeredAt: string;
   reviewLinkSent?: boolean;
   reviewLinkSentAt?: string;
@@ -147,31 +149,37 @@ export async function GET(req: NextRequest) {
   const ip = getClientIp(req);
   const phoneParam = req.nextUrl.searchParams.get("phone") || "";
   const allParam = req.nextUrl.searchParams.get("all");
+  const filterOrgId = req.nextUrl.searchParams.get("orgId")?.trim() || "";
   const registry = readRegistry();
 
   if (allParam === "1") {
+    let customers = Object.values(registry.byPhone);
     const sb = getSupabaseAdmin();
     if (sb) {
       try {
-        const { data } = await sb
+        let query = sb
           .from("findine_ip_sessions")
           .select("*")
-          .like("ip", "qrphone:%")
+          .like("ip", "qrphone:%");
+        if (filterOrgId) {
+          query = query.eq("tenant_code", filterOrgId);
+        }
+        const { data } = await query
           .order("updated_at", { ascending: false })
           .limit(300);
         if (Array.isArray(data) && data.length > 0) {
-          return NextResponse.json({
-            ok: true,
-            customers: data.map((r) => fromDbRow(r as Record<string, unknown>, ip)),
-          });
+          customers = data.map((r) => fromDbRow(r as Record<string, unknown>, ip));
         }
       } catch {
         // fallback to tmpdir
       }
     }
+    if (filterOrgId && customers.some((c) => c.orgId)) {
+      customers = customers.filter((c) => !c.orgId || c.orgId === filterOrgId);
+    }
     return NextResponse.json({
       ok: true,
-      customers: Object.values(registry.byPhone),
+      customers,
     });
   }
 
@@ -224,11 +232,12 @@ export async function GET(req: NextRequest) {
 
 export async function POST(req: NextRequest) {
   try {
-    const { name, phone, email, orgId } = (await req.json()) as {
+    const { name, phone, email, orgId, tenantCode } = (await req.json()) as {
       name?: string;
       phone?: string;
       email?: string;
       orgId?: string;
+      tenantCode?: string;
     };
     if (!name?.trim() || !phone?.trim()) {
       return NextResponse.json(
@@ -249,6 +258,7 @@ export async function POST(req: NextRequest) {
       email: email?.trim() || existing?.email || "",
       ip,
       orgId: orgId || existing?.orgId,
+      tenantCode: normalizeTenantCode(tenantCode) || existing?.tenantCode,
       registeredAt: existing?.registeredAt || new Date().toISOString(),
     };
     registry.byIp[ip] = record;
@@ -256,6 +266,16 @@ export async function POST(req: NextRequest) {
     writeRegistry(registry);
     invalidateCache("qrcust:", true);
     await syncCustomerToSupabase(record);
+
+    const tc = normalizeTenantCode(tenantCode);
+    if (tc && tc !== "FN-000000") {
+      await pushCustomerAtomic(tc, {
+        name: record.name,
+        phone: record.phone,
+        email: record.email,
+        tags: ["QR Guest"],
+      });
+    }
 
     return NextResponse.json({ ok: true, registered: true, ip, customer: record });
   } catch (err) {

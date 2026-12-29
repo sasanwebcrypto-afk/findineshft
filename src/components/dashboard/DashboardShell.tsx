@@ -389,21 +389,55 @@ export function DashboardShell({ children }: { children: React.ReactNode }) {
   const sEmailNorm = sessionEmail.trim().toLowerCase();
   const orgEmailNorm = (org.email || "").trim().toLowerCase();
   const isRegisteredOwner = Boolean(sEmailNorm && orgEmailNorm && sEmailNorm === orgEmailNorm);
-  const matchedStaffRole = staff.find(
-    (st) => st.email?.trim().toLowerCase() === sEmailNorm && st.is_active
-  )?.role;
+  const matchedStaff = staff.find(
+    (st) => st.email?.trim().toLowerCase() === sEmailNorm
+  );
+  const isSuspendedStaff = Boolean(
+    !isAdminViewing && !isRegisteredOwner && matchedStaff && !matchedStaff.is_active
+  );
   const effectiveRole =
     isAdminViewing || isRegisteredOwner
       ? "owner"
-      : (matchedStaffRole || sessionRole || "owner").toLowerCase();
+      : (matchedStaff?.role || sessionRole || "owner").toLowerCase();
 
-  // Owner & Manager have full access; Waiter sees only POS (/dashboard/pos); Chef sees only KDS (/dashboard/kds)
+  // Strict RBAC rules per role:
+  // - Owner: full access
+  // - Manager: operations, menu, inventory, customers, staff (locked from billing, settings, branches)
+  // - Cashier: Order Counter, Orders, Take Payments, Table QR, Notifications
+  // - Waiter: Order Counter ONLY (/dashboard/pos)
+  // - Chef (kitchen): Kitchen display ONLY (/dashboard/kds)
   const isWaiter = !isAdminViewing && !isRegisteredOwner && effectiveRole === "waiter";
   const isChef = !isAdminViewing && !isRegisteredOwner && effectiveRole === "kitchen";
-  const isRestrictedRole = isWaiter || isChef;
-  const isAccessControlled =
-    (isWaiter && pathname !== "/dashboard/pos") ||
-    (isChef && pathname !== "/dashboard/kds");
+  const isCashier = !isAdminViewing && !isRegisteredOwner && effectiveRole === "cashier";
+  const isManager = !isAdminViewing && !isRegisteredOwner && effectiveRole === "manager";
+  const isRestrictedRole = isWaiter || isChef || isCashier || isManager;
+
+  const isRouteLockedForRole = (href: string): boolean => {
+    if (isAdminViewing || isRegisteredOwner || effectiveRole === "owner") return false;
+    if (isSuspendedStaff) return true;
+    if (isWaiter) return href !== "/dashboard/pos";
+    if (isChef) return href !== "/dashboard/kds";
+    if (isCashier) {
+      return ![
+        "/dashboard/pos",
+        "/dashboard/orders",
+        "/dashboard/payments",
+        "/dashboard/tables",
+        "/dashboard/notifications",
+      ].includes(href);
+    }
+    if (isManager) {
+      return [
+        "/dashboard/billing",
+        "/dashboard/settings",
+        "/dashboard/outlets",
+      ].includes(href);
+    }
+    return false;
+  };
+
+  const isAccessControlled = isSuspendedStaff || isRouteLockedForRole(pathname);
+  const safeLandingHref = isChef ? "/dashboard/kds" : "/dashboard/pos";
 
   if (initialLoading || !authChecked) {
     return <FindineLoader label="Opening Restaurant Workspace..." />;
@@ -445,9 +479,7 @@ export function DashboardShell({ children }: { children: React.ReactNode }) {
                   .map((item) => {
                     const Icon = item.icon;
                     const active = (activePendingHref ?? pathname) === item.href;
-                    const lockedForRole =
-                      (isWaiter && item.href !== "/dashboard/pos") ||
-                      (isChef && item.href !== "/dashboard/kds");
+                    const lockedForRole = isRouteLockedForRole(item.href);
                     return (
                       <Link
                         key={item.href}
@@ -685,22 +717,28 @@ export function DashboardShell({ children }: { children: React.ReactNode }) {
                 <Lock size={22} />
               </div>
               <h2 className="text-xl font-bold text-[#24342a]">
-                Access Controlled
+                {isSuspendedStaff ? "Staff Access Suspended" : "Access Controlled"}
               </h2>
               <p className="text-xs text-[#6f7b72] leading-relaxed">
-                Signed in as a <strong>{isChef ? "Chef" : "Waiter"}</strong> ({sessionEmail || "staff account"}).{" "}
-                {isChef
-                  ? "Chef accounts can only open the Kitchen display page."
-                  : "Waiter accounts can only open the Order Counter page."}{" "}
-                Access to <strong>{activeLabel}</strong> and other management pages is restricted.
+                {isSuspendedStaff ? (
+                  <>
+                    Your staff account (<strong>{sessionEmail}</strong>) has been suspended by the restaurant owner.
+                  </>
+                ) : (
+                  <>
+                    Signed in with role <strong className="uppercase">{effectiveRole}</strong> ({sessionEmail || "staff account"}). Access to <strong>{activeLabel}</strong> is restricted for your role.
+                  </>
+                )}
               </p>
               <div className="flex flex-wrap items-center justify-center gap-2 pt-2">
-                <Link
-                  href={isChef ? "/dashboard/kds" : "/dashboard/pos"}
-                  className="dineos-btn dineos-btn-primary"
-                >
-                  {isChef ? "Open Kitchen display →" : "Open Order Counter →"}
-                </Link>
+                {!isSuspendedStaff && (
+                  <Link
+                    href={safeLandingHref}
+                    className="dineos-btn dineos-btn-primary"
+                  >
+                    {isChef ? "Open Kitchen display →" : "Open Order Counter →"}
+                  </Link>
+                )}
                 <button
                   type="button"
                   onClick={async () => {

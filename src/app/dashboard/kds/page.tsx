@@ -6,7 +6,7 @@ import { useDineos } from "@/lib/store";
 import { TimeAgo } from "@/components/TimeAgo";
 
 export default function KdsPage() {
-  const { kots, updateKotStatus } = useDineos();
+  const { branchKots: kots, updateKotStatus } = useDineos();
   const [tab, setTab] = useState<"active" | "ready">("active");
 
   const activeKots = kots.filter((k) => k.status !== "ready");

@@ -118,6 +118,7 @@ export default function QrOrderingPage() {
     addons?: typeof addons;
     coupons?: Coupon[];
     orders?: Order[];
+    notifications?: typeof notifications;
   } | null>(null);
 
   const menuEtagRef = useRef<string>("");
@@ -197,6 +198,9 @@ export default function QrOrderingPage() {
                   addons: d.state.addons,
                   coupons: d.state.coupons,
                   orders: Array.isArray(d.state.orders) ? d.state.orders : undefined,
+                  notifications: Array.isArray(d.state.notifications)
+                    ? d.state.notifications
+                    : undefined,
                 });
               }
             })
@@ -229,7 +233,6 @@ export default function QrOrderingPage() {
     name: remoteMenu?.org_name || org.name,
     tenant_code: tokenTenantCode || remoteMenu?.tenant_code || org.tenant_code,
   };
-  const effectiveOutlet: Outlet = remoteTenant?.outlets?.[0] || activeOutlet;
   const effectiveTables = remoteTenant?.tables?.length ? remoteTenant.tables : tables;
   const matchedTable =
     effectiveTables.find(
@@ -239,6 +242,11 @@ export default function QrOrderingPage() {
     effectiveTables.find(
       (t) => t.table_number?.toLowerCase() === parsedTableNumber.toLowerCase()
     );
+  const effectiveOutlet: Outlet =
+    (matchedTable?.outlet_id &&
+      remoteTenant?.outlets?.find((o) => o.id === matchedTable.outlet_id)) ||
+    remoteTenant?.outlets?.[0] ||
+    activeOutlet;
   const table: DiningTable = matchedTable || {
     id: `tbl-perm-${rawToken || "1"}`,
     organization_id: effectiveOrg.id,
@@ -250,18 +258,27 @@ export default function QrOrderingPage() {
     qr_token: rawToken || "table-1",
   };
 
-  const effectiveCategories =
+  const allCategories =
     remoteMenu?.categories?.length
       ? remoteMenu.categories
       : remoteTenant?.categories?.length
       ? remoteTenant.categories
       : categories;
-  const effectiveMenuItems =
+  const allMenuItems =
     remoteMenu?.menuItems?.length
       ? remoteMenu.menuItems
       : remoteTenant?.menuItems?.length
       ? remoteTenant.menuItems
       : menuItems;
+  const primaryRemoteOutletId = remoteTenant?.outlets?.[0]?.id;
+  const isTablePrimaryBranch =
+    !primaryRemoteOutletId || effectiveOutlet.id === primaryRemoteOutletId;
+  const effectiveCategories = allCategories.filter((c) =>
+    c.outlet_id ? c.outlet_id === effectiveOutlet.id : isTablePrimaryBranch
+  );
+  const effectiveMenuItems = allMenuItems.filter((m) =>
+    m.outlet_id ? m.outlet_id === effectiveOutlet.id : isTablePrimaryBranch
+  );
   const effectiveAddons =
     remoteMenu?.addons?.length
       ? remoteMenu.addons
@@ -269,6 +286,9 @@ export default function QrOrderingPage() {
       ? remoteTenant.addons
       : addons;
   const baseCoupons = remoteTenant?.coupons?.length ? remoteTenant.coupons : coupons;
+  const effectiveNotifications = remoteTenant?.notifications?.length
+    ? remoteTenant.notifications
+    : notifications;
 
   // Check IP & phone session in backend: returning customers skip registration and go directly to order screen.
   useEffect(() => {
@@ -501,7 +521,17 @@ export default function QrOrderingPage() {
       fetch("/api/qr/customer-session", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ name: customer.name.trim(), phone: customer.phone.trim() }),
+        body: JSON.stringify({
+          name: customer.name.trim(),
+          phone: customer.phone.trim(),
+          email: customer.email?.trim() || undefined,
+          orgId: effectiveOrg.id,
+          tenantCode:
+            tokenTenantCode ||
+            remoteMenu?.tenant_code ||
+            effectiveOrg.tenant_code ||
+            "",
+        }),
       }).catch(() => {});
       addCustomer({ name: customer.name.trim(), phone: customer.phone.trim(), tags: ["QR Guest"] });
     }
@@ -568,7 +598,7 @@ export default function QrOrderingPage() {
       onCancel={handleCancel}
       cartCount={cartCount}
       cartSubtotal={cartSubtotal}
-      unreadNotifs={notifications.filter((n) => !n.is_read).length}
+      unreadNotifs={effectiveNotifications.filter((n) => !n.is_read).length}
     >
       <AnimatePresence mode="wait">
         <motion.div
@@ -589,7 +619,17 @@ export default function QrOrderingPage() {
                   await fetch("/api/qr/customer-session", {
                     method: "POST",
                     headers: { "Content-Type": "application/json" },
-                    body: JSON.stringify({ name, phone, email, orgId: effectiveOrg.id }),
+                    body: JSON.stringify({
+                      name,
+                      phone,
+                      email,
+                      orgId: effectiveOrg.id,
+                      tenantCode:
+                        tokenTenantCode ||
+                        remoteMenu?.tenant_code ||
+                        effectiveOrg.tenant_code ||
+                        "",
+                    }),
                   });
                 } catch {
                   // ignore
@@ -783,7 +823,7 @@ export default function QrOrderingPage() {
           )}
 
           {screen === "notifications" && (
-            <NotificationsScreen notifications={notifications} />
+            <NotificationsScreen notifications={effectiveNotifications} org={effectiveOrg} />
           )}
 
           {screen === "info" && (

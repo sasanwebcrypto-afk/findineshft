@@ -34,7 +34,7 @@ const TABS: { key: string; label: string }[] = [
 ];
 
 export default function OrdersPage() {
-  const { org, orders, activeOutlet, updateOrderStatus, markOrderPaid } = useDineos();
+  const { org, branchOrders: orders, activeOutlet, updateOrderStatus, markOrderPaid } = useDineos();
   const [tab, setTab] = useState("all");
   const [search, setSearch] = useState("");
   const [upiOrder, setUpiOrder] = useState<Order | null>(null);

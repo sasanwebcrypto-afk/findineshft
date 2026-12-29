@@ -86,12 +86,21 @@ interface DineosContextValue extends DineosState {
   daysSinceBillingCycle: number;
   isBillingOverdue: boolean;
   supabaseConnected: boolean;
+  // Branch-scoped slices (keep org-wide ledger for ₹1 billing integrity)
+  branchCategories: MenuCategory[];
+  branchMenuItems: MenuItem[];
+  branchIngredients: Ingredient[];
+  branchTables: DiningTable[];
+  branchOrders: Order[];
+  branchKots: KotTicket[];
+  branchLedger: PlatformFeeEntry[];
   setActiveOutletId: (id: string) => void;
   updateOrg: (patch: Partial<Organization>) => void;
   updateOutlet: (id: string, patch: Partial<Outlet>) => void;
-  addOutlet: (outlet: Omit<Outlet, "id" | "organization_id">) => void;
+  addOutlet: (outlet: Omit<Outlet, "id" | "organization_id">) => Outlet;
   // Menu
-  addCategory: (name: string, description?: string) => void;
+  addCategory: (name: string, description?: string) => MenuCategory;
+  updateCategory: (id: string, patch: Partial<MenuCategory>) => void;
   deleteCategory: (id: string) => void;
   addMenuItem: (item: Omit<MenuItem, "id" | "organization_id">) => MenuItem;
   updateMenuItem: (id: string, patch: Partial<MenuItem>) => void;
@@ -99,8 +108,11 @@ interface DineosContextValue extends DineosState {
   addAddon: (name: string, price: number) => void;
   // Inventory & Recipes
   addIngredient: (ing: Omit<Ingredient, "id" | "organization_id" | "updated_at">) => Ingredient;
+  updateIngredient: (id: string, patch: Partial<Ingredient>) => void;
+  deleteIngredient: (id: string) => void;
   adjustIngredientStock: (id: string, delta: number) => void;
   linkRecipe: (menu_item_id: string, ingredient_id: string, quantity_required: number) => void;
+  unlinkRecipe: (menu_item_id: string, ingredient_id: string) => void;
   addSupplier: (sup: Omit<Supplier, "id" | "organization_id">) => void;
   createPurchaseOrder: (po: Omit<PurchaseOrder, "id" | "organization_id" | "po_number" | "created_at">) => void;
   receivePurchaseOrder: (id: string) => void;
@@ -119,9 +131,12 @@ interface DineosContextValue extends DineosState {
   addCoupon: (c: Omit<Coupon, "id" | "organization_id" | "used_count">) => void;
   toggleCoupon: (id: string) => void;
   addStaff: (s: Omit<StaffMember, "id" | "organization_id" | "created_at">) => void;
+  updateStaff: (id: string, patch: Partial<StaffMember>) => void;
+  removeStaff: (id: string) => void;
   replyReview: (id: string, reply: string) => void;
   addNotificationRecipient: (r: Omit<NotificationRecipient, "id" | "created_at">) => void;
   removeNotificationRecipient: (id: string) => void;
+  pushNotification: (n: Omit<AppNotification, "id" | "created_at" | "is_read">) => void;
   sendDailyOwnerReport: () => void;
   markNotificationsRead: () => void;
   registerOrganization: (name: string, email: string) => Organization;
@@ -469,7 +484,7 @@ export function DineosProvider({ children }: { children: React.ReactNode }) {
     return () => clearTimeout(timer);
   }, [state, hydrated]);
 
-  // Cross-device real-time sync poll (runs only on /dashboard; /qr/* manages its own single poll)
+  // Cross-device real-time sync poll (runs on /dashboard and /mobile; /qr/* manages its own single poll)
   useEffect(() => {
     if (!hydrated) return;
     const code = state.org?.tenant_code;
@@ -482,7 +497,7 @@ export function DineosProvider({ children }: { children: React.ReactNode }) {
       if (typeof window === "undefined" || typeof document === "undefined") return;
       if (document.visibilityState !== "visible") return;
       const p = window.location.pathname;
-      if (!p.startsWith("/dashboard")) return;
+      if (!p.startsWith("/dashboard") && !p.startsWith("/mobile")) return;
       if (inFlight) return;
 
       inFlight = true;
@@ -503,20 +518,32 @@ export function DineosProvider({ children }: { children: React.ReactNode }) {
           if (cancelled || !d?.found || !d?.state?.org?.id) return;
           const remote = d.state as DineosState;
           setState((prev) => {
-            const sameCounts =
-              prev.notifications.length === (remote.notifications?.length || 0) &&
-              prev.kots.length === (remote.kots?.length || 0) &&
-              prev.orders.length === (remote.orders?.length || 0) &&
-              prev.ledger.length === (remote.ledger?.length || 0) &&
-              prev.customers.length === (remote.customers?.length || 0) &&
-              prev.reviews.length === (remote.reviews?.length || 0) &&
-              prev.kots.map((k) => k.status).join(",") ===
-                (remote.kots || []).map((k) => k.status).join(",") &&
-              prev.orders.map((o) => `${o.status}:${o.payment_status}`).join(",") ===
-                (remote.orders || []).map((o) => `${o.status}:${o.payment_status}`).join(",");
-            if (sameCounts) return prev;
+            const nextOutlets =
+              Array.isArray(remote.outlets) && remote.outlets.length > 0
+                ? remote.outlets
+                : prev.outlets;
+            const keepActiveOutlet = nextOutlets.some(
+              (o) => o.id === prev.activeOutletId
+            )
+              ? prev.activeOutletId
+              : nextOutlets[0]?.id || prev.activeOutletId;
+
             const syncedState: DineosState = {
               ...prev,
+              org: remote.org || prev.org,
+              outlets: nextOutlets,
+              activeOutletId: keepActiveOutlet,
+              categories: remote.categories ?? prev.categories,
+              addons: remote.addons ?? prev.addons,
+              menuItems: remote.menuItems ?? prev.menuItems,
+              ingredients: remote.ingredients ?? prev.ingredients,
+              recipes: remote.recipes ?? prev.recipes,
+              suppliers: remote.suppliers ?? prev.suppliers,
+              purchaseOrders: remote.purchaseOrders ?? prev.purchaseOrders,
+              coupons: remote.coupons ?? prev.coupons,
+              staff: remote.staff ?? prev.staff,
+              notificationRecipients:
+                remote.notificationRecipients ?? prev.notificationRecipients,
               orders: remote.orders || prev.orders,
               kots: remote.kots || prev.kots,
               notifications: remote.notifications || prev.notifications,
@@ -615,7 +642,25 @@ export function DineosProvider({ children }: { children: React.ReactNode }) {
   }, []);
 
   const updateOrg = useCallback((patch: Partial<Organization>) => {
-    setState((s) => ({ ...s, org: { ...s.org, ...patch } }));
+    setState((s) => {
+      const next: DineosState = { ...s, org: { ...s.org, ...patch } };
+      if (next.org?.id && next.org.tenant_code !== "FN-000000") {
+        fetch("/api/menu", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            org_id: next.org.id,
+            org_name: next.org.name,
+            tenant_code: next.org.tenant_code,
+            qr_tokens: next.tables.map((t) => t.qr_token),
+            categories: next.categories,
+            menuItems: next.menuItems,
+            addons: next.addons,
+          }),
+        }).catch(() => {});
+      }
+      return next;
+    });
   }, []);
 
   const updateOutlet = useCallback((id: string, patch: Partial<Outlet>) => {
@@ -625,14 +670,17 @@ export function DineosProvider({ children }: { children: React.ReactNode }) {
     }));
   }, []);
 
-  const addOutlet = useCallback((outlet: Omit<Outlet, "id" | "organization_id">) => {
+  const addOutlet = useCallback((outlet: Omit<Outlet, "id" | "organization_id">): Outlet => {
+    const created: Outlet = {
+      ...outlet,
+      id: `outlet-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+      organization_id: stateRef.current.org.id,
+    };
     setState((s) => ({
       ...s,
-      outlets: [
-        ...s.outlets,
-        { ...outlet, id: `outlet-${Date.now()}`, organization_id: s.org.id },
-      ],
+      outlets: [...s.outlets, { ...created, organization_id: s.org.id }],
     }));
+    return created;
   }, []);
 
   const syncMenuSnapshot = useCallback((next: DineosState) => {
@@ -652,22 +700,33 @@ export function DineosProvider({ children }: { children: React.ReactNode }) {
     }).catch(() => {});
   }, []);
 
-  const addCategory = useCallback((name: string, description = "") => {
+  const addCategory = useCallback((name: string, description = ""): MenuCategory => {
+    const snap = stateRef.current;
+    const created: MenuCategory = {
+      id: `cat-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+      organization_id: snap.org.id,
+      outlet_id: snap.activeOutletId,
+      name,
+      description,
+      sort_order: snap.categories.length + 1,
+      is_active: true,
+    };
     setState((s) => {
       const next: DineosState = {
         ...s,
-        categories: [
-          ...s.categories,
-          {
-            id: `cat-${Date.now()}`,
-            organization_id: s.org.id,
-            outlet_id: s.activeOutletId,
-            name,
-            description,
-            sort_order: s.categories.length + 1,
-            is_active: true,
-          },
-        ],
+        categories: [...s.categories, { ...created, organization_id: s.org.id, outlet_id: s.activeOutletId }],
+      };
+      syncMenuSnapshot(next);
+      return next;
+    });
+    return created;
+  }, [syncMenuSnapshot]);
+
+  const updateCategory = useCallback((id: string, patch: Partial<MenuCategory>) => {
+    setState((s) => {
+      const next: DineosState = {
+        ...s,
+        categories: s.categories.map((c) => (c.id === id ? { ...c, ...patch } : c)),
       };
       syncMenuSnapshot(next);
       return next;
@@ -686,10 +745,12 @@ export function DineosProvider({ children }: { children: React.ReactNode }) {
   }, [syncMenuSnapshot]);
 
   const addMenuItem = useCallback((item: Omit<MenuItem, "id" | "organization_id">) => {
+    const snap = stateRef.current;
     const created: MenuItem = {
       ...item,
-      id: `item-${Date.now()}`,
-      organization_id: state.org.id,
+      id: `item-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+      organization_id: snap.org.id,
+      outlet_id: item.outlet_id || snap.activeOutletId,
     };
     setState((s) => {
       const next: DineosState = {
@@ -700,7 +761,7 @@ export function DineosProvider({ children }: { children: React.ReactNode }) {
       return next;
     });
     return created;
-  }, [state.org.id, syncMenuSnapshot]);
+  }, [syncMenuSnapshot]);
 
   const updateMenuItem = useCallback((id: string, patch: Partial<MenuItem>) => {
     setState((s) => {
@@ -730,7 +791,7 @@ export function DineosProvider({ children }: { children: React.ReactNode }) {
         ...s,
         addons: [
           ...s.addons,
-          { id: `addon-${Date.now()}`, organization_id: s.org.id, name, price, is_active: true },
+          { id: `addon-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`, organization_id: s.org.id, name, price, is_active: true },
         ],
       };
       syncMenuSnapshot(next);
@@ -740,10 +801,12 @@ export function DineosProvider({ children }: { children: React.ReactNode }) {
 
   const addIngredient = useCallback(
     (ing: Omit<Ingredient, "id" | "organization_id" | "updated_at">) => {
+      const snap = stateRef.current;
       const created: Ingredient = {
         ...ing,
-        id: `ing-${Date.now()}-${Math.floor(Math.random() * 1000)}`,
-        organization_id: state.org.id,
+        id: `ing-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+        organization_id: snap.org.id,
+        outlet_id: ing.outlet_id || snap.activeOutletId,
         updated_at: new Date().toISOString(),
       };
       setState((s) => ({
@@ -752,8 +815,25 @@ export function DineosProvider({ children }: { children: React.ReactNode }) {
       }));
       return created;
     },
-    [state.org.id]
+    []
   );
+
+  const updateIngredient = useCallback((id: string, patch: Partial<Ingredient>) => {
+    setState((s) => ({
+      ...s,
+      ingredients: s.ingredients.map((i) =>
+        i.id === id ? { ...i, ...patch, updated_at: new Date().toISOString() } : i
+      ),
+    }));
+  }, []);
+
+  const deleteIngredient = useCallback((id: string) => {
+    setState((s) => ({
+      ...s,
+      ingredients: s.ingredients.filter((i) => i.id !== id),
+      recipes: s.recipes.filter((r) => r.ingredient_id !== id),
+    }));
+  }, []);
 
   const adjustIngredientStock = useCallback((id: string, delta: number) => {
     setState((s) => {
@@ -804,10 +884,27 @@ export function DineosProvider({ children }: { children: React.ReactNode }) {
           ...s,
           recipes: [
             ...s.recipes,
-            { id: `rec-${Date.now()}`, menu_item_id, ingredient_id, quantity_required },
+            {
+              id: `rec-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+              menu_item_id,
+              ingredient_id,
+              quantity_required,
+            },
           ],
         };
       });
+    },
+    []
+  );
+
+  const unlinkRecipe = useCallback(
+    (menu_item_id: string, ingredient_id: string) => {
+      setState((s) => ({
+        ...s,
+        recipes: s.recipes.filter(
+          (r) => !(r.menu_item_id === menu_item_id && r.ingredient_id === ingredient_id)
+        ),
+      }));
     },
     []
   );
@@ -1354,9 +1451,28 @@ export function DineosProvider({ children }: { children: React.ReactNode }) {
     setState((s) => ({
       ...s,
       staff: [
-        { ...stf, id: `stf-${Date.now()}`, organization_id: s.org.id, created_at: new Date().toISOString() },
+        {
+          ...stf,
+          id: `stf-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+          organization_id: s.org.id,
+          created_at: new Date().toISOString(),
+        },
         ...s.staff,
       ],
+    }));
+  }, []);
+
+  const updateStaff = useCallback((id: string, patch: Partial<StaffMember>) => {
+    setState((s) => ({
+      ...s,
+      staff: s.staff.map((m) => (m.id === id ? { ...m, ...patch } : m)),
+    }));
+  }, []);
+
+  const removeStaff = useCallback((id: string) => {
+    setState((s) => ({
+      ...s,
+      staff: s.staff.filter((m) => m.id !== id),
     }));
   }, []);
 
@@ -1374,7 +1490,7 @@ export function DineosProvider({ children }: { children: React.ReactNode }) {
         notificationRecipients: [
           {
             ...r,
-            id: `recp-${Date.now()}`,
+            id: `recp-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
             created_at: new Date().toISOString(),
           },
           ...s.notificationRecipients,
@@ -1390,6 +1506,24 @@ export function DineosProvider({ children }: { children: React.ReactNode }) {
       notificationRecipients: s.notificationRecipients.filter((r) => r.id !== id),
     }));
   }, []);
+
+  const pushNotification = useCallback(
+    (n: Omit<AppNotification, "id" | "created_at" | "is_read">) => {
+      setState((s) => ({
+        ...s,
+        notifications: [
+          {
+            ...n,
+            id: `notif-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+            created_at: new Date().toISOString(),
+            is_read: false,
+          },
+          ...s.notifications,
+        ],
+      }));
+    },
+    []
+  );
 
   const sendDailyOwnerReport = useCallback(() => {
     setState((s) => {
@@ -1560,6 +1694,65 @@ export function DineosProvider({ children }: { children: React.ReactNode }) {
     }
   }, [state.org]);
 
+  const primaryOutletId = state.outlets[0]?.id;
+  const isPrimaryBranch = !primaryOutletId || activeOutlet.id === primaryOutletId;
+
+  const branchCategories = useMemo(
+    () =>
+      state.categories.filter((c) =>
+        c.outlet_id ? c.outlet_id === activeOutlet.id : isPrimaryBranch
+      ),
+    [state.categories, activeOutlet.id, isPrimaryBranch]
+  );
+
+  const branchMenuItems = useMemo(
+    () =>
+      state.menuItems.filter((m) =>
+        m.outlet_id ? m.outlet_id === activeOutlet.id : isPrimaryBranch
+      ),
+    [state.menuItems, activeOutlet.id, isPrimaryBranch]
+  );
+
+  const branchIngredients = useMemo(
+    () =>
+      state.ingredients.filter((i) =>
+        i.outlet_id ? i.outlet_id === activeOutlet.id : isPrimaryBranch
+      ),
+    [state.ingredients, activeOutlet.id, isPrimaryBranch]
+  );
+
+  const branchTables = useMemo(
+    () =>
+      state.tables.filter((t) =>
+        t.outlet_id ? t.outlet_id === activeOutlet.id : isPrimaryBranch
+      ),
+    [state.tables, activeOutlet.id, isPrimaryBranch]
+  );
+
+  const branchOrders = useMemo(
+    () =>
+      state.orders.filter((o) =>
+        o.outlet_id ? o.outlet_id === activeOutlet.id : isPrimaryBranch
+      ),
+    [state.orders, activeOutlet.id, isPrimaryBranch]
+  );
+
+  const branchKots = useMemo(
+    () =>
+      state.kots.filter((k) =>
+        k.outlet_id ? k.outlet_id === activeOutlet.id : isPrimaryBranch
+      ),
+    [state.kots, activeOutlet.id, isPrimaryBranch]
+  );
+
+  const branchLedger = useMemo(
+    () =>
+      state.ledger.filter((l) =>
+        l.outlet_id ? l.outlet_id === activeOutlet.id : isPrimaryBranch
+      ),
+    [state.ledger, activeOutlet.id, isPrimaryBranch]
+  );
+
   const contextValue = useMemo<DineosContextValue>(
     () => ({
       ...state,
@@ -1569,19 +1762,30 @@ export function DineosProvider({ children }: { children: React.ReactNode }) {
       daysSinceBillingCycle,
       isBillingOverdue,
       supabaseConnected: isSupabaseConfigured(),
+      branchCategories,
+      branchMenuItems,
+      branchIngredients,
+      branchTables,
+      branchOrders,
+      branchKots,
+      branchLedger,
       setActiveOutletId,
       updateOrg,
       updateOutlet,
       addOutlet,
       addCategory,
+      updateCategory,
       deleteCategory,
       addMenuItem,
       updateMenuItem,
       deleteMenuItem,
       addAddon,
       addIngredient,
+      updateIngredient,
+      deleteIngredient,
       adjustIngredientStock,
       linkRecipe,
+      unlinkRecipe,
       addSupplier,
       createPurchaseOrder,
       receivePurchaseOrder,
@@ -1597,9 +1801,12 @@ export function DineosProvider({ children }: { children: React.ReactNode }) {
       addCoupon,
       toggleCoupon,
       addStaff,
+      updateStaff,
+      removeStaff,
       replyReview,
       addNotificationRecipient,
       removeNotificationRecipient,
+      pushNotification,
       sendDailyOwnerReport,
       markNotificationsRead,
       registerOrganization,
@@ -1613,19 +1820,30 @@ export function DineosProvider({ children }: { children: React.ReactNode }) {
       outstandingPlatformFee,
       daysSinceBillingCycle,
       isBillingOverdue,
+      branchCategories,
+      branchMenuItems,
+      branchIngredients,
+      branchTables,
+      branchOrders,
+      branchKots,
+      branchLedger,
       setActiveOutletId,
       updateOrg,
       updateOutlet,
       addOutlet,
       addCategory,
+      updateCategory,
       deleteCategory,
       addMenuItem,
       updateMenuItem,
       deleteMenuItem,
       addAddon,
       addIngredient,
+      updateIngredient,
+      deleteIngredient,
       adjustIngredientStock,
       linkRecipe,
+      unlinkRecipe,
       addSupplier,
       createPurchaseOrder,
       receivePurchaseOrder,
@@ -1641,9 +1859,12 @@ export function DineosProvider({ children }: { children: React.ReactNode }) {
       addCoupon,
       toggleCoupon,
       addStaff,
+      updateStaff,
+      removeStaff,
       replyReview,
       addNotificationRecipient,
       removeNotificationRecipient,
+      pushNotification,
       sendDailyOwnerReport,
       markNotificationsRead,
       registerOrganization,
