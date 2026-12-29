@@ -81,31 +81,41 @@ export default function MobileAppPage() {
   const [blockedAccount, setBlockedAccount] = useState(false);
 
   useEffect(() => {
+    let cancelled = false;
+    const ctrl = new AbortController();
+    let timer: ReturnType<typeof setTimeout> | undefined;
     let localFound = false;
+    let localParsed: MobileSession | null = null;
     try {
       const raw = localStorage.getItem(SESSION_KEY);
       if (raw) {
         localFound = true;
-        const parsed = JSON.parse(raw) as MobileSession;
-        setSession(parsed);
-        fetch(`/api/admin/tenants?email=${encodeURIComponent(parsed.email)}`)
-          .then((r) => r.json())
-          .then((d) => {
-            if (d?.blocked) setBlockedAccount(true);
-          })
-          .catch(() => { });
+        localParsed = JSON.parse(raw) as MobileSession;
       }
     } catch {
       // ignore
     }
 
-    // Auto re-login by IP address quietly in background (never blocks rendering)
-    if (!localFound) {
-      const ctrl = new AbortController();
-      const timer = setTimeout(() => ctrl.abort(), 3000);
-      fetch("/api/auth/ip-session", { signal: ctrl.signal })
-        .then((r) => r.json())
+    if (localFound && localParsed) {
+      const parsed = localParsed;
+      Promise.resolve().then(() => {
+        if (!cancelled) setSession(parsed);
+      });
+      fetch(`/api/admin/tenants?email=${encodeURIComponent(parsed.email)}`, {
+        signal: ctrl.signal,
+      })
+        .then((r) => (r.ok ? r.json().catch(() => null) : null))
         .then((d) => {
+          if (!cancelled && d?.blocked) setBlockedAccount(true);
+        })
+        .catch(() => {});
+    } else {
+      // Auto re-login by IP address quietly in background (never blocks rendering)
+      timer = setTimeout(() => ctrl.abort(), 3000);
+      fetch("/api/auth/ip-session", { signal: ctrl.signal })
+        .then((r) => (r.ok ? r.json().catch(() => null) : null))
+        .then((d) => {
+          if (cancelled) return;
           if (d?.blocked) {
             setBlockedAccount(true);
             return;
@@ -125,9 +135,17 @@ export default function MobileAppPage() {
             }
           }
         })
-        .catch(() => { })
-        .finally(() => clearTimeout(timer));
+        .catch(() => {})
+        .finally(() => {
+          if (timer) clearTimeout(timer);
+        });
     }
+
+    return () => {
+      cancelled = true;
+      ctrl.abort();
+      if (timer) clearTimeout(timer);
+    };
   }, []);
 
   const seenNotifIdsRef = useRef<Set<string> | null>(null);
@@ -385,7 +403,6 @@ export default function MobileAppPage() {
 
   // LOGIN SCREEN
   if (!session) {
-    const waiterSample = staff.find((s) => s.role === "waiter");
     return (
       <div className="min-h-screen bg-[#f5f6f2] text-[#202a24] flex flex-col justify-center max-w-md mx-auto p-5">
         <div className="rounded-3xl bg-white border border-[#e3e7df] p-6 space-y-5 shadow-lg">

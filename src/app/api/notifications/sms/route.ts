@@ -24,18 +24,12 @@ export async function GET() {
 
 export async function POST(req: NextRequest) {
   try {
-    const { to, message, role, email, restaurantName, gateway } = (await req.json()) as {
+    const { to, message, role, email, restaurantName } = (await req.json()) as {
       to?: string;
       message?: string;
       role?: string;
       email?: string;
       restaurantName?: string;
-      gateway?: {
-        fast2smsKey?: string;
-        twilioSid?: string;
-        twilioToken?: string;
-        twilioFrom?: string;
-      };
     };
 
     if (!to || !message) {
@@ -48,8 +42,8 @@ export async function POST(req: NextRequest) {
     const formattedTo = normalizeIndianPhone(to);
     const digits10 = formattedTo.replace(/\D/g, "").slice(-10);
 
-    // 1. Fast2SMS India Gateway (Primary)
-    const fast2Key = process.env.FAST2SMS_API_KEY || gateway?.fast2smsKey;
+    // 1. Standard Platform Fast2SMS India Gateway (Primary — single server API key for all accounts)
+    const fast2Key = process.env.FAST2SMS_API_KEY;
     if (fast2Key && digits10.length === 10) {
       const res = await fetch("https://www.fast2sms.com/dev/bulkV2", {
         method: "POST",
@@ -72,10 +66,10 @@ export async function POST(req: NextRequest) {
       return NextResponse.json({ ok: true, mode: "fast2sms", to: formattedTo, role });
     }
 
-    // 2. Twilio SMS Gateway (Optional secondary)
-    const sid = process.env.TWILIO_ACCOUNT_SID || gateway?.twilioSid;
-    const token = process.env.TWILIO_AUTH_TOKEN || gateway?.twilioToken;
-    const from = process.env.TWILIO_FROM_NUMBER || gateway?.twilioFrom;
+    // 2. Twilio SMS Gateway (Optional secondary server env)
+    const sid = process.env.TWILIO_ACCOUNT_SID;
+    const token = process.env.TWILIO_AUTH_TOKEN;
+    const from = process.env.TWILIO_FROM_NUMBER;
 
     if (sid && token && from) {
       const params = new URLSearchParams({ To: formattedTo, From: from, Body: message });

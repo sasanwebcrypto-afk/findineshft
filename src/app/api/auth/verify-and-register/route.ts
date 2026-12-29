@@ -1,6 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
 import crypto from "crypto";
-import { createClient } from "@supabase/supabase-js";
 import { hashPassword, getAccountDb, upsertAccountDb } from "@/lib/authStore";
 import { upsertAdminTenantDb } from "@/lib/tenantAdminStore";
 import {
@@ -44,7 +43,7 @@ export async function POST(req: NextRequest) {
       );
     }
 
-    let otpValid =
+    const otpValid =
       cookieMatches || Boolean(rec?.verificationCode && rec.verificationCode === code.trim());
     if (
       !cookieMatches &&

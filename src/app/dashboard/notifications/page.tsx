@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useEffect, useState } from "react";
+import React, { useState } from "react";
 import {
   Bell,
   Phone,
@@ -29,88 +29,6 @@ export default function NotificationsPage() {
   const [phone, setPhone] = useState("");
   const [role, setRole] = useState<"owner" | "waiter">("owner");
   const [filter, setFilter] = useState<"all" | "owner" | "waiter">("all");
-  const [serverSmsProvider, setServerSmsProvider] = useState<"twilio" | "fast2sms" | "none">("none");
-  const [fast2smsKey, setFast2smsKey] = useState("");
-  const [twilioSid, setTwilioSid] = useState("");
-  const [twilioToken, setTwilioToken] = useState("");
-  const [twilioFrom, setTwilioFrom] = useState("");
-  const [gatewayNotice, setGatewayNotice] = useState("");
-  const [testingSms, setTestingSms] = useState(false);
-
-  useEffect(() => {
-    fetch("/api/notifications/sms")
-      .then((r) => r.json())
-      .then((d) => {
-        if (d?.provider) setServerSmsProvider(d.provider);
-      })
-      .catch(() => {});
-    try {
-      const raw = localStorage.getItem("findine_sms_gateway");
-      if (raw) {
-        const parsed = JSON.parse(raw) as Record<string, string>;
-        if (parsed.fast2smsKey) setFast2smsKey(parsed.fast2smsKey);
-        if (parsed.twilioSid) setTwilioSid(parsed.twilioSid);
-        if (parsed.twilioToken) setTwilioToken(parsed.twilioToken);
-        if (parsed.twilioFrom) setTwilioFrom(parsed.twilioFrom);
-      }
-    } catch {
-      // ignore
-    }
-  }, []);
-
-  const saveSmsGateway = (e: React.FormEvent) => {
-    e.preventDefault();
-    const payload = {
-      fast2smsKey: fast2smsKey.trim(),
-      twilioSid: twilioSid.trim(),
-      twilioToken: twilioToken.trim(),
-      twilioFrom: twilioFrom.trim(),
-    };
-    try {
-      localStorage.setItem("findine_sms_gateway", JSON.stringify(payload));
-      setGatewayNotice("SMS Gateway saved! KDS Order Ready alerts will now send real SMS.");
-      setTimeout(() => setGatewayNotice(""), 4000);
-    } catch {
-      // ignore
-    }
-  };
-
-  const sendTestWaiterSms = async () => {
-    const waiter = notificationRecipients.find((r) => r.role === "waiter" && r.phone?.trim());
-    const targetPhone = waiter?.phone || phone.trim();
-    if (!targetPhone) {
-      setGatewayNotice("Add a Waiter phone number first to send a test SMS.");
-      return;
-    }
-    setTestingSms(true);
-    setGatewayNotice("");
-    try {
-      const res = await fetch("/api/notifications/sms", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          to: targetPhone,
-          message: "FINDINE TEST: Order #101 (Table 1) is ready to serve!",
-          role: "waiter",
-          gateway: {
-            fast2smsKey: fast2smsKey.trim(),
-          },
-        }),
-      });
-      const data = await res.json();
-      if (data?.mode === "fast2sms") {
-        setGatewayNotice(`Fast2SMS sent to ${data.to}!`);
-      } else if (data?.error) {
-        setGatewayNotice(`Fast2SMS error: ${data.error}`);
-      } else {
-        setGatewayNotice(`Saved log for ${data.to}. Enter your Fast2SMS API Key to send live SMS.`);
-      }
-    } catch {
-      setGatewayNotice("Failed to test SMS endpoint.");
-    } finally {
-      setTestingSms(false);
-    }
-  };
 
   const handleAdd = (e: React.FormEvent) => {
     e.preventDefault();
@@ -226,50 +144,6 @@ export default function NotificationsPage() {
           </div>
         </div>
       </div>
-
-      {/* Fast2SMS Gateway Setup */}
-      <form onSubmit={saveSmsGateway} className="dineos-panel space-y-3">
-        <div className="flex flex-wrap items-center justify-between gap-2">
-          <div className="panel-kicker">FAST2SMS GATEWAY</div>
-          <span
-            className={`px-2.5 py-1 rounded-full text-[11px] font-bold ${
-              serverSmsProvider !== "none" || fast2smsKey.trim()
-                ? "bg-[#edf6ef] text-[#2c7957]"
-                : "bg-[#fff4e9] text-[#b77a42]"
-            }`}
-          >
-            {serverSmsProvider === "fast2sms"
-              ? "Fast2SMS Active"
-              : fast2smsKey.trim()
-              ? "Fast2SMS Saved"
-              : "Add Fast2SMS Key"}
-          </span>
-        </div>
-
-        <div className="flex flex-wrap items-center gap-2.5">
-          <input
-            type="password"
-            value={fast2smsKey}
-            onChange={(e) => setFast2smsKey(e.target.value)}
-            placeholder="Paste Fast2SMS API Key"
-            className="flex-1 min-w-[220px] rounded-lg bg-[#f8f9f5] border border-[#e9ede7] px-3 py-2 text-xs text-[#202a24]"
-          />
-          <button type="submit" className="dineos-btn dineos-btn-primary">
-            Save Fast2SMS Key
-          </button>
-          <button
-            type="button"
-            onClick={sendTestWaiterSms}
-            disabled={testingSms}
-            className="dineos-btn dineos-btn-secondary"
-          >
-            <Send className="w-3.5 h-3.5" /> {testingSms ? "Sending..." : "Send Test SMS"}
-          </button>
-        </div>
-        {gatewayNotice && (
-          <div className="text-xs font-semibold text-[#1f694c]">{gatewayNotice}</div>
-        )}
-      </form>
 
       {/* Live Notification Feed */}
       <div className="dineos-panel space-y-3">

@@ -1,14 +1,12 @@
 "use client";
 
-import React, { useEffect, useState } from "react";
+import React, { useState } from "react";
 import { Plus, Trash2, Sparkles, Link as LinkIcon, ImagePlus, ChefHat, X } from "lucide-react";
 import { useDineos } from "@/lib/store";
 import { formatINR } from "@/lib/utils";
 
 export default function MenuManagementPage() {
   const {
-    org,
-    tables,
     categories,
     menuItems,
     addons,
@@ -47,11 +45,9 @@ export default function MenuManagementPage() {
   const [linkIngId, setLinkIngId] = useState(ingredients[0]?.id || "");
   const [linkQty, setLinkQty] = useState("15");
 
-  useEffect(() => {
-    if (categories.length > 0 && !categories.some((c) => c.id === itemCat)) {
-      setItemCat(categories[0].id);
-    }
-  }, [categories, itemCat]);
+  const effectiveItemCat = categories.some((c) => c.id === itemCat)
+    ? itemCat
+    : categories[0]?.id || "";
 
   const handleAddCat = (e: React.FormEvent) => {
     e.preventDefault();
@@ -126,7 +122,7 @@ export default function MenuManagementPage() {
     }
     setItemError("");
     const createdItem = addMenuItem({
-      category_id: itemCat,
+      category_id: effectiveItemCat,
       name: itemName.trim(),
       description: recipeNotes.trim() || undefined,
       price: Number(itemPrice),
@@ -243,7 +239,7 @@ export default function MenuManagementPage() {
                   className="rounded-lg bg-[#f8f9f5] border border-[#e9ede7] px-3 py-2 text-xs text-[#202a24]"
                 />
                 <select
-                  value={itemCat}
+                  value={effectiveItemCat}
                   onChange={(e) => setItemCat(e.target.value)}
                   className="rounded-lg bg-[#f8f9f5] border border-[#e9ede7] px-3 py-2 text-xs text-[#202a24]"
                 >

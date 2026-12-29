@@ -29,23 +29,8 @@ import type {
   TableStatus,
 } from "@/types/dineos";
 import {
-  SEED_ADDONS,
-  SEED_CATEGORIES,
-  SEED_COUPONS,
-  SEED_CUSTOMERS,
-  SEED_INGREDIENTS,
-  SEED_KOTS,
-  SEED_LEDGER,
-  SEED_MENU_ITEMS,
-  SEED_ORDERS,
   SEED_ORG,
   SEED_OUTLETS,
-  SEED_PURCHASE_ORDERS,
-  SEED_RECIPES,
-  SEED_REVIEWS,
-  SEED_STAFF,
-  SEED_SUPPLIERS,
-  SEED_TABLES,
 } from "@/lib/seed-data";
 import { createClient, isSupabaseConfigured } from "@/lib/supabase/client";
 
@@ -155,17 +140,10 @@ function dispatchSmsApi(
   restaurantName?: string
 ) {
   if (typeof window === "undefined") return;
-  let gateway: Record<string, string> | undefined;
-  try {
-    const raw = localStorage.getItem("findine_sms_gateway");
-    if (raw) gateway = JSON.parse(raw) as Record<string, string>;
-  } catch {
-    // ignore
-  }
   fetch("/api/notifications/sms", {
     method: "POST",
     headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ to, message, role, email, restaurantName, gateway }),
+    body: JSON.stringify({ to, message, role, email, restaurantName }),
   }).catch(() => {});
 }
 
@@ -356,11 +334,16 @@ const DineosContext = createContext<DineosContextValue | null>(null);
 export function DineosProvider({ children }: { children: React.ReactNode }) {
   const [state, setState] = useState<DineosState>(getInitialState);
   const stateRef = useRef<DineosState>(state);
-  stateRef.current = state;
   const [hydrated, setHydrated] = useState(false);
 
   useEffect(() => {
+    stateRef.current = state;
+  }, [state]);
+
+  useEffect(() => {
+    let cancelled = false;
     let activeCode = "";
+    let localParsed: DineosState | null = null;
     try {
       const params = new URLSearchParams(window.location.search);
       const impCode = params.get("impersonate") || "";
@@ -381,7 +364,7 @@ export function DineosProvider({ children }: { children: React.ReactNode }) {
               name: parsed.org.name,
               email: parsed.org.email ?? undefined,
             });
-            setState({ ...base, ...parsed });
+            localParsed = { ...base, ...parsed };
           }
         }
       }
@@ -394,39 +377,50 @@ export function DineosProvider({ children }: { children: React.ReactNode }) {
       fetch(`/api/tenant-state?tenant_code=${encodeURIComponent(codeToLoad)}`, {
         cache: "no-store",
       })
-        .then((r) => r.json())
+        .then((r) => (r.ok ? r.json().catch(() => null) : null))
         .then((d) => {
-          if (d?.found && d?.state?.org?.id) {
+          if (!cancelled && d?.found && d?.state?.org?.id) {
             setState(d.state as DineosState);
           }
         })
         .catch(() => {});
     };
 
-    if (activeCode && activeCode !== "FN-000000") {
-      hydrateRemote(activeCode);
-    } else if (
-      typeof window !== "undefined" &&
-      window.location.pathname.startsWith("/dashboard")
-    ) {
-      // Recover active workspace from signed session cookie when localStorage was cleared
-      fetch("/api/auth/login", { cache: "no-store" })
-        .then((r) => r.json())
-        .then((d) => {
-          const sCode = d?.session?.tenant_code?.trim().toUpperCase() || "";
-          if (d?.authenticated && sCode && sCode !== "FN-000000") {
-            try {
-              localStorage.setItem(ACTIVE_TENANT_KEY, sCode);
-            } catch {
-              // ignore
-            }
-            hydrateRemote(sCode);
-          }
-        })
-        .catch(() => {});
-    }
+    Promise.resolve().then(() => {
+      if (cancelled) return;
+      if (localParsed) {
+        setState(localParsed);
+      }
+      setHydrated(true);
 
-    setHydrated(true);
+      if (activeCode && activeCode !== "FN-000000") {
+        hydrateRemote(activeCode);
+      } else if (
+        typeof window !== "undefined" &&
+        window.location.pathname.startsWith("/dashboard")
+      ) {
+        // Recover active workspace from signed session cookie when localStorage was cleared
+        fetch("/api/auth/login", { cache: "no-store" })
+          .then((r) => (r.ok ? r.json().catch(() => null) : null))
+          .then((d) => {
+            if (cancelled) return;
+            const sCode = d?.session?.tenant_code?.trim().toUpperCase() || "";
+            if (d?.authenticated && sCode && sCode !== "FN-000000") {
+              try {
+                localStorage.setItem(ACTIVE_TENANT_KEY, sCode);
+              } catch {
+                // ignore
+              }
+              hydrateRemote(sCode);
+            }
+          })
+          .catch(() => {});
+      }
+    });
+
+    return () => {
+      cancelled = true;
+    };
   }, []);
 
   useEffect(() => {
@@ -548,13 +542,32 @@ export function DineosProvider({ children }: { children: React.ReactNode }) {
     .filter((l) => l.status === "charged")
     .reduce((sum, l) => sum + l.fee_amount, 0);
 
-  const billingCycleStart = state.billingCycleStart || new Date().toISOString();
-  const daysSinceBillingCycle = Math.max(
-    0,
-    Math.floor(
-      (Date.now() - new Date(billingCycleStart).getTime()) / (1000 * 60 * 60 * 24)
-    )
-  );
+  const [nowTs, setNowTs] = useState<number>(0);
+
+  useEffect(() => {
+    let cancelled = false;
+    Promise.resolve().then(() => {
+      if (!cancelled) setNowTs(Date.now());
+    });
+    const timer = setInterval(() => {
+      setNowTs(Date.now());
+    }, 60 * 60 * 1000);
+    return () => {
+      cancelled = true;
+      clearInterval(timer);
+    };
+  }, []);
+
+  const billingCycleStart = state.billingCycleStart || "";
+  const daysSinceBillingCycle =
+    nowTs > 0 && billingCycleStart
+      ? Math.max(
+          0,
+          Math.floor(
+            (nowTs - new Date(billingCycleStart).getTime()) / (1000 * 60 * 60 * 24)
+          )
+        )
+      : 0;
   const isBillingOverdue = daysSinceBillingCycle >= 30 && outstandingPlatformFee > 0;
 
   const setActiveOutletId = useCallback((id: string) => {

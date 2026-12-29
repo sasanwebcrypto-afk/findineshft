@@ -1,6 +1,6 @@
 "use client";
 
-import React, { Suspense, useEffect, useState } from "react";
+import React, { Suspense, useState, useSyncExternalStore } from "react";
 import { useSearchParams } from "next/navigation";
 import { Sparkles, Star, Gift, ExternalLink, CheckCircle2 } from "lucide-react";
 import { useDineos } from "@/lib/store";
@@ -8,8 +8,9 @@ import {
   DEFAULT_REVIEW_GREED,
   getGoogleReviewWriteUrl,
   loadReviewGreedConfig,
-  type ReviewGreedConfig,
 } from "@/lib/reviewGreed";
+
+const emptySubscribe = () => () => {};
 
 function ReviewOfferContent() {
   const searchParams = useSearchParams();
@@ -19,14 +20,15 @@ function ReviewOfferContent() {
   const phone = searchParams.get("phone") || "";
   const customerName = searchParams.get("name") || "Guest";
 
-  const [offer, setOffer] = useState<ReviewGreedConfig>(DEFAULT_REVIEW_GREED);
-  const [googleUrl, setGoogleUrl] = useState("https://www.google.com/maps");
+  const mounted = useSyncExternalStore(
+    emptySubscribe,
+    () => true,
+    () => false
+  );
   const [unlocking, setUnlocking] = useState(false);
 
-  useEffect(() => {
-    setOffer(loadReviewGreedConfig(orgId));
-    setGoogleUrl(getGoogleReviewWriteUrl(orgId));
-  }, [orgId]);
+  const offer = mounted ? loadReviewGreedConfig(orgId) : DEFAULT_REVIEW_GREED;
+  const googleUrl = mounted ? getGoogleReviewWriteUrl(orgId) : "https://www.google.com/maps";
 
   const handleReviewRedirect = async () => {
     setUnlocking(true);

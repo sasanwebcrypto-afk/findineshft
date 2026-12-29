@@ -5,7 +5,6 @@ import {
   listAdminTenantsDb,
   upsertAdminTenantDb,
   writeAdminTenantsDb,
-  readAdminTenants,
 } from "@/lib/tenantAdminStore";
 import { listAccountsDb } from "@/lib/authStore";
 import { readAllPaymentConfigs } from "@/app/api/payments/config/route";

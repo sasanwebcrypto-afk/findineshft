@@ -18,7 +18,6 @@ import {
   Eye,
   Menu,
   X,
-  Plus,
 } from "lucide-react";
 import { formatINR } from "@/lib/utils";
 import "@/app/dashboard/dashboard.css";
@@ -93,17 +92,6 @@ export default function LiveDemoPage() {
           </button>
         </div>
 
-        <div className="px-1 mb-3">
-          <button
-            type="button"
-            onClick={() => notifyReadOnly("Create New Order")}
-            className="inline-flex items-center gap-2.5 px-4 py-3 rounded-2xl bg-[#C4EED0] hover:bg-[#B4E5C2] text-[#072711] text-[13px] font-semibold shadow-[0_1px_3px_rgba(25,28,26,0.12)] transition cursor-pointer"
-          >
-            <Plus size={18} strokeWidth={2.2} />
-            <span>New Order</span>
-          </button>
-        </div>
-
         <div className="nav-scroll">
           <div className="nav-group">
             <div className="nav-label">LIVE DEMO (READ-ONLY)</div>
@@ -130,7 +118,7 @@ export default function LiveDemoPage() {
         <div className="sidebar-bottom">
           <Link
             href="/signup"
-            className="w-full py-2.5 px-4 rounded-full bg-[#146C2E] text-white text-xs font-semibold flex items-center justify-center gap-1.5 hover:bg-[#0F5323] transition"
+            className="w-full py-2.5 px-3 rounded-xl bg-[#002D23] text-white text-xs font-bold flex items-center justify-center gap-1.5 hover:bg-[#001F19] transition"
           >
             Start Free Account <ArrowRight className="w-3.5 h-3.5" />
           </Link>
@@ -148,23 +136,23 @@ export default function LiveDemoPage() {
             >
               <Menu size={20} />
             </button>
-            <span className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-full bg-[#C4EED0] text-[#072711] text-xs font-semibold">
+            <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-[#eaf3ec] text-[#176B50] text-xs font-bold">
               <Eye className="w-3.5 h-3.5" /> Read-Only Demo Mode
             </span>
-            <span className="hidden sm:inline text-xs text-[#424943]">
+            <span className="hidden sm:inline text-xs text-[#6f7b72]">
               View-only preview — testers cannot make changes
             </span>
           </div>
           <div className="flex items-center gap-2">
             <Link
               href="/"
-              className="px-4 py-2 rounded-full border border-[#C2C9C2] bg-white text-xs font-medium text-[#191C1A] hover:bg-[#E8EFE9] transition"
+              className="px-3.5 py-2 rounded-xl border border-[#e3e7df] bg-white text-xs font-semibold text-[#24342a]"
             >
               Back to Website
             </Link>
             <Link
               href="/signup"
-              className="px-4 py-2 rounded-full bg-[#146C2E] text-white text-xs font-medium hover:bg-[#0F5323] transition"
+              className="px-4 py-2 rounded-xl bg-[#176B50] text-white text-xs font-bold hover:bg-[#115E43] transition"
             >
               Create Your Own Account →
             </Link>
@@ -172,14 +160,14 @@ export default function LiveDemoPage() {
         </header>
 
         <div className="page-content space-y-5">
-          <div className="rounded-[24px] bg-[#0F3822] text-white px-5 py-3.5 flex flex-wrap items-center justify-between gap-2 text-xs shadow-xs">
+          <div className="rounded-2xl bg-[#002D23] text-white px-4 py-3 flex flex-wrap items-center justify-between gap-2 text-xs">
             <span className="flex items-center gap-2">
-              <Lock className="w-4 h-4 text-[#C4EED0] shrink-0" />
+              <Lock className="w-4 h-4 text-[#C49A5A] shrink-0" />
               <span>
                 <strong>Live Demo Preview (View Only):</strong> Explore every screen freely. Editing, deleting, or saving changes is locked in demo mode.
               </span>
             </span>
-            <Link href="/signup" className="underline font-semibold text-[#C4EED0]">
+            <Link href="/signup" className="underline font-bold text-[#E8EFE5]">
               Launch Your Free Restaurant →
             </Link>
           </div>

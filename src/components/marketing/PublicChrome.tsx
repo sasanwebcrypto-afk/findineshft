@@ -197,7 +197,8 @@ export function PublicHeader() {
   const [mobileSection, setMobileSection] = useState<DropdownKey>(null);
   const headerRef = useRef<HTMLDivElement>(null);
   const closeTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
-  const hoverOpenedRef = useRef<{ key: DropdownKey; ts: number }>({ key: null, ts: 0 });
+  const justHoveredKeyRef = useRef<DropdownKey>(null);
+  const hoverGuardTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   useEffect(() => {
     const onDocClick = (e: MouseEvent) => {
@@ -206,12 +207,20 @@ export function PublicHeader() {
       }
     };
     document.addEventListener("mousedown", onDocClick);
-    return () => document.removeEventListener("mousedown", onDocClick);
+    return () => {
+      document.removeEventListener("mousedown", onDocClick);
+      if (closeTimer.current) clearTimeout(closeTimer.current);
+      if (hoverGuardTimer.current) clearTimeout(hoverGuardTimer.current);
+    };
   }, []);
 
   const openMenu = (key: DropdownKey) => {
     if (closeTimer.current) clearTimeout(closeTimer.current);
-    hoverOpenedRef.current = { key, ts: Date.now() };
+    if (hoverGuardTimer.current) clearTimeout(hoverGuardTimer.current);
+    justHoveredKeyRef.current = key;
+    hoverGuardTimer.current = setTimeout(() => {
+      justHoveredKeyRef.current = null;
+    }, 350);
     setActiveDropdown(key);
   };
 
@@ -258,19 +267,19 @@ export function PublicHeader() {
           <div className="flex items-center shrink-0">
             <Link
               href="/"
-              className="flex items-center gap-2 text-xl font-bold tracking-tight text-[#146C2E] focus:outline-none"
-              style={{ fontFamily: "var(--font-plus-jakarta), var(--font-bricolage), sans-serif" }}
+              className="flex items-center text-xl font-extrabold tracking-tight text-[#002D23] focus:outline-none"
+              style={{ fontFamily: "var(--font-bricolage), sans-serif" }}
             >
               <span>Findine</span>
             </Link>
           </div>
 
           {/* Center: Dropdowns + Links */}
-          <nav className="hidden lg:flex items-center gap-0.5 text-[13.5px] font-medium text-[#424943]">
+          <nav className="hidden lg:flex items-center gap-0.5 text-[13.5px] font-medium text-[#4E5C56]">
             <Link
               href="/"
               onMouseEnter={() => setActiveDropdown(null)}
-              className="px-3.5 py-1.5 rounded-full hover:text-[#191C1A] hover:bg-[#E8EFE9] transition-colors"
+              className="px-3 py-1.5 rounded-full hover:text-[#0B1714] hover:bg-[#EBF5EF]/70 transition-colors"
             >
               Home
             </Link>
@@ -288,19 +297,16 @@ export function PublicHeader() {
                   type="button"
                   onMouseEnter={() => openMenu(dd.key)}
                   onClick={() => {
-                    const justHovered =
-                      hoverOpenedRef.current.key === dd.key &&
-                      Date.now() - hoverOpenedRef.current.ts < 350;
-                    if (justHovered) {
+                    if (justHoveredKeyRef.current === dd.key) {
                       setActiveDropdown(dd.key);
                       return;
                     }
                     setActiveDropdown((prev) => (prev === dd.key ? null : dd.key));
                   }}
-                  className={`inline-flex items-center gap-1 px-3.5 py-1.5 rounded-full transition-colors cursor-pointer ${
+                  className={`inline-flex items-center gap-1 px-3 py-1.5 rounded-full transition-colors cursor-pointer ${
                     isOpen
-                      ? "text-[#072711] bg-[#C4EED0]"
-                      : "hover:text-[#191C1A] hover:bg-[#E8EFE9]"
+                      ? "text-[#002D23] bg-[#EBF5EF]"
+                      : "hover:text-[#0B1714] hover:bg-[#EBF5EF]/70"
                   }`}
                 >
                   <span>{dd.label}</span>
@@ -316,21 +322,21 @@ export function PublicHeader() {
             <Link
               href="/features"
               onMouseEnter={() => setActiveDropdown(null)}
-              className="px-3.5 py-1.5 rounded-full hover:text-[#191C1A] hover:bg-[#E8EFE9] transition-colors"
+              className="px-3 py-1.5 rounded-full hover:text-[#0B1714] hover:bg-[#EBF5EF]/70 transition-colors"
             >
               Features
             </Link>
             <Link
               href="/pricing"
               onMouseEnter={() => setActiveDropdown(null)}
-              className="px-3.5 py-1.5 rounded-full hover:text-[#191C1A] hover:bg-[#E8EFE9] transition-colors"
+              className="px-3 py-1.5 rounded-full hover:text-[#0B1714] hover:bg-[#EBF5EF]/70 transition-colors"
             >
               Pricing
             </Link>
             <Link
               href="/contact"
               onMouseEnter={() => setActiveDropdown(null)}
-              className="px-3.5 py-1.5 rounded-full hover:text-[#191C1A] hover:bg-[#E8EFE9] transition-colors"
+              className="px-3 py-1.5 rounded-full hover:text-[#0B1714] hover:bg-[#EBF5EF]/70 transition-colors"
             >
               Contact
             </Link>
@@ -340,13 +346,13 @@ export function PublicHeader() {
           <div className="flex items-center gap-1.5 sm:gap-2 shrink-0">
             <Link
               href="/login"
-              className="hidden sm:inline-flex items-center text-[13.5px] font-medium text-[#146C2E] hover:text-[#0F5323] px-3.5 py-1.5 rounded-full hover:bg-[#E8EFE9] transition-colors"
+              className="hidden sm:inline-flex items-center text-[13.5px] font-medium text-[#4E5C56] hover:text-[#0B1714] px-3 py-1.5 rounded-full hover:bg-[#EBF5EF]/70 transition-colors"
             >
               Log in
             </Link>
             <Link
               href="/signup"
-              className="inline-flex items-center justify-center gap-1.5 px-4 sm:px-5 py-2 rounded-full bg-[#146C2E] hover:bg-[#0F5323] active:scale-[0.98] text-white text-xs sm:text-[13px] font-medium shadow-xs hover:shadow-md transition-all duration-200"
+              className="inline-flex items-center justify-center gap-1.5 px-3.5 sm:px-4.5 py-1.5 sm:py-2 rounded-full bg-[#002D23] hover:bg-[#001F19] active:scale-[0.98] text-[#FFFEFA] text-xs sm:text-[13px] font-semibold shadow-xs hover:shadow-md transition-all duration-200"
             >
               Get started free
             </Link>
@@ -354,7 +360,7 @@ export function PublicHeader() {
               type="button"
               onClick={() => setOpen((p) => !p)}
               aria-label="Open menu"
-              className="lg:hidden p-2 rounded-full text-[#191C1A] hover:bg-[#E8EFE9] focus:outline-none transition-colors ml-0.5 cursor-pointer"
+              className="lg:hidden p-2 rounded-full text-[#0B1714] hover:bg-[#EBF5EF] focus:outline-none transition-colors ml-0.5 cursor-pointer"
             >
               {open ? <X className="w-5 h-5" /> : <Menu className="w-5 h-5" />}
             </button>
@@ -362,13 +368,13 @@ export function PublicHeader() {
         </div>
       </div>
 
-      {/* Desktop Material 3 Dropdown Card */}
+      {/* Desktop Glass Dropdown Panel (floating overlay — never pushes page content down) */}
       {activeDropdown && (
         <div className="hidden lg:block absolute left-0 right-0 top-full pt-2.5 px-3.5 sm:px-6 lg:px-8 pointer-events-none">
           <div
             onMouseEnter={() => openMenu(activeDropdown)}
             onMouseLeave={scheduleClose}
-            className="max-w-4xl mx-auto rounded-[28px] bg-white border border-[#DCE3DC] p-5 shadow-[0_12px_36px_rgba(25,28,26,0.12)] pointer-events-auto"
+            className="max-w-4xl mx-auto rounded-3xl bg-white/95 backdrop-blur-xl border border-white/60 p-5 shadow-[0_20px_50px_rgba(0,45,35,0.12)] ring-1 ring-[#002D23]/5 pointer-events-auto"
           >
           <div className="grid grid-cols-2 xl:grid-cols-3 gap-2">
             {currentItems.map((item) => {
@@ -378,16 +384,16 @@ export function PublicHeader() {
                   key={`${activeDropdown}-${item.title}`}
                   href={item.href}
                   onClick={() => setActiveDropdown(null)}
-                  className="flex items-start gap-3 p-3 rounded-2xl hover:bg-[#F0F5F1] transition-colors group"
+                  className="flex items-start gap-3 p-3 rounded-2xl hover:bg-[#EBF5EF]/75 transition-colors group"
                 >
-                  <div className="w-9 h-9 rounded-full bg-[#C4EED0] text-[#072711] flex items-center justify-center shrink-0 group-hover:bg-[#146C2E] group-hover:text-white transition-colors">
+                  <div className="w-9 h-9 rounded-xl bg-[#EBF5EF] text-[#176B50] flex items-center justify-center shrink-0 group-hover:bg-[#176B50] group-hover:text-white transition-colors">
                     <Icon className="w-4 h-4" />
                   </div>
                   <div className="min-w-0">
-                    <div className="text-[13px] font-semibold text-[#191C1A] leading-snug">
+                    <div className="text-[13px] font-semibold text-[#0B1714] leading-snug">
                       {item.title}
                     </div>
-                    <div className="text-[11px] text-[#424943] leading-snug mt-0.5">
+                    <div className="text-[11px] text-[#4E5C56] leading-snug mt-0.5">
                       {item.description}
                     </div>
                   </div>
@@ -485,18 +491,18 @@ export function PublicHeader() {
             Contact
           </Link>
 
-          <div className="pt-2 border-t border-[#DCE3DC] flex items-center justify-between gap-2">
+          <div className="pt-2 border-t border-[#DCE7E1] flex items-center justify-between gap-2">
             <Link
               href="/login"
               onClick={() => setOpen(false)}
-              className="px-4 py-2 rounded-full text-xs font-medium text-[#146C2E] hover:bg-[#E8EFE9]"
+              className="px-4 py-2 rounded-full text-xs font-semibold text-[#4E5C56] hover:bg-[#EBF5EF]"
             >
               Log in
             </Link>
             <Link
               href="/signup"
               onClick={() => setOpen(false)}
-              className="flex-1 text-center py-2.5 rounded-full bg-[#146C2E] text-white text-xs font-medium"
+              className="flex-1 text-center py-2.5 rounded-full bg-[#002D23] text-[#FFFEFA] text-xs font-semibold"
             >
               Get started free
             </Link>
@@ -512,25 +518,25 @@ export function PublicHeader() {
 export function PublicFooter() {
   return (
     <footer
-      className="bg-[#F6FAF7] pt-10 pb-12 px-4 sm:px-6 border-t border-[#E1E7E2]"
-      style={{ fontFamily: "var(--font-plus-jakarta), var(--font-figtree), sans-serif" }}
+      className="bg-gradient-to-b from-white via-[#EDF1F4]/70 to-[#EDF1F4] pt-10 pb-12 px-4 sm:px-6 border-t border-[#DDE5ED]"
+      style={{ fontFamily: "var(--font-figtree), Inter, sans-serif" }}
     >
-      <div className="max-w-6xl mx-auto rounded-[28px] bg-[#0F3822] text-white border border-[#1E5636] p-8 sm:p-12 shadow-lg">
+      <div className="max-w-6xl mx-auto rounded-[28px] bg-gradient-to-br from-[#176B50] to-[#115E43] text-white border border-[#238564] p-8 sm:p-12 shadow-xl">
         <div className="grid grid-cols-2 md:grid-cols-6 gap-8">
           <div className="col-span-2 space-y-4">
-            <div className="inline-flex items-center rounded-2xl bg-white px-3.5 py-2 shadow-xs">
+            <div className="inline-flex items-center rounded-xl bg-white px-3.5 py-2 shadow-sm">
               <img
                 src="/findine-logo.png"
                 alt="Findine"
                 className="h-6 w-auto object-contain"
               />
             </div>
-            <p className="text-xs text-[#C4EED0] max-w-xs leading-relaxed">
+            <p className="text-xs text-[#DDF3E8] max-w-xs leading-relaxed">
               One Platform. Direct Orders. Real Growth. ₹0/month + ₹1 per order.
             </p>
             <a
               href="mailto:support.cafeflow@gmail.com"
-              className="inline-block px-4 py-2 rounded-full bg-[#C4EED0] text-[#072711] text-xs font-semibold hover:bg-white transition shadow-xs"
+              className="inline-block px-4 py-2 rounded-full bg-white text-[#176B50] text-xs font-semibold hover:bg-[#DDF3E8] transition shadow-sm"
             >
               support.cafeflow@gmail.com
             </a>

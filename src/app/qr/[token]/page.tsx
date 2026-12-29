@@ -121,51 +121,62 @@ export default function QrOrderingPage() {
 
   useEffect(() => {
     let cancelled = false;
+    let inFlight = false;
     const loadMenu = () => {
+      if (inFlight || cancelled) return;
+      inFlight = true;
       const effectiveTc =
         tokenTenantCode || (org?.tenant_code !== "FN-000000" ? org?.tenant_code : "");
-      fetch(
-        `/api/menu?qr_token=${encodeURIComponent(
-          rawToken
-        )}&org_id=${encodeURIComponent(org?.id || "")}&tenant_code=${encodeURIComponent(
-          effectiveTc || ""
-        )}`,
-        { cache: "no-store" }
-      )
-        .then((r) => r.json())
-        .then((data) => {
-          if (cancelled || !data?.found) return;
-          setRemoteMenu({
-            org_id: data.org_id,
-            org_name: data.org_name,
-            tenant_code: data.tenant_code,
-            categories: Array.isArray(data.categories) ? data.categories : [],
-            menuItems: Array.isArray(data.menuItems) ? data.menuItems : [],
-            addons: Array.isArray(data.addons) ? data.addons : [],
-          });
-        })
-        .catch(() => {});
+      const reqs: Promise<unknown>[] = [
+        fetch(
+          `/api/menu?qr_token=${encodeURIComponent(
+            rawToken
+          )}&org_id=${encodeURIComponent(org?.id || "")}&tenant_code=${encodeURIComponent(
+            effectiveTc || ""
+          )}`,
+          { cache: "no-store" }
+        )
+          .then((r) => (r.ok ? r.json().catch(() => null) : null))
+          .then((data) => {
+            if (cancelled || !data?.found) return;
+            setRemoteMenu({
+              org_id: data.org_id,
+              org_name: data.org_name,
+              tenant_code: data.tenant_code,
+              categories: Array.isArray(data.categories) ? data.categories : [],
+              menuItems: Array.isArray(data.menuItems) ? data.menuItems : [],
+              addons: Array.isArray(data.addons) ? data.addons : [],
+            });
+          })
+          .catch(() => {}),
+      ];
 
       if (effectiveTc) {
-        fetch(`/api/tenant-state?tenant_code=${encodeURIComponent(effectiveTc)}`, {
-          cache: "no-store",
-        })
-          .then((r) => r.json())
-          .then((d) => {
-            if (!cancelled && d?.found && d?.state?.org?.id) {
-              setRemoteTenant({
-                org: d.state.org,
-                outlets: d.state.outlets,
-                tables: d.state.tables,
-                categories: d.state.categories,
-                menuItems: d.state.menuItems,
-                addons: d.state.addons,
-                coupons: d.state.coupons,
-              });
-            }
+        reqs.push(
+          fetch(`/api/tenant-state?tenant_code=${encodeURIComponent(effectiveTc)}`, {
+            cache: "no-store",
           })
-          .catch(() => {});
+            .then((r) => (r.ok ? r.json().catch(() => null) : null))
+            .then((d) => {
+              if (!cancelled && d?.found && d?.state?.org?.id) {
+                setRemoteTenant({
+                  org: d.state.org,
+                  outlets: d.state.outlets,
+                  tables: d.state.tables,
+                  categories: d.state.categories,
+                  menuItems: d.state.menuItems,
+                  addons: d.state.addons,
+                  coupons: d.state.coupons,
+                });
+              }
+            })
+            .catch(() => {})
+        );
       }
+
+      Promise.all(reqs).finally(() => {
+        inFlight = false;
+      });
     };
 
     loadMenu();
@@ -230,26 +241,26 @@ export default function QrOrderingPage() {
 
   // Check IP & phone session in backend: returning customers skip registration and go directly to order screen.
   useEffect(() => {
-    setRedirecting(false);
-    setReviewGreed(loadReviewGreedConfig(org.id));
-
+    let cancelled = false;
     let savedPhone = "";
     let hasLocalCustomer = false;
+    let parsedLocal: {
+      cart?: QrCartItem[];
+      favorites?: string[];
+      recentSearches?: string[];
+      customer?: QrCustomerProfile;
+      appliedCoupon?: string | null;
+    } | null = null;
+    let alreadyReviewed = false;
+
     try {
       const raw = localStorage.getItem(storageKey);
       if (raw) {
-        const parsed = JSON.parse(raw);
-        if (Array.isArray(parsed.cart)) setCart(parsed.cart);
-        if (Array.isArray(parsed.favorites)) setFavorites(parsed.favorites);
-        if (Array.isArray(parsed.recentSearches)) setRecentSearches(parsed.recentSearches);
-        if (parsed.customer) {
-          setCustomer(parsed.customer);
-          if (parsed.customer.phone) savedPhone = parsed.customer.phone;
-          if (parsed.customer.name && parsed.customer.phone) {
-            hasLocalCustomer = true;
-          }
+        parsedLocal = JSON.parse(raw);
+        if (parsedLocal?.customer?.phone) savedPhone = parsedLocal.customer.phone;
+        if (parsedLocal?.customer?.name && parsedLocal?.customer?.phone) {
+          hasLocalCustomer = true;
         }
-        if (parsed.appliedCoupon) setAppliedCoupon(parsed.appliedCoupon);
       }
       if (
         localStorage.getItem(`dineos_reviewed_org_${org.id}`) === "1" ||
@@ -258,22 +269,32 @@ export default function QrOrderingPage() {
             `dineos_reviewed_phone_${savedPhone.replace(/\D/g, "").slice(-10)}`
           ) === "1")
       ) {
-        setHasReviewed(true);
+        alreadyReviewed = true;
       }
     } catch {
       // ignore
     }
 
-    if (hasLocalCustomer) {
-      setScreen("home");
-    }
+    Promise.resolve().then(() => {
+      if (cancelled) return;
+      setRedirecting(false);
+      setReviewGreed(loadReviewGreedConfig(org.id));
+      if (parsedLocal) {
+        if (Array.isArray(parsedLocal.cart)) setCart(parsedLocal.cart);
+        if (Array.isArray(parsedLocal.favorites)) setFavorites(parsedLocal.favorites);
+        if (Array.isArray(parsedLocal.recentSearches)) setRecentSearches(parsedLocal.recentSearches);
+        if (parsedLocal.customer) setCustomer(parsedLocal.customer);
+        if (parsedLocal.appliedCoupon) setAppliedCoupon(parsedLocal.appliedCoupon);
+      }
+      if (alreadyReviewed) setHasReviewed(true);
+      if (hasLocalCustomer) setScreen("home");
+    });
 
-    let cancelled = false;
     const sessionUrl = savedPhone
       ? `/api/qr/customer-session?phone=${encodeURIComponent(savedPhone)}`
       : "/api/qr/customer-session";
     fetch(sessionUrl)
-      .then((r) => r.json())
+      .then((r) => (r.ok ? r.json().catch(() => null) : null))
       .then((data) => {
         if (cancelled) return;
         if (data?.registered && data?.customer) {

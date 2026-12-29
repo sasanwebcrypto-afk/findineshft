@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useEffect, useState } from "react";
+import React, { useCallback, useEffect, useState } from "react";
 import { Star, MessageSquare, Globe, CheckCircle2, RefreshCw, X, ExternalLink, Gift, Send, Clock } from "lucide-react";
 import { useDineos } from "@/lib/store";
 import { TimeAgo } from "@/components/TimeAgo";
@@ -85,127 +85,216 @@ export default function ReviewsPage() {
   const [formError, setFormError] = useState("");
   const [syncing, setSyncing] = useState(false);
 
+  const [nowMs, setNowMs] = useState<number>(0);
+
   const storageKey = `dineos_google_profile_${org.id}`;
 
-  const fetchAndSyncGoogleReviews = async (
-    profile: GoogleProfileConnection,
-    existingReviews: GoogleReviewItem[] = []
-  ) => {
-    setSyncing(true);
-    try {
-      const res = await fetch(
-        `/api/reviews/google?placeId=${encodeURIComponent(profile.placeId)}`
-      );
-      const data = await res.json();
-
-      let nextProfile: GoogleProfileConnection = { ...profile };
-      let nextReviews: GoogleReviewItem[] =
-        existingReviews.length > 0 ? existingReviews : DEFAULT_GOOGLE_REVIEWS;
-
-      if (data?.live && Array.isArray(data.reviews) && data.reviews.length > 0) {
-        const replyMap = new Map(
-          existingReviews.filter((r) => r.reply).map((r) => [r.id, r.reply])
-        );
-        nextReviews = data.reviews.map((r: GoogleReviewItem) => ({
-          ...r,
-          reply: replyMap.get(r.id) || r.reply,
-        }));
-        nextProfile = {
-          ...profile,
-          businessName: data.name || profile.businessName,
-          mapsUrl: data.mapsUrl || profile.mapsUrl,
-          rating: data.rating,
-          totalReviews: data.user_ratings_total,
-          liveSync: true,
-        };
-      } else {
-        nextProfile = {
-          ...profile,
-          liveSync: false,
-        };
+  const persistGoogleState = useCallback(
+    (profile: GoogleProfileConnection | null, nextReviews: GoogleReviewItem[]) => {
+      try {
+        if (!profile) {
+          localStorage.removeItem(storageKey);
+        } else {
+          localStorage.setItem(
+            storageKey,
+            JSON.stringify({ profile, reviews: nextReviews })
+          );
+        }
+      } catch {
+        // ignore
       }
+    },
+    [storageKey]
+  );
 
-      setGoogleProfile(nextProfile);
-      setGoogleReviews(nextReviews);
-      persistGoogleState(nextProfile, nextReviews);
-    } catch {
-      setGoogleProfile(profile);
-      setGoogleReviews(
-        existingReviews.length > 0 ? existingReviews : DEFAULT_GOOGLE_REVIEWS
-      );
-    } finally {
-      setSyncing(false);
-    }
-  };
+  const fetchAndSyncGoogleReviews = useCallback(
+    async (
+      profile: GoogleProfileConnection,
+      existingReviews: GoogleReviewItem[] = []
+    ) => {
+      setSyncing(true);
+      try {
+        const res = await fetch(
+          `/api/reviews/google?placeId=${encodeURIComponent(profile.placeId)}`
+        );
+        const data = res.ok ? await res.json().catch(() => null) : null;
+
+        let nextProfile: GoogleProfileConnection = { ...profile };
+        let nextReviews: GoogleReviewItem[] =
+          existingReviews.length > 0 ? existingReviews : DEFAULT_GOOGLE_REVIEWS;
+
+        if (data?.live && Array.isArray(data.reviews) && data.reviews.length > 0) {
+          const replyMap = new Map(
+            existingReviews.filter((r) => r.reply).map((r) => [r.id, r.reply])
+          );
+          nextReviews = data.reviews.map((r: GoogleReviewItem) => ({
+            ...r,
+            reply: replyMap.get(r.id) || r.reply,
+          }));
+          nextProfile = {
+            ...profile,
+            businessName: data.name || profile.businessName,
+            mapsUrl: data.mapsUrl || profile.mapsUrl,
+            rating: data.rating,
+            totalReviews: data.user_ratings_total,
+            liveSync: true,
+          };
+        } else {
+          nextProfile = {
+            ...profile,
+            liveSync: false,
+          };
+        }
+
+        setGoogleProfile(nextProfile);
+        setGoogleReviews(nextReviews);
+        persistGoogleState(nextProfile, nextReviews);
+      } catch {
+        setGoogleProfile(profile);
+        setGoogleReviews(
+          existingReviews.length > 0 ? existingReviews : DEFAULT_GOOGLE_REVIEWS
+        );
+      } finally {
+        setSyncing(false);
+      }
+    },
+    [persistGoogleState]
+  );
 
   useEffect(() => {
-    setFormBusinessName(org.name);
-    setGreedConfig(loadReviewGreedConfig(org.id));
+    let cancelled = false;
+    Promise.resolve().then(() => {
+      if (cancelled) return;
+      setFormBusinessName(org.name);
+      setGreedConfig(loadReviewGreedConfig(org.id));
+      setNowMs(Date.now());
+    });
 
     const refreshCustomers = () => {
       fetch("/api/qr/customer-session?all=1")
-        .then((r) => r.json())
+        .then((r) => (r.ok ? r.json().catch(() => null) : null))
         .then((data) => {
-          if (Array.isArray(data?.customers)) {
+          if (!cancelled && Array.isArray(data?.customers)) {
             setQrCustomers(data.customers);
           }
         })
         .catch(() => {});
     };
     refreshCustomers();
-    const timer = setInterval(refreshCustomers, 30000);
-    return () => clearInterval(timer);
+    const timer = setInterval(() => {
+      refreshCustomers();
+      setNowMs(Date.now());
+    }, 30000);
+    return () => {
+      cancelled = true;
+      clearInterval(timer);
+    };
   }, [org.id, org.name]);
 
+  const buildOfferLink = useCallback(
+    (c: RegisteredQrCustomer) => {
+      const origin = typeof window !== "undefined" ? window.location.origin : "";
+      return `${origin}/review-offer?org=${encodeURIComponent(org.id)}&phone=${encodeURIComponent(
+        c.phone
+      )}&name=${encodeURIComponent(c.name)}`;
+    },
+    [org.id]
+  );
+
+  const handleSendReviewLink = useCallback(
+    async (c: RegisteredQrCustomer) => {
+      setSendingPhone(c.phone);
+      const link = buildOfferLink(c);
+      try {
+        await fetch("/api/notifications/sms", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            to: c.phone,
+            role: "customer",
+            message: `Hi ${c.name}, thank you for visiting ${org.name}! ${greedConfig.headline} Tap here to leave a Google review & unlock your discount: ${link}`,
+          }),
+        });
+        if (c.email) {
+          await fetch("/api/reviews/send-offer-email", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({
+              toEmail: c.email,
+              customerName: c.name,
+              restaurantName: org.name,
+              headline: greedConfig.headline,
+              description: greedConfig.description,
+              discountLabel:
+                greedConfig.discount_type === "percent"
+                  ? `${greedConfig.discount_value}% OFF`
+                  : `₹${greedConfig.discount_value} OFF`,
+              couponCode: greedConfig.coupon_code,
+              minOrderAmount: greedConfig.min_order_amount,
+              offerUrl: link,
+            }),
+          });
+        }
+        await fetch("/api/qr/customer-session", {
+          method: "PATCH",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ phone: c.phone, reviewLinkSent: true }),
+        });
+        setQrCustomers((prev) =>
+          prev.map((item) =>
+            item.phone === c.phone
+              ? { ...item, reviewLinkSent: true, reviewLinkSentAt: new Date().toISOString() }
+              : item
+          )
+        );
+      } catch {
+        // ignore
+      } finally {
+        setSendingPhone(null);
+      }
+    },
+    [buildOfferLink, greedConfig, org.name]
+  );
+
   useEffect(() => {
-    if (!greedConfig.enabled || qrCustomers.length === 0) return;
+    if (!greedConfig.enabled || qrCustomers.length === 0 || nowMs === 0) return;
     const due = qrCustomers.filter((c) => {
       if (c.reviewLinkSent || c.hasReviewed) return false;
-      const elapsed = Date.now() - new Date(c.registeredAt).getTime();
+      const elapsed = nowMs - new Date(c.registeredAt).getTime();
       return elapsed >= 15 * 60 * 1000;
     });
     if (due.length > 0 && !sendingPhone) {
-      handleSendReviewLink(due[0]);
+      Promise.resolve().then(() => {
+        handleSendReviewLink(due[0]);
+      });
     }
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [qrCustomers, greedConfig.enabled]);
+  }, [qrCustomers, greedConfig.enabled, nowMs, sendingPhone, handleSendReviewLink]);
 
   useEffect(() => {
+    let cancelled = false;
     try {
       const raw = localStorage.getItem(storageKey);
       if (raw) {
         const parsed = JSON.parse(raw);
         if (parsed.profile) {
-          setGoogleProfile(parsed.profile);
           const savedReviews = Array.isArray(parsed.reviews)
             ? parsed.reviews
             : DEFAULT_GOOGLE_REVIEWS;
-          setGoogleReviews(savedReviews);
-          fetchAndSyncGoogleReviews(parsed.profile, savedReviews);
+          Promise.resolve().then(() => {
+            if (cancelled) return;
+            setGoogleProfile(parsed.profile);
+            setGoogleReviews(savedReviews);
+            fetchAndSyncGoogleReviews(parsed.profile, savedReviews);
+          });
         }
       }
     } catch {
       // ignore
     }
-  }, [storageKey]);
-
-  const persistGoogleState = (
-    profile: GoogleProfileConnection | null,
-    nextReviews: GoogleReviewItem[]
-  ) => {
-    try {
-      if (!profile) {
-        localStorage.removeItem(storageKey);
-      } else {
-        localStorage.setItem(
-          storageKey,
-          JSON.stringify({ profile, reviews: nextReviews })
-        );
-      }
-    } catch {
-      // ignore
-    }
-  };
+    return () => {
+      cancelled = true;
+    };
+  }, [storageKey, fetchAndSyncGoogleReviews]);
 
   const handleConnectGoogle = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -271,73 +360,6 @@ export default function ReviewsPage() {
     }
     setGreedSaved(true);
     setTimeout(() => setGreedSaved(false), 2500);
-  };
-
-  const buildOfferLink = (c: RegisteredQrCustomer) => {
-    const origin = typeof window !== "undefined" ? window.location.origin : "";
-    return `${origin}/review-offer?org=${encodeURIComponent(org.id)}&phone=${encodeURIComponent(
-      c.phone
-    )}&name=${encodeURIComponent(c.name)}`;
-  };
-
-  const handleSendReviewLink = async (c: RegisteredQrCustomer) => {
-    setSendingPhone(c.phone);
-    const link = buildOfferLink(c);
-    let gateway: Record<string, string> | undefined;
-    try {
-      const rawGw = localStorage.getItem("findine_sms_gateway");
-      if (rawGw) gateway = JSON.parse(rawGw) as Record<string, string>;
-    } catch {
-      // ignore
-    }
-    try {
-      await fetch("/api/notifications/sms", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          to: c.phone,
-          role: "customer",
-          gateway,
-          message: `Hi ${c.name}, thank you for visiting ${org.name}! ${greedConfig.headline} Tap here to leave a Google review & unlock your discount: ${link}`,
-        }),
-      });
-      if (c.email) {
-        await fetch("/api/reviews/send-offer-email", {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({
-            toEmail: c.email,
-            customerName: c.name,
-            restaurantName: org.name,
-            headline: greedConfig.headline,
-            description: greedConfig.description,
-            discountLabel:
-              greedConfig.discount_type === "percent"
-                ? `${greedConfig.discount_value}% OFF`
-                : `₹${greedConfig.discount_value} OFF`,
-            couponCode: greedConfig.coupon_code,
-            minOrderAmount: greedConfig.min_order_amount,
-            offerUrl: link,
-          }),
-        });
-      }
-      await fetch("/api/qr/customer-session", {
-        method: "PATCH",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ phone: c.phone, reviewLinkSent: true }),
-      });
-      setQrCustomers((prev) =>
-        prev.map((item) =>
-          item.phone === c.phone
-            ? { ...item, reviewLinkSent: true, reviewLinkSentAt: new Date().toISOString() }
-            : item
-        )
-      );
-    } catch {
-      // ignore
-    } finally {
-      setSendingPhone(null);
-    }
   };
 
   const combinedReviews = [
@@ -584,10 +606,11 @@ export default function ReviewsPage() {
           {qrCustomers.length > 0 && (
             <div className="space-y-2">
               {qrCustomers.map((c) => {
-                const elapsedMs = Date.now() - new Date(c.registeredAt).getTime();
+                const elapsedMs =
+                  nowMs > 0 ? Math.max(0, nowMs - new Date(c.registeredAt).getTime()) : 0;
                 const delayMs = 15 * 60 * 1000;
                 const minsLeft = Math.max(0, Math.ceil((delayMs - elapsedMs) / 60000));
-                const readyToSend = elapsedMs >= delayMs;
+                const readyToSend = nowMs > 0 && elapsedMs >= delayMs;
 
                 return (
                   <div
@@ -678,10 +701,10 @@ export default function ReviewsPage() {
               <div className="flex items-center gap-2">
                 <span className="text-xs font-bold text-[#24342a]">{rev.customer_name}</span>
                 <span
-                  className={`px-2.5 py-0.5 rounded-full text-[10px] font-bold ${
+                  className={`px-2 py-0.5 rounded-full text-[10px] font-bold ${
                     rev.source === "google"
-                      ? "bg-[#E6F4EA] text-[#137333] border border-[#C4EED0]"
-                      : "bg-[#F0F5F1] text-[#146C2E] border border-[#DCE5DE]"
+                      ? "bg-blue-50 text-blue-700 border border-blue-200"
+                      : "bg-[#edf6ef] text-[#176B50] border border-[#dce9df]"
                   }`}
                 >
                   {rev.source === "google" ? "Google" : "Dine-In / QR"}

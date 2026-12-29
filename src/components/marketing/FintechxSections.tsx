@@ -16,11 +16,8 @@ import {
   QrCode,
   ShieldCheck,
   Smartphone,
-  Sparkles,
-  TrendingUp,
   X,
   BarChart3,
-  Package,
   Calculator,
 } from "lucide-react";
 
@@ -264,10 +261,10 @@ export function CoreFeaturesBento() {
           className="rounded-3xl bg-[#EDF1F4] border border-[#DDE5ED] p-6 flex flex-col justify-between gap-4 min-h-[290px]"
         >
           <div className="flex items-center justify-between">
-            <div className="w-12 h-12 rounded-2xl bg-[#C4EED0] text-[#072711] flex items-center justify-center shadow-xs">
+            <div className="w-12 h-12 rounded-2xl bg-[#406AE4] text-white flex items-center justify-center shadow-lg">
               <ShieldCheck className="w-6 h-6" />
             </div>
-            <span className="px-3 py-1 rounded-full bg-white text-xs font-semibold text-[#146C2E] shadow-xs">
+            <span className="px-3 py-1 rounded-full bg-white text-xs font-semibold text-[#1D1D1D] shadow-xs">
               &lt;3 Servings Alert
             </span>
           </div>
@@ -328,16 +325,16 @@ export function CoreFeaturesBento() {
           </div>
         </motion.div>
 
-        {/* Card 3: Material You Deep Emerald Card with Cycling KOT / READY */}
+        {/* Card 3: Tall Dark Card with Cycling KOT / READY & Blurred Reflection */}
         <motion.div
           initial={{ opacity: 0.001, y: 20 }}
           whileInView={{ opacity: 1, y: 0 }}
           viewport={{ once: true, amount: 0.2 }}
           transition={{ ...SPRING, delay: 0.18 }}
-          className="md:row-span-2 rounded-[28px] bg-[#0F3822] text-white p-6 flex flex-col justify-between min-h-[420px] overflow-hidden border border-[#1E5636]"
+          className="md:row-span-2 rounded-3xl bg-[#000000] text-white p-6 flex flex-col justify-between min-h-[420px] overflow-hidden"
         >
           <div className="space-y-1">
-            <span className="text-[11px] font-semibold uppercase tracking-wider text-[#C4EED0]">
+            <span className="text-[11px] font-semibold uppercase tracking-wider text-[#5290F4]">
               Instant KDS Sync
             </span>
             <h3
@@ -392,27 +389,27 @@ export function CoreFeaturesBento() {
           }}
         >
           <div className="rounded-2xl bg-white/95 backdrop-blur-md p-5 space-y-2 shadow-lg">
-            <span className="px-2.5 py-0.5 rounded-full bg-[#C4EED0] text-[#072711] text-[10px] font-bold">
+            <span className="px-2.5 py-0.5 rounded-full bg-[#E2F5FF] text-[#406AE4] text-[10px] font-bold">
               Multi-Outlet &amp; QR
             </span>
             <h3
-              className="text-2xl font-semibold text-[#191C1A]"
-              style={{ fontFamily: "var(--font-plus-jakarta), var(--font-bricolage), sans-serif" }}
+              className="text-2xl font-semibold text-[#1D1D1D]"
+              style={{ fontFamily: "var(--font-bricolage), sans-serif" }}
             >
               Locked Table QR &amp; Multi-Branch
             </h3>
-            <p className="text-xs text-[#424943]">
+            <p className="text-xs text-[#4D585F]">
               Every table QR is uniquely bound to its outlet and table number so orders never route to the wrong kitchen.
             </p>
           </div>
           <div className="rounded-2xl bg-white/90 backdrop-blur-md p-4 space-y-2 shadow-lg sm:rotate-1">
-            <div className="flex justify-between text-xs font-bold text-[#191C1A]">
+            <div className="flex justify-between text-xs font-bold text-[#1D1D1D]">
               <span>Bandra Flagship</span>
-              <span className="text-[#137333]">98% Sync</span>
+              <span className="text-[#10B981]">98% Sync</span>
             </div>
-            <div className="flex justify-between text-xs font-bold text-[#191C1A]">
+            <div className="flex justify-between text-xs font-bold text-[#1D1D1D]">
               <span>Indiranagar Roastery</span>
-              <span className="text-[#146C2E]">Active</span>
+              <span className="text-[#406AE4]">Active</span>
             </div>
           </div>
         </motion.div>
@@ -476,12 +473,12 @@ export function HowItWorksSteps() {
           </div>
           <div>
             <div
-              className="text-3xl font-semibold text-[#146C2E]"
-              style={{ fontFamily: "var(--font-plus-jakarta), var(--font-bricolage), sans-serif" }}
+              className="text-3xl font-semibold text-[#406AE4]"
+              style={{ fontFamily: "var(--font-bricolage), sans-serif" }}
             >
               2 Minutes
             </div>
-            <div className="text-xs text-[#424943] mt-1">Setup to first order</div>
+            <div className="text-xs text-[#4D585F] mt-1">Setup to first order</div>
           </div>
         </div>
       </div>
@@ -494,8 +491,8 @@ export function HowItWorksSteps() {
               onClick={() => setActive(idx)}
               className={`relative overflow-hidden py-3 px-3 rounded-full text-xs font-semibold border transition ${
                 active === idx
-                  ? "bg-[#C4EED0] border-[#146C2E] text-[#072711]"
-                  : "bg-white border-[#C2C9C2] text-[#424943]"
+                  ? "bg-[#EDF1F4] border-[#1D1D1D] text-[#1D1D1D]"
+                  : "bg-white border-[#DDE5ED] text-[#4D585F]"
               }`}
             >
               {active === idx && (
@@ -504,7 +501,7 @@ export function HowItWorksSteps() {
                   initial={{ width: "0%" }}
                   animate={{ width: "100%" }}
                   transition={{ duration: 4, ease: "linear" }}
-                  className="absolute inset-y-0 left-0 bg-[#146C2E]/12 pointer-events-none"
+                  className="absolute inset-y-0 left-0 bg-[#1D1D1D]/10 pointer-events-none"
                 />
               )}
               <span className="relative z-10">{st.num}</span>
@@ -512,7 +509,7 @@ export function HowItWorksSteps() {
           ))}
         </div>
 
-        <div className="rounded-[28px] bg-[#F0F5F1] border border-[#DCE3DC] p-8 min-h-[230px] flex flex-col justify-center">
+        <div className="rounded-3xl bg-[#EDF1F4] border border-[#DDE5ED] p-8 min-h-[230px] flex flex-col justify-center">
           <AnimatePresence mode="wait">
             <motion.div
               key={active}
@@ -522,7 +519,7 @@ export function HowItWorksSteps() {
               transition={SPRING}
               className="space-y-3"
             >
-              <span className="inline-block px-3.5 py-1 rounded-full bg-white text-xs font-semibold text-[#146C2E]">
+              <span className="inline-block px-3 py-1 rounded-full bg-white text-xs font-bold text-[#406AE4]">
                 {HOW_STEPS[active].num}
               </span>
               <h3
@@ -570,8 +567,8 @@ export function IntegrationsOrbit() {
 
         {/* Orbit Stage */}
         <div className="relative w-64 h-64 sm:w-72 sm:h-72 mx-auto my-12 flex items-center justify-center">
-          <div className="absolute inset-0 rounded-full border border-dashed border-[#146C2E]/30" />
-          <div className="w-20 h-20 rounded-full bg-[#0F3822] text-white flex items-center justify-center shadow-xl z-10 font-bold text-sm">
+          <div className="absolute inset-0 rounded-full border border-dashed border-[#406AE4]/30" />
+          <div className="w-20 h-20 rounded-full bg-[#1D1D1D] text-white flex items-center justify-center shadow-2xl z-10 font-bold text-sm">
             Findine
           </div>
 
@@ -587,9 +584,9 @@ export function IntegrationsOrbit() {
                   className="absolute -translate-x-1/2 -translate-y-1/2"
                   style={{ left: `${x}%`, top: `${y}%` }}
                 >
-                  <div className="fx-orbit-item w-12 h-12 rounded-full bg-white border border-[#DCE3DC] shadow-md flex flex-col items-center justify-center">
-                    <Icon className="w-4 h-4 text-[#146C2E]" />
-                    <span className="text-[9px] font-bold text-[#191C1A]">{n.label}</span>
+                  <div className="fx-orbit-item w-12 h-12 rounded-full bg-white border border-[#DDE5ED] shadow-md flex flex-col items-center justify-center">
+                    <Icon className="w-4 h-4 text-[#406AE4]" />
+                    <span className="text-[9px] font-bold text-[#1D1D1D]">{n.label}</span>
                   </div>
                 </div>
               );
@@ -599,7 +596,7 @@ export function IntegrationsOrbit() {
 
         <Link
           href="/dashboard"
-          className="inline-flex items-center gap-2 px-6 py-3 rounded-full bg-[#146C2E] hover:bg-[#0F5323] text-white text-xs font-medium shadow-md transition"
+          className="inline-flex items-center gap-2 px-6 py-3 rounded-full bg-[#406AE4] text-white text-xs font-semibold shadow-lg hover:opacity-95 transition"
         >
           Explore Live Workspace <ArrowRight className="w-4 h-4" />
         </Link>
@@ -661,23 +658,23 @@ export function ParallaxStatsSection() {
         </div>
 
         <motion.div style={{ y: yRight }} className="lg:col-span-3 space-y-4">
-          <div className="rounded-[24px] bg-[#146C2E] text-white p-5 shadow-md">
+          <div className="rounded-2xl bg-gradient-to-br from-[#406AE4] to-[#5290F4] text-white p-5">
             <div
               className="text-3xl font-bold"
-              style={{ fontFamily: "var(--font-plus-jakarta), sans-serif" }}
+              style={{ fontFamily: "var(--font-bricolage), sans-serif" }}
             >
               ₹1/order
             </div>
-            <div className="text-xs text-[#C4EED0] mt-1">Pay only on real orders</div>
+            <div className="text-xs text-white/85 mt-1">Pay only on real orders</div>
           </div>
-          <div className="rounded-[24px] bg-[#F0F5F1] border border-[#DCE3DC] p-5">
+          <div className="rounded-2xl bg-[#EDF1F4] border border-[#DDE5ED] p-5">
             <div
-              className="text-3xl font-bold text-[#191C1A]"
-              style={{ fontFamily: "var(--font-plus-jakarta), sans-serif" }}
+              className="text-3xl font-bold text-[#1D1D1D]"
+              style={{ fontFamily: "var(--font-bricolage), sans-serif" }}
             >
               99.9%
             </div>
-            <div className="text-xs text-[#424943] mt-1">Real-time sync uptime</div>
+            <div className="text-xs text-[#4D585F] mt-1">Real-time sync uptime</div>
           </div>
         </motion.div>
       </div>

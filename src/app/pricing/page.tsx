@@ -69,20 +69,20 @@ export default function PricingPage() {
             </ul>
           </div>
 
-          <div className="rounded-[28px] bg-[#0F3822] text-white p-8 space-y-5 shadow-xl border border-[#1E5636]">
+          <div className="rounded-3xl bg-[#000000] text-white p-8 space-y-5 shadow-2xl">
             <div className="flex items-center justify-between">
-              <span className="text-sm font-semibold text-[#C4EED0]">Findine Restaurant OS</span>
-              <span className="px-3 py-1 rounded-full bg-[#C4EED0] text-[#072711] text-[10px] font-bold uppercase">
-                Recommended
+              <span className="text-sm font-bold text-[#BABABA]">Findine Restaurant OS</span>
+              <span className="px-3 py-1 rounded-full bg-[#406AE4] text-white text-[10px] font-bold uppercase">
+                Popular
               </span>
             </div>
             <div
               className="text-4xl font-bold"
-              style={{ fontFamily: "var(--font-plus-jakarta), sans-serif" }}
+              style={{ fontFamily: "var(--font-bricolage), sans-serif" }}
             >
-              ₹0<span className="text-sm font-medium text-[#C4EED0]/85"> / month + ₹1/order</span>
+              ₹0<span className="text-sm font-medium text-[#BABABA]"> / month + ₹1/order</span>
             </div>
-            <ul className="space-y-2.5 text-sm text-white/95">
+            <ul className="space-y-2.5 text-sm text-white/90">
               {[
                 "POS Terminal, KDS, QR Ordering & Tables",
                 "Inventory, Recipes, Suppliers & Purchase Orders",
@@ -90,7 +90,7 @@ export default function PricingPage() {
                 "Idempotent backend ledger — zero duplicate fees",
               ].map((item) => (
                 <li key={item} className="flex items-center gap-2">
-                  <Check className="w-4 h-4 text-[#C4EED0] shrink-0" />
+                  <Check className="w-4 h-4 text-[#10B981] shrink-0" />
                   <span>{item}</span>
                 </li>
               ))}
@@ -98,8 +98,8 @@ export default function PricingPage() {
 
             <div className="pt-3 border-t border-white/15 space-y-3">
               <div className="flex justify-between text-xs">
-                <span className="text-[#C4EED0]/90">Estimate: {orders.toLocaleString()} orders/mo</span>
-                <span className="font-bold text-[#C4EED0]">₹{orders.toLocaleString()}</span>
+                <span className="text-[#BABABA]">Estimate: {orders.toLocaleString()} orders/mo</span>
+                <span className="font-bold text-[#10B981]">₹{orders.toLocaleString()}</span>
               </div>
               <input
                 type="range"
@@ -108,13 +108,13 @@ export default function PricingPage() {
                 step={100}
                 value={orders}
                 onChange={(e) => setOrders(Number(e.target.value))}
-                className="w-full accent-[#C4EED0]"
+                className="w-full accent-[#406AE4]"
               />
             </div>
 
             <Link
               href="/signup"
-              className="w-full inline-flex items-center justify-center gap-2 px-6 py-3.5 rounded-full bg-[#C4EED0] hover:bg-white text-[#072711] text-sm font-semibold transition"
+              className="w-full inline-flex items-center justify-center gap-2 px-6 py-3.5 rounded-full bg-gradient-to-b from-[#5290F4] to-[#406AE4] text-white text-sm font-semibold"
             >
               Start Free Today <ArrowRight className="w-4 h-4" />
             </Link>

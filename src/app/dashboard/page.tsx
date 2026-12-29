@@ -70,7 +70,7 @@ function buildRealChartData(
 }
 
 export default function DashboardOverviewPage() {
-  const { org, orders, tables, menuItems, updateOrderStatus } = useDineos();
+  const { orders, tables, menuItems, updateOrderStatus } = useDineos();
   const [period, setPeriod] = useState<"This week" | "This month">("This week");
   const [showAllOrders, setShowAllOrders] = useState(false);
 

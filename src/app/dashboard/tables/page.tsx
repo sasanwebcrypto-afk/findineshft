@@ -1,22 +1,24 @@
 "use client";
 
-import React, { useState, useEffect } from "react";
+import React, { useState, useSyncExternalStore } from "react";
 import { Check, Download, Plus, Printer, Users } from "lucide-react";
 import { QRCodeCanvas, QRCodeSVG } from "qrcode.react";
 import { useDineos } from "@/lib/store";
 import type { DiningTable, TableStatus } from "@/types/dineos";
+
+const emptySubscribe = () => () => {};
 
 export default function TablesPage() {
   const { org, tables, addTable, updateTableStatus } = useDineos();
   const [tableNum, setTableNum] = useState("");
   const [floorName, setFloorName] = useState("Main Floor");
   const [capacity, setCapacity] = useState("4");
-  const [origin, setOrigin] = useState("https://findine-two.vercel.app");
   const [downloadedId, setDownloadedId] = useState<string | null>(null);
-
-  useEffect(() => {
-    setOrigin(window.location.origin);
-  }, []);
+  const origin = useSyncExternalStore(
+    emptySubscribe,
+    () => window.location.origin,
+    () => "https://findine-two.vercel.app"
+  );
 
   const handleAdd = (e: React.FormEvent) => {
     e.preventDefault();

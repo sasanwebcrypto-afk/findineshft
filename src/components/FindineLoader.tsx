@@ -10,28 +10,28 @@ export function FindineLoader({
   return (
     <div
       className={`${
-        embedded ? "min-h-[65vh] rounded-[24px]" : "min-h-screen"
-      } w-full bg-[#F6FAF7] flex flex-col items-center justify-center p-6 select-none`}
+        embedded ? "min-h-[65vh] rounded-2xl" : "min-h-screen"
+      } w-full bg-[#F8F8F5] flex flex-col items-center justify-center p-6 select-none`}
     >
-      <div className="flex flex-col items-center gap-5 animate-fade-in bg-white border border-[#E1E7E2] rounded-[28px] px-10 py-8 shadow-[0_2px_12px_rgba(25,28,26,0.06)]">
-        <div className="w-16 h-16 rounded-2xl bg-[#F0F5F1] border border-[#DCE5DE] flex items-center justify-center p-2.5">
+      <div className="flex flex-col items-center gap-5 animate-fade-in">
+        <div className="w-20 h-20 rounded-3xl bg-white border border-[#E8EBE7] shadow-lg flex items-center justify-center p-3">
           <img
             src="/findine-logo.png"
             alt="Findine"
-            className="w-full h-full object-contain"
+            className="w-full h-full object-contain animate-pulse"
           />
         </div>
-        <div className="w-48 h-1 rounded-full bg-[#C4EED0] overflow-hidden">
-          <div className="h-full w-1/2 rounded-full bg-[#146C2E] animate-[findineSlide_1.15s_cubic-bezier(0.2,0,0,1)_infinite]" />
+        <div className="w-44 h-1.5 rounded-full bg-[#E8EFE5] overflow-hidden">
+          <div className="h-full w-1/2 rounded-full bg-[#176B50] animate-[findineSlide_1.1s_ease-in-out_infinite]" />
         </div>
-        <div className="text-xs font-medium text-[#191C1A] tracking-normal">
+        <div className="text-xs font-semibold text-[#176B50] tracking-wide">
           {label}
         </div>
       </div>
       <style>{`
         @keyframes findineSlide {
-          0% { transform: translateX(-110%); }
-          50% { transform: translateX(65%); }
+          0% { transform: translateX(-100%); }
+          50% { transform: translateX(60%); }
           100% { transform: translateX(220%); }
         }
       `}</style>

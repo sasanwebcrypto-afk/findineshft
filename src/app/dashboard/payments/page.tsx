@@ -69,9 +69,44 @@ export default function PaymentIntegrationsPage() {
   };
 
   useEffect(() => {
-    loadConfigAndTx();
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [org.id, org.tenant_code]);
+    if (!org?.id) return;
+    let cancelled = false;
+    Promise.all([
+      fetch(
+        `/api/payments/config?org_id=${encodeURIComponent(org.id)}&tenant_code=${encodeURIComponent(
+          org.tenant_code || ""
+        )}`,
+        { cache: "no-store" }
+      ).then((r) => (r.ok ? r.json().catch(() => null) : null)),
+      fetch(
+        `/api/payments/youpi?org_id=${encodeURIComponent(org.id)}&tenant_code=${encodeURIComponent(
+          org.tenant_code || ""
+        )}`,
+        { cache: "no-store" }
+      ).then((r) => (r.ok ? r.json().catch(() => null) : null)),
+    ])
+      .then(([cfgData, txData]) => {
+        if (cancelled) return;
+        if (cfgData?.found && cfgData.config) {
+          const c = cfgData.config;
+          setProvider(c.provider || "youpi_pg");
+          setEnabled(c.enabled !== false);
+          setUpiVpa(c.upi_vpa || "");
+          setMerchantName(c.merchant_name || org.name);
+          setYoupiApiUrl(c.youpi_api_url || "");
+          setYoupiMerchantId(c.youpi_merchant_id || "");
+          setYoupiApiKey(c.youpi_api_key || "");
+          setYoupiWebhookSecret(c.youpi_webhook_secret || "");
+        }
+        if (Array.isArray(txData?.transactions)) {
+          setTransactions(txData.transactions);
+        }
+      })
+      .catch(() => {});
+    return () => {
+      cancelled = true;
+    };
+  }, [org.id, org.name, org.tenant_code]);
 
   const handleSave = async (e: React.FormEvent) => {
     e.preventDefault();
