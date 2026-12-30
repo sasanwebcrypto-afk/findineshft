@@ -132,37 +132,10 @@ export function buildInvoiceHtml(order: Order, org: Organization, outlet: Outlet
       font-weight: 800;
       letter-spacing: 0.8px;
     }
-    .inv-no {
-      margin-top: 8px;
-      font-size: 16px;
-      font-weight: 800;
-      color: #24342a;
-    }
     .inv-date {
       margin-top: 2px;
       font-size: 12px;
       color: #6f7b72;
-    }
-    .info-grid {
-      display: grid;
-      grid-template-columns: repeat(3, 1fr);
-      gap: 14px;
-      padding: 18px 32px;
-      background: #f8f9f5;
-      border-bottom: 1px solid #e9ede7;
-      font-size: 12px;
-    }
-    .info-label {
-      font-size: 10px;
-      font-weight: 700;
-      letter-spacing: 0.7px;
-      text-transform: uppercase;
-      color: #6f7b72;
-      margin-bottom: 4px;
-    }
-    .info-val {
-      font-weight: 700;
-      color: #24342a;
     }
     .badge {
       display: inline-block;

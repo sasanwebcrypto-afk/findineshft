@@ -17,7 +17,7 @@ import type { StaffRole } from "@/types/dineos";
 const ROLE_SCOPE_LABEL: Record<string, string> = {
   owner: "Full Access (All Modules + Billing & Settings)",
   manager: "Operations, Menu, Inventory, CRM & Staff (No Billing/Settings)",
-  cashier: "POS, Orders, Take Payments, Table QR & Notifications",
+  cashier: "POS, Orders, Table QR & Notifications",
   waiter: "Order Counter (POS) Only • Strict RBAC Locked",
   kitchen: "Kitchen Display (KDS) Only • Strict RBAC Locked",
 };

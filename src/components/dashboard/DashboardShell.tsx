@@ -30,7 +30,6 @@ import {
   Phone,
   Mail,
   MoreHorizontal,
-  CreditCard,
   LogOut,
   Lock,
 } from "lucide-react";
@@ -235,7 +234,6 @@ export function DashboardShell({ children }: { children: React.ReactNode }) {
       "/dashboard/analytics",
       "/dashboard/staff",
       "/dashboard/outlets",
-      "/dashboard/payments",
       "/dashboard/settings",
       "/dashboard/billing",
     ];
@@ -353,7 +351,6 @@ export function DashboardShell({ children }: { children: React.ReactNode }) {
       group: "WORKSPACE",
       badge: activeOrderCount > 0 ? String(activeOrderCount) : undefined,
     },
-    { label: "Take Payments", href: "/dashboard/payments", icon: CreditCard, group: "WORKSPACE" },
     { label: "Table QR", href: "/dashboard/tables", icon: Utensils, group: "WORKSPACE" },
     {
       label: "Notifications",
@@ -403,7 +400,7 @@ export function DashboardShell({ children }: { children: React.ReactNode }) {
   // Strict RBAC rules per role:
   // - Owner: full access
   // - Manager: operations, menu, inventory, customers, staff (locked from billing, settings, branches)
-  // - Cashier: Order Counter, Orders, Take Payments, Table QR, Notifications
+  // - Cashier: Order Counter, Orders, Table QR, Notifications
   // - Waiter: Order Counter ONLY (/dashboard/pos)
   // - Chef (kitchen): Kitchen display ONLY (/dashboard/kds)
   const isWaiter = !isAdminViewing && !isRegisteredOwner && effectiveRole === "waiter";
@@ -421,7 +418,6 @@ export function DashboardShell({ children }: { children: React.ReactNode }) {
       return ![
         "/dashboard/pos",
         "/dashboard/orders",
-        "/dashboard/payments",
         "/dashboard/tables",
         "/dashboard/notifications",
       ].includes(href);

@@ -898,7 +898,7 @@ export default function OrdersPage() {
               </div>
             ) : (
               <div className="p-4 rounded-xl bg-[#fff4e9] border border-[#f3dfc9] text-xs text-[#b77a42]">
-                Connect your UPI ID in <strong>Take Payments</strong> to show a live payment QR code, or mark Cash/UPI paid below.
+                Add your UPI ID in <strong>Settings</strong> to show a live payment QR code, or mark Cash/UPI paid below.
               </div>
             )}
             <div className="text-2xl font-bold text-[#246c4f]">
