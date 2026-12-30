@@ -1,13 +1,31 @@
 "use client";
 
-import React, { useState } from "react";
-import { ChefHat, Check, Play, Printer, Clock } from "lucide-react";
+import React, { useEffect, useState } from "react";
+import { useRouter } from "next/navigation";
+import { ChefHat, Check, Play, Printer, Clock, RefreshCw } from "lucide-react";
 import { useDineos } from "@/lib/store";
 import { TimeAgo } from "@/components/TimeAgo";
 
 export default function KdsPage() {
+  const router = useRouter();
   const { branchKots: kots, updateKotStatus, markAllKotsReady } = useDineos();
   const [tab, setTab] = useState<"active" | "ready">("active");
+  const [secondsLeft, setSecondsLeft] = useState(60);
+
+  // Auto-refresh KOT page every 1 minute (60s)
+  useEffect(() => {
+    const tick = setInterval(() => {
+      setSecondsLeft((prev) => {
+        if (prev <= 1) {
+          router.refresh();
+          window.location.reload();
+          return 60;
+        }
+        return prev - 1;
+      });
+    }, 1000);
+    return () => clearInterval(tick);
+  }, [router]);
 
   const activeKots = kots.filter((k) => k.status !== "ready");
   const readyKots = kots.filter((k) => k.status === "ready");
@@ -40,7 +58,15 @@ export default function KdsPage() {
           </button>
         </div>
 
-        <div className="flex items-center gap-2">
+        <div className="flex flex-wrap items-center gap-2">
+          <button
+            type="button"
+            onClick={() => window.location.reload()}
+            className="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg bg-[#eaf3ec] border border-[#dce9df] text-[11px] font-bold text-[#246c4f] hover:bg-[#dcecdf] transition"
+            title="Auto-refreshes every 1 minute"
+          >
+            <RefreshCw className="w-3.5 h-3.5" /> Refresh ({secondsLeft}s)
+          </button>
           {activeKots.length > 0 && (
             <button
               onClick={markAllKotsReady}

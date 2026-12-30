@@ -1,6 +1,7 @@
 "use client";
 
-import React, { useState } from "react";
+import React, { useEffect, useState } from "react";
+import { useRouter } from "next/navigation";
 import {
   Bell,
   Phone,
@@ -13,11 +14,13 @@ import {
   FileBarChart2,
   ExternalLink,
   Star,
+  RefreshCw,
 } from "lucide-react";
 import { useDineos } from "@/lib/store";
 import { TimeAgo } from "@/components/TimeAgo";
 
 export default function NotificationsPage() {
+  const router = useRouter();
   const {
     notificationRecipients,
     notifications,
@@ -31,6 +34,22 @@ export default function NotificationsPage() {
   const [phone, setPhone] = useState("");
   const [role, setRole] = useState<"owner" | "waiter">("owner");
   const [filter, setFilter] = useState<"all" | "owner" | "waiter">("all");
+  const [secondsLeft, setSecondsLeft] = useState(60);
+
+  // Auto-refresh Notifications page every 1 minute (60s)
+  useEffect(() => {
+    const tick = setInterval(() => {
+      setSecondsLeft((prev) => {
+        if (prev <= 1) {
+          router.refresh();
+          window.location.reload();
+          return 60;
+        }
+        return prev - 1;
+      });
+    }, 1000);
+    return () => clearInterval(tick);
+  }, [router]);
 
   const handleAdd = (e: React.FormEvent) => {
     e.preventDefault();
@@ -59,6 +78,14 @@ export default function NotificationsPage() {
           </h1>
         </div>
         <div className="flex flex-wrap gap-2">
+          <button
+            type="button"
+            onClick={() => window.location.reload()}
+            className="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg bg-[#eaf3ec] border border-[#dce9df] text-[11px] font-bold text-[#246c4f] hover:bg-[#dcecdf] transition"
+            title="Auto-refreshes every 1 minute"
+          >
+            <RefreshCw className="w-3.5 h-3.5" /> Refresh ({secondsLeft}s)
+          </button>
           <button
             onClick={sendDailyOwnerReport}
             className="dineos-btn dineos-btn-primary"
