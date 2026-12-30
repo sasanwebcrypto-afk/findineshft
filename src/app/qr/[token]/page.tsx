@@ -176,9 +176,10 @@ export default function QrOrderingPage() {
         reqs.push(
           fetch(`/api/tenant-state?tenant_code=${encodeURIComponent(effectiveTc)}`, {
             cache: "no-store",
-            headers: tenantEtagRef.current
-              ? { "If-None-Match": tenantEtagRef.current }
-              : undefined,
+            headers:
+              !isTrackingActive && tenantEtagRef.current
+                ? { "If-None-Match": tenantEtagRef.current }
+                : undefined,
           })
             .then(async (r) => {
               if (r.status === 304) return null;
@@ -213,7 +214,7 @@ export default function QrOrderingPage() {
     };
 
     loadMenu(true);
-    const pollMs = isTrackingActive ? 5000 : 25000;
+    const pollMs = isTrackingActive ? 2500 : 25000;
     const interval = setInterval(() => loadMenu(!isTrackingActive), pollMs);
     const onFocus = () => loadMenu(true);
     window.addEventListener("focus", onFocus);

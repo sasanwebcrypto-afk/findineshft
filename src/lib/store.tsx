@@ -1548,10 +1548,22 @@ export function DineosProvider({ children }: { children: React.ReactNode }) {
       const now = new Date().toISOString();
       const kot = s.kots.find((k) => k.id === kotId);
       const nextKots = s.kots.map((k) => (k.id === kotId ? { ...k, status } : k));
-      const nextOrders =
-        kot && status === "ready"
-          ? s.orders.map((o) => (o.id === kot.order_id ? { ...o, status: "ready" as OrderStatus } : o))
-          : s.orders;
+      const nextOrders = kot
+        ? s.orders.map((o) =>
+            o.id === kot.order_id
+              ? {
+                  ...o,
+                  status:
+                    status === "ready"
+                      ? ("ready" as OrderStatus)
+                      : status === "preparing" && o.status === "new"
+                      ? ("preparing" as OrderStatus)
+                      : o.status,
+                  updated_at: now,
+                }
+              : o
+          )
+        : s.orders;
 
       const waiterAlerts: AppNotification[] = [];
       if (kot && status === "ready" && kot.status !== "ready") {
@@ -1586,14 +1598,16 @@ export function DineosProvider({ children }: { children: React.ReactNode }) {
         }
       }
 
-      return {
+      const next: DineosState = {
         ...s,
         kots: nextKots,
         orders: nextOrders,
         notifications: [...waiterAlerts, ...s.notifications],
       };
+      persistTenantStateNow(next);
+      return next;
     });
-  }, []);
+  }, [persistTenantStateNow]);
 
   const markAllKotsReady = useCallback(() => {
     setState((s) => {
@@ -1650,14 +1664,16 @@ export function DineosProvider({ children }: { children: React.ReactNode }) {
         }
       }
 
-      return {
+      const next: DineosState = {
         ...s,
         kots: nextKots,
         orders: nextOrders,
         notifications: [...waiterAlerts, ...s.notifications],
       };
+      persistTenantStateNow(next);
+      return next;
     });
-  }, []);
+  }, [persistTenantStateNow]);
 
   const settlePlatformFees = useCallback(() => {
     const now = new Date().toISOString();
