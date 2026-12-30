@@ -1,6 +1,6 @@
 "use client";
 
-import React, { Suspense, useState, useSyncExternalStore } from "react";
+import React, { Suspense, useEffect, useState, useSyncExternalStore } from "react";
 import { useSearchParams } from "next/navigation";
 import { Sparkles, Star, Gift, ExternalLink, CheckCircle2 } from "lucide-react";
 import { useDineos } from "@/lib/store";
@@ -8,15 +8,27 @@ import {
   DEFAULT_REVIEW_GREED,
   getGoogleReviewWriteUrl,
   loadReviewGreedConfig,
+  type ReviewGreedConfig,
 } from "@/lib/reviewGreed";
 
 const emptySubscribe = () => () => {};
+
+function safeExternalUrl(raw?: string | null): string {
+  if (!raw) return "https://www.google.com/maps";
+  try {
+    const u = new URL(raw);
+    return u.protocol === "https:" ? u.toString() : "https://www.google.com/maps";
+  } catch {
+    return "https://www.google.com/maps";
+  }
+}
 
 function ReviewOfferContent() {
   const searchParams = useSearchParams();
   const { org } = useDineos();
 
   const orgId = searchParams.get("org") || org.id;
+  const tc = searchParams.get("tc") || "";
   const phone = searchParams.get("phone") || "";
   const customerName = searchParams.get("name") || "Guest";
 
@@ -26,11 +38,43 @@ function ReviewOfferContent() {
     () => false
   );
   const [unlocking, setUnlocking] = useState(false);
+  const [remoteOrg, setRemoteOrg] = useState<{
+    name?: string;
+    google_review_url?: string;
+    google_maps_url?: string;
+    google_place_id?: string;
+  } | null>(null);
+  const [remoteOffer, setRemoteOffer] = useState<ReviewGreedConfig | null>(null);
 
-  const offer = mounted ? loadReviewGreedConfig(orgId) : DEFAULT_REVIEW_GREED;
-  const googleUrl = mounted
-    ? getGoogleReviewWriteUrl(orgId, org)
-    : "https://www.google.com/maps";
+  useEffect(() => {
+    if (!tc) return;
+    let cancelled = false;
+    fetch(`/api/qr/public-state?tenant_code=${encodeURIComponent(tc)}`, {
+      cache: "no-store",
+    })
+      .then((r) => (r.ok ? r.json() : null))
+      .then((d) => {
+        if (cancelled || !d?.found) return;
+        if (d.org) setRemoteOrg(d.org);
+        if (d.reviewGreed && typeof d.reviewGreed === "object") {
+          setRemoteOffer({ ...DEFAULT_REVIEW_GREED, ...d.reviewGreed });
+        }
+      })
+      .catch(() => {});
+    return () => {
+      cancelled = true;
+    };
+  }, [tc]);
+
+  const effectiveName = remoteOrg?.name || org.name;
+  const offer = remoteOffer || (mounted ? loadReviewGreedConfig(orgId) : DEFAULT_REVIEW_GREED);
+  const googleUrl = safeExternalUrl(
+    remoteOrg?.google_review_url ||
+      (remoteOrg?.google_place_id
+        ? `https://search.google.com/local/writereview?placeid=${encodeURIComponent(remoteOrg.google_place_id)}`
+        : remoteOrg?.google_maps_url) ||
+      (mounted ? getGoogleReviewWriteUrl(orgId, org) : "https://www.google.com/maps")
+  );
 
   const handleReviewRedirect = async () => {
     setUnlocking(true);
@@ -62,7 +106,7 @@ function ReviewOfferContent() {
           <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-[#E8EFE5] text-[#214A35] text-[10px] font-bold uppercase tracking-wider">
             <Sparkles className="w-3 h-3 text-[#C49A5A]" /> Exclusive New Guest Reward
           </span>
-          <span className="text-xs font-semibold text-[#214A35]">{org.name}</span>
+          <span className="text-xs font-semibold text-[#214A35]">{effectiveName}</span>
         </div>
 
         <div className="space-y-2">

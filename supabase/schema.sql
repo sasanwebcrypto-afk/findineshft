@@ -346,16 +346,11 @@ CREATE TABLE IF NOT EXISTS notifications (
   created_at TIMESTAMPTZ DEFAULT NOW()
 );
 
--- BACKEND TRIGGER: IDEMPOTENT ₹1 PLATFORM FEE ON ORDER COMPLETION
+-- BACKEND TRIGGER: IDEMPOTENT FLAT ₹1 PLATFORM FEE PER ELIGIBLE ORDER
 CREATE OR REPLACE FUNCTION record_platform_fee_on_order_complete()
 RETURNS TRIGGER AS $$
-DECLARE
-  dish_count NUMERIC(10,2);
 BEGIN
   IF NEW.status = 'completed' AND (OLD.status IS DISTINCT FROM 'completed') THEN
-    SELECT COALESCE(SUM(quantity), 1)::NUMERIC(10,2) INTO dish_count
-    FROM order_items WHERE order_id = NEW.id;
-
     INSERT INTO platform_fee_ledger (
       organization_id,
       outlet_id,
@@ -369,7 +364,7 @@ BEGIN
       NEW.organization_id,
       NEW.outlet_id,
       NEW.id,
-      GREATEST(1.00, dish_count),
+      1.00,
       'charged',
       'order_fee_' || NEW.id::text,
       NOW()

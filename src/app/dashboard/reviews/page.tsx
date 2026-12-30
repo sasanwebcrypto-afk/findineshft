@@ -42,30 +42,7 @@ interface RegisteredQrCustomer {
   hasReviewed?: boolean;
 }
 
-const DEFAULT_GOOGLE_REVIEWS: GoogleReviewItem[] = [
-  {
-    id: "gmb-1",
-    customer_name: "Rohan Deshmukh",
-    rating: 5,
-    comment: "Found this place on Google Maps — espresso tonic and wood-fired flatbread were top notch. Super fast QR ordering!",
-    created_at: new Date(Date.now() - 1000 * 60 * 60 * 18).toISOString(),
-  },
-  {
-    id: "gmb-2",
-    customer_name: "Sneha Iyer",
-    rating: 5,
-    comment: "Great ambience and zero wait for the bill. Staff was attentive and food arrived piping hot.",
-    created_at: new Date(Date.now() - 1000 * 60 * 60 * 52).toISOString(),
-    reply: "Thank you Sneha! Looking forward to hosting you again soon.",
-  },
-  {
-    id: "gmb-3",
-    customer_name: "Vikramaditya Rao",
-    rating: 4,
-    comment: "Loved the truffle mushroom pasta and cold brew. Weekend evenings get busy, recommend booking a table.",
-    created_at: new Date(Date.now() - 1000 * 60 * 60 * 96).toISOString(),
-  },
-];
+const DEFAULT_GOOGLE_REVIEWS: GoogleReviewItem[] = [];
 
 export default function ReviewsPage() {
   const {
@@ -305,19 +282,7 @@ export default function ReviewsPage() {
     setTimeout(() => setReviewNotice(""), 5000);
   };
 
-  useEffect(() => {
-    if (!greedConfig.enabled || qrCustomers.length === 0 || nowMs === 0) return;
-    const due = qrCustomers.filter((c) => {
-      if (c.reviewLinkSent || c.hasReviewed) return false;
-      const elapsed = nowMs - new Date(c.registeredAt).getTime();
-      return elapsed >= 15 * 60 * 1000;
-    });
-    if (due.length > 0 && !sendingPhone) {
-      Promise.resolve().then(() => {
-        handleSendReviewLink(due[0]);
-      });
-    }
-  }, [qrCustomers, greedConfig.enabled, nowMs, sendingPhone, handleSendReviewLink]);
+  // 15-minute review auto-dispatch is centralized in DashboardShell to prevent duplicate SMS/emails across tabs.
 
   useEffect(() => {
     let cancelled = false;

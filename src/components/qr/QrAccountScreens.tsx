@@ -53,10 +53,17 @@ export function TrackingScreen({
     );
   }
 
-  const stepIndex = Math.max(
-    0,
-    TIMELINE_STEPS.findIndex((s) => s.key === order.status)
-  );
+  const isCancelledOrRefunded =
+    order.status === "cancelled" || order.status === "refunded";
+  const stepIndex =
+    order.status === "served" || order.status === "completed"
+      ? TIMELINE_STEPS.length - 1
+      : isCancelledOrRefunded
+      ? -1
+      : Math.max(
+          0,
+          TIMELINE_STEPS.findIndex((s) => s.key === order.status)
+        );
 
   return (
     <div className="p-4 space-y-4">
@@ -81,8 +88,13 @@ export function TrackingScreen({
       </div>
 
       <div className="rounded-2xl bg-white border border-[#EAE7DE] p-5 space-y-4">
+        {isCancelledOrRefunded ? (
+          <div className="p-3.5 rounded-xl bg-red-50 border border-red-200 text-xs text-red-700 font-semibold">
+            This order was {order.status}. Please tap Help or speak with staff if you have questions.
+          </div>
+        ) : null}
         {TIMELINE_STEPS.map((step, i) => {
-          const done = i <= stepIndex;
+          const done = !isCancelledOrRefunded && i <= stepIndex;
           return (
             <div key={step.key} className="flex items-center gap-3">
               <div
@@ -355,7 +367,7 @@ export function NotificationsScreen({
           <div
             key={n.id}
             onClick={() => {
-              if (targetUrl) {
+              if (targetUrl && /^https:\/\//i.test(targetUrl)) {
                 window.open(targetUrl, "_blank", "noopener,noreferrer");
               }
             }}
@@ -535,10 +547,10 @@ export function HelpSupportScreen() {
           <Phone className="w-4 h-4 text-[#214A35]" /> Call Support: 7359399121
         </a>
         <a
-          href="mailto:support.cafeflow@gmail.com"
+          href="mailto:findine.cafe@gmail.com"
           className="flex items-center gap-3 p-3.5 rounded-2xl bg-white border border-[#EAE7DE] text-xs font-bold"
         >
-          <Mail className="w-4 h-4 text-[#214A35]" /> Email: support.cafeflow@gmail.com
+          <Mail className="w-4 h-4 text-[#214A35]" /> Email: findine.cafe@gmail.com
         </a>
       </div>
 

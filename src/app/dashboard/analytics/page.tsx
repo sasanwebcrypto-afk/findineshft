@@ -35,16 +35,22 @@ export default function AnalyticsPage() {
   );
 
   const categorySales = menuItems.map((m) => {
-    const qty = validOrders.reduce(
+    const rev = validOrders.reduce(
       (sum, o) =>
         sum +
         o.items
           .filter((it) => it.menu_item_id === m.id)
-          .reduce((s2, it) => s2 + it.quantity, 0),
+          .reduce((s2, it) => s2 + (Number(it.total_price) || it.quantity * m.price), 0),
       0
     );
-    return { name: m.name.slice(0, 14), revenue: qty * m.price };
+    return { name: m.name.slice(0, 14), revenue: Number(rev.toFixed(2)) };
   });
+
+  const csvCell = (val: unknown) => {
+    const raw = String(val ?? "");
+    const safe = /^\s*[=+\-@\t\r]/.test(raw) ? `'${raw}` : raw;
+    return `"${safe.replace(/"/g, '""')}"`;
+  };
 
   const exportCsv = () => {
     const headers = [
@@ -71,12 +77,15 @@ export default function AnalyticsPage() {
       o.payment_status,
       o.created_at,
     ]);
-    const csv = [headers.join(","), ...rows.map((r) => r.join(","))].join("\n");
+    const csv = [
+      headers.map(csvCell).join(","),
+      ...rows.map((r) => r.map(csvCell).join(",")),
+    ].join("\n");
     const blob = new Blob([csv], { type: "text/csv;charset=utf-8;" });
     const url = URL.createObjectURL(blob);
     const a = document.createElement("a");
     a.href = url;
-    a.download = `dineos-sales-gst-report.csv`;
+    a.download = `findine-sales-gst-report.csv`;
     a.click();
     URL.revokeObjectURL(url);
   };

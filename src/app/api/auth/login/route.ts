@@ -1,5 +1,10 @@
 import { NextRequest, NextResponse } from "next/server";
-import { hashPassword, getAccountDb, upsertAccountDb } from "@/lib/authStore";
+import {
+  hashPassword,
+  verifyAccountPassword,
+  getAccountDb,
+  upsertAccountDb,
+} from "@/lib/authStore";
 import { findAdminTenantDb } from "@/lib/tenantAdminStore";
 import { getSupabaseAdmin } from "@/lib/supabase/admin";
 import {
@@ -7,6 +12,8 @@ import {
   signSessionToken,
   verifySessionToken,
 } from "@/lib/sessionCookie";
+
+const ALLOWED_STAFF_ROLES = new Set(["manager", "cashier", "kitchen", "waiter"]);
 
 export async function GET(req: NextRequest) {
   const token = req.cookies.get(SESSION_COOKIE_NAME)?.value;
@@ -38,6 +45,7 @@ export async function GET(req: NextRequest) {
     res.cookies.set(SESSION_COOKIE_NAME, refreshedToken, {
       httpOnly: true,
       sameSite: "lax",
+      secure: process.env.NODE_ENV === "production",
       path: "/",
       maxAge: 60 * 60 * 24 * 7,
     });
@@ -81,12 +89,17 @@ export async function POST(req: NextRequest) {
           { status: 403 }
         );
       }
-      if (rec.passwordHash !== hashPassword(password)) {
+      if (!verifyAccountPassword(password, rec.passwordHash)) {
         return NextResponse.json(
           { ok: false, error: "Incorrect email or password." },
           { status: 401 }
         );
       }
+
+      // Upgrade legacy SHA-256 hashes transparently to salted scrypt on sign-in
+      const needsRehash =
+        !rec.passwordHash.startsWith("scrypt:") &&
+        !rec.passwordHash.startsWith("scrypt$");
 
       let resolvedTenantCode = rec.tenant_code || "";
       let resolvedOrgId = rec.org_id || "";
@@ -139,10 +152,14 @@ export async function POST(req: NextRequest) {
                 (m) => m?.email?.trim().toLowerCase() === cleanEmail && m?.is_active !== false
               );
               if (matched && !ownerTenant) {
+                const candidateRole = String(matched.role || "waiter").toLowerCase();
                 resolvedTenantCode = resolvedTenantCode || rowCode;
                 resolvedOrgId = String(st?.org?.id || resolvedOrgId);
                 resolvedRestName = st?.org?.name || resolvedRestName;
-                resolvedRole = matched.role || resolvedRole;
+                // Strictly allowlist workspace staff roles (never elevate to super_admin or owner via JSON state)
+                resolvedRole = ALLOWED_STAFF_ROLES.has(candidateRole)
+                  ? candidateRole
+                  : "waiter";
                 break;
               }
             }
@@ -153,12 +170,14 @@ export async function POST(req: NextRequest) {
       }
 
       if (
+        needsRehash ||
         resolvedRole !== rec.role ||
         resolvedTenantCode !== (rec.tenant_code || "") ||
         resolvedOrgId !== (rec.org_id || "")
       ) {
         await upsertAccountDb({
           ...rec,
+          passwordHash: needsRehash ? hashPassword(password) : rec.passwordHash,
           tenant_code: resolvedTenantCode,
           org_id: resolvedOrgId,
           restName: resolvedRestName,
@@ -188,6 +207,7 @@ export async function POST(req: NextRequest) {
       res.cookies.set(SESSION_COOKIE_NAME, token, {
         httpOnly: true,
         sameSite: "lax",
+        secure: process.env.NODE_ENV === "production",
         path: "/",
         maxAge: 60 * 60 * 24 * 7,
       });
@@ -208,6 +228,12 @@ export async function POST(req: NextRequest) {
 
 export async function DELETE() {
   const res = NextResponse.json({ ok: true });
-  res.cookies.delete(SESSION_COOKIE_NAME);
+  res.cookies.set(SESSION_COOKIE_NAME, "", {
+    httpOnly: true,
+    sameSite: "lax",
+    secure: process.env.NODE_ENV === "production",
+    path: "/",
+    maxAge: 0,
+  });
   return res;
 }

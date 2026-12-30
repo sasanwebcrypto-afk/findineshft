@@ -88,10 +88,10 @@ export default function ContactPage() {
             <Phone className="w-4 h-4 text-[#406AE4]" /> 7359399121
           </a>
           <a
-            href="mailto:support.cafeflow@gmail.com"
+            href="mailto:findine.cafe@gmail.com"
             className="rounded-2xl bg-[#EDF1F4] border border-[#DDE5ED] p-4 flex items-center gap-3 text-xs font-semibold"
           >
-            <Mail className="w-4 h-4 text-[#406AE4]" /> support.cafeflow@gmail.com
+            <Mail className="w-4 h-4 text-[#406AE4]" /> findine.cafe@gmail.com
           </a>
         </div>
 

@@ -555,7 +555,7 @@ export default function HomePage() {
       </section>
 
       {/* FAQS */}
-      <section className="py-16 px-4 sm:px-6 max-w-6xl mx-auto w-full grid grid-cols-1 lg:grid-cols-12 gap-10">
+      <section id="faq" className="py-16 px-4 sm:px-6 max-w-6xl mx-auto w-full grid grid-cols-1 lg:grid-cols-12 gap-10">
         <div className="lg:col-span-5 space-y-5">
           <h2
             className="text-4xl font-semibold text-[#1D1D1D]"
@@ -569,7 +569,7 @@ export default function HomePage() {
           <div className="rounded-3xl bg-[#EDF1F4] border border-[#DDE5ED] p-6 space-y-3">
             <div className="text-sm font-bold text-[#1D1D1D]">Still have questions?</div>
             <p className="text-xs text-[#4D585F]">
-              Call 7359399121 or email support.cafeflow@gmail.com
+              Call 7359399121 or email findine.cafe@gmail.com
             </p>
             <Link
               href="/contact"

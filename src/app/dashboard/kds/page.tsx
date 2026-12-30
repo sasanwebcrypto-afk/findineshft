@@ -12,13 +12,12 @@ export default function KdsPage() {
   const [tab, setTab] = useState<"active" | "ready">("active");
   const [secondsLeft, setSecondsLeft] = useState(60);
 
-  // Auto-refresh KOT page every 1 minute (60s)
+  // Silently refresh KOT data every 1 minute (60s) without jarring full-page reloads
   useEffect(() => {
     const tick = setInterval(() => {
       setSecondsLeft((prev) => {
         if (prev <= 1) {
           router.refresh();
-          window.location.reload();
           return 60;
         }
         return prev - 1;
@@ -167,7 +166,7 @@ export default function KdsPage() {
                     onClick={() => updateKotStatus(kot.id, "ready")}
                     className="flex-1 py-2.5 rounded-lg bg-[#246c4f] text-white text-xs font-bold hover:bg-[#1b5b40] inline-flex items-center justify-center gap-1.5"
                   >
-                    <Check className="w-3.5 h-3.5" /> Mark All Ready
+                    <Check className="w-3.5 h-3.5" /> Mark Ready
                   </button>
                 )}
               </div>

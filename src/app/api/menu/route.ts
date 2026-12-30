@@ -11,6 +11,8 @@ import {
   setCached,
   singleFlight,
 } from "@/lib/fastCache";
+import { SESSION_COOKIE_NAME, verifySessionToken } from "@/lib/sessionCookie";
+import { requireAdminAuth } from "@/lib/adminAuth";
 
 const MENU_FILE = path.join(os.tmpdir(), "findine_menu.json");
 const MENU_CACHE_TTL_MS = 20_000;
@@ -165,7 +167,7 @@ export async function GET(req: NextRequest) {
       status: 304,
       headers: {
         ETag: result.etag,
-        "Cache-Control": "public, max-age=5, s-maxage=10, stale-while-revalidate=30",
+        "Cache-Control": "private, max-age=5",
       },
     });
   }
@@ -187,7 +189,7 @@ export async function GET(req: NextRequest) {
     {
       headers: {
         ETag: result.etag,
-        "Cache-Control": "public, max-age=5, s-maxage=10, stale-while-revalidate=30",
+        "Cache-Control": "private, max-age=5",
       },
     }
   );
@@ -197,8 +199,28 @@ export async function POST(req: NextRequest) {
   try {
     const body = await req.json();
     const orgId = String(body?.org_id || "").trim();
+    const reqTenantCode = body?.tenant_code
+      ? String(body.tenant_code).trim().toUpperCase()
+      : "";
     if (!orgId) {
       return NextResponse.json({ error: "org_id is required" }, { status: 400 });
+    }
+
+    const session = await verifySessionToken(
+      req.cookies.get(SESSION_COOKIE_NAME)?.value
+    );
+    const isAdmin = (await requireAdminAuth(req, "tenants:manage")).ok;
+    const role = (session?.role || "").toLowerCase();
+    const ownsTenant =
+      Boolean(session) &&
+      (!reqTenantCode ||
+        session!.tenant_code.toUpperCase() === reqTenantCode) &&
+      role !== "waiter";
+    if (!isAdmin && !ownsTenant) {
+      return NextResponse.json(
+        { ok: false, error: "Authentication required to publish menu." },
+        { status: 401 }
+      );
     }
     const all = readAllMenus();
     const prev = all[orgId];

@@ -5,15 +5,20 @@ import os from "os";
 import { getSupabaseAdmin } from "@/lib/supabase/admin";
 import { getCached, setCached, singleFlight } from "@/lib/fastCache";
 import {
+  getTenantStateCached,
   normalizeTenantCode,
   pushLiveOrderAtomic,
 } from "@/lib/tenantStateStore";
 import { LooseKot, LooseOrder } from "@/lib/tenantStateMerge";
+import { SESSION_COOKIE_NAME, verifySessionToken } from "@/lib/sessionCookie";
 
 const MENU_FILE = path.join(os.tmpdir(), "findine_menu.json");
 
 async function resolveTenantCodeFromQr(qrToken: string): Promise<string> {
   if (!qrToken) return "";
+  const m = qrToken.match(/^((?:fn|dn)-\d+)/i);
+  if (m) return normalizeTenantCode(m[1]);
+
   const cacheKey = `qr-tc:${qrToken}`;
   const hit = getCached<string>(cacheKey);
   if (hit) return hit.value;
@@ -67,15 +72,24 @@ export async function POST(req: NextRequest) {
     const body = await req.json();
     let tenantCode = normalizeTenantCode(body?.tenant_code);
     const qrToken = String(body?.qr_token || "").trim();
-    const order = body?.order as LooseOrder | undefined;
+    const rawOrder = body?.order as LooseOrder | undefined;
     const kot = body?.kot as LooseKot | null | undefined;
 
-    if (!order || !order.id) {
+    if (!rawOrder || !rawOrder.id) {
       return NextResponse.json(
         { ok: false, error: "order is required" },
         { status: 400 }
       );
     }
+
+    const session = await verifySessionToken(
+      req.cookies.get(SESSION_COOKIE_NAME)?.value
+    );
+    const isStaffForTenant = Boolean(
+      session &&
+        (!tenantCode ||
+          normalizeTenantCode(session.tenant_code) === tenantCode)
+    );
 
     if ((!tenantCode || tenantCode === "FN-000000") && qrToken) {
       tenantCode = await resolveTenantCodeFromQr(qrToken);
@@ -88,7 +102,134 @@ export async function POST(req: NextRequest) {
       );
     }
 
-    const pushed = await pushLiveOrderAtomic(tenantCode, order, kot);
+    // Require either a verified staff session for this tenant OR a valid QR token
+    if (!isStaffForTenant && !qrToken) {
+      return NextResponse.json(
+        { ok: false, error: "Valid table QR token or staff session is required." },
+        { status: 401 }
+      );
+    }
+
+    // For unauthenticated QR orders: verify qr_token belongs to tenant, recompute prices server-side,
+    // and force initial unpaid/new state so clients cannot spoof totals or mark orders paid/completed.
+    let safeOrder: LooseOrder = rawOrder;
+    if (!isStaffForTenant && qrToken) {
+      const stateRes = await getTenantStateCached(tenantCode);
+      if (!stateRes.found || !stateRes.state) {
+        return NextResponse.json(
+          { ok: false, error: "Restaurant workspace not found." },
+          { status: 404 }
+        );
+      }
+      const st = stateRes.state;
+      const tables = Array.isArray(st.tables) ? (st.tables as Record<string, unknown>[]) : [];
+      const matchedTable = tables.find((t) => String(t?.qr_token || "") === qrToken);
+      const tokenMatchesTenantPrefix = qrToken.toLowerCase().startsWith(tenantCode.toLowerCase());
+      if (!matchedTable && !tokenMatchesTenantPrefix) {
+        return NextResponse.json(
+          { ok: false, error: "QR token does not match this restaurant." },
+          { status: 403 }
+        );
+      }
+
+      const menuItems = Array.isArray(st.menuItems)
+        ? (st.menuItems as {
+            id?: string;
+            price?: number;
+            name?: string;
+            variants?: { name?: string; price_delta?: number }[];
+          }[])
+        : [];
+      const addonsList = Array.isArray(st.addons)
+        ? (st.addons as { id?: string; name?: string; price?: number }[])
+        : [];
+      const outlets = Array.isArray(st.outlets) ? (st.outlets as Record<string, unknown>[]) : [];
+      const outlet =
+        (matchedTable?.outlet_id
+          ? outlets.find((o) => String(o?.id || "") === String(matchedTable.outlet_id))
+          : null) || outlets[0];
+
+      const rawItems = Array.isArray(rawOrder.items) ? (rawOrder.items as Record<string, unknown>[]) : [];
+      if (rawItems.length === 0) {
+        return NextResponse.json(
+          { ok: false, error: "Order must contain at least one item." },
+          { status: 400 }
+        );
+      }
+
+      let subtotal = 0;
+      const verifiedItems = rawItems.map((it) => {
+        const qty = Math.max(1, Math.min(99, Math.round(Number(it.quantity) || 1)));
+        const menuRec = menuItems.find((m) => m.id === String(it.menu_item_id || ""));
+        let unitPrice = menuRec ? Number(menuRec.price || 0) : Math.max(0, Number(it.unit_price || 0));
+        if (menuRec && it.variant_name && Array.isArray(menuRec.variants)) {
+          const v = menuRec.variants.find((vr) => vr.name === String(it.variant_name));
+          if (v) unitPrice += Number(v.price_delta || 0);
+        }
+        if (Array.isArray(it.addons)) {
+          for (const a of it.addons as { name?: string; price?: number }[]) {
+            const matchedAddon = addonsList.find((ad) => ad.name === a?.name);
+            unitPrice += matchedAddon ? Number(matchedAddon.price || 0) : Math.max(0, Number(a?.price || 0));
+          }
+        }
+        const totalLine = Number((unitPrice * qty).toFixed(2));
+        subtotal += totalLine;
+        return {
+          ...it,
+          name: menuRec?.name || String(it.name || "Item"),
+          quantity: qty,
+          unit_price: Number(unitPrice.toFixed(2)),
+          total_price: totalLine,
+        };
+      });
+      subtotal = Number(subtotal.toFixed(2));
+
+      // Authoritative coupon check
+      let discount = 0;
+      const couponCode = String(rawOrder.coupon_code || "").trim().toUpperCase();
+      if (couponCode && Array.isArray(st.coupons)) {
+        const cp = (st.coupons as Record<string, unknown>[]).find(
+          (c) => String(c?.code || "").toUpperCase() === couponCode && c?.is_active !== false
+        );
+        if (cp && subtotal >= Number(cp.min_order_amount || 0)) {
+          const val = Number(cp.discount_value || 0);
+          const maxD = Number(cp.max_discount || 0);
+          const rawD = cp.discount_type === "percentage" ? (subtotal * val) / 100 : val;
+          discount = Number(
+            Math.min(subtotal, maxD > 0 ? Math.min(rawD, maxD) : rawD).toFixed(2)
+          );
+        }
+      }
+
+      const taxable = Math.max(0, subtotal - discount);
+      const cgstRate = Number.isFinite(Number(outlet?.cgst_rate)) ? Number(outlet!.cgst_rate) : 2.5;
+      const sgstRate = Number.isFinite(Number(outlet?.sgst_rate)) ? Number(outlet!.sgst_rate) : 2.5;
+      const taxInclusive = Boolean(outlet?.tax_inclusive);
+      const cgst = taxInclusive ? 0 : Number(((taxable * cgstRate) / 100).toFixed(2));
+      const sgst = taxInclusive ? 0 : Number(((taxable * sgstRate) / 100).toFixed(2));
+      const totalAmount = Number((taxable + cgst + sgst).toFixed(2));
+
+      safeOrder = {
+        ...rawOrder,
+        source: "qr",
+        status: "new",
+        payment_status: "unpaid",
+        payment_method: "cash",
+        table_id: matchedTable ? String(matchedTable.id) : rawOrder.table_id || null,
+        table_number: matchedTable ? String(matchedTable.table_number) : rawOrder.table_number || null,
+        outlet_id: matchedTable?.outlet_id ? String(matchedTable.outlet_id) : outlet ? String(outlet.id) : rawOrder.outlet_id,
+        items: verifiedItems,
+        subtotal,
+        discount_amount: discount,
+        coupon_code: discount > 0 ? couponCode : undefined,
+        cgst_amount: cgst,
+        sgst_amount: sgst,
+        igst_amount: 0,
+        total_amount: totalAmount,
+      };
+    }
+
+    const pushed = await pushLiveOrderAtomic(tenantCode, safeOrder, kot);
     if (!pushed) {
       return NextResponse.json(
         { ok: false, error: "Tenant state not found" },
@@ -96,9 +237,16 @@ export async function POST(req: NextRequest) {
       );
     }
 
+    const savedOrder = Array.isArray(pushed.nextState.orders)
+      ? (pushed.nextState.orders as LooseOrder[]).find((o) => o?.id === safeOrder.id)
+      : undefined;
+
     return NextResponse.json({
       ok: true,
       tenant_code: tenantCode,
+      order_number: savedOrder?.order_number || safeOrder.order_number,
+      invoice_number: savedOrder?.invoice_number || safeOrder.invoice_number,
+      total_amount: savedOrder?.total_amount ?? safeOrder.total_amount,
       kot_number: pushed.kotNumber,
     });
   } catch (err) {

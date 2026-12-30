@@ -245,8 +245,8 @@ export default function MobileAppPage() {
     e.preventDefault();
     const cleanEmail = email.trim().toLowerCase();
     const rawDigits = phone.replace(/\D/g, "");
-    const effectivePhone = rawDigits.length >= 10 ? phone.trim() : "9820511902";
-    const digits = rawDigits.length >= 10 ? rawDigits : "9820511902";
+    const hasValidPhone = rawDigits.length >= 10;
+    const effectivePhone = hasValidPhone ? phone.trim() : "";
 
     if (!cleanEmail || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(cleanEmail)) {
       setLoginError("Please enter a valid email address.");
@@ -256,7 +256,7 @@ export default function MobileAppPage() {
       setLoginError("Please enter your password (at least 4 characters).");
       return;
     }
-    if (rawDigits.length > 0 && rawDigits.length < 10) {
+    if (rawDigits.length > 0 && !hasValidPhone) {
       setLoginError("Please enter a valid 10-digit mobile number for SMS alerts.");
       return;
     }
@@ -264,28 +264,8 @@ export default function MobileAppPage() {
     setLoginBusy(true);
     setLoginError("");
     try {
-      const tenantCtrl = new AbortController();
-      const tenantTimer = setTimeout(() => tenantCtrl.abort(), 2500);
-      try {
-        const chk = await fetch(
-          `/api/admin/tenants?email=${encodeURIComponent(cleanEmail)}`,
-          { signal: tenantCtrl.signal }
-        );
-        const chkData = await chk.json();
-        if (chkData?.blocked) {
-          setLoginError(
-            "Your account has been blocked by Findine Admin. Contact support at 7359399121."
-          );
-          return;
-        }
-      } catch {
-        // Ignore timeout/offline check and proceed
-      } finally {
-        clearTimeout(tenantTimer);
-      }
-
       const authCtrl = new AbortController();
-      const authTimer = setTimeout(() => authCtrl.abort(), 4000);
+      const authTimer = setTimeout(() => authCtrl.abort(), 12000);
       let authAcct: {
         role?: string;
         ownerName?: string;
@@ -313,12 +293,10 @@ export default function MobileAppPage() {
         clearTimeout(authTimer);
       }
 
-      const resolved = resolveRoleFromEmail(cleanEmail);
+      const serverRole = String(authAcct?.role || "waiter").toLowerCase();
       const role: MobileRole =
-        authAcct?.role === "waiter" || authAcct?.role === "cashier" || authAcct?.role === "kitchen"
-          ? "waiter"
-          : resolved.role;
-      const name = authAcct?.ownerName || resolved.name;
+        serverRole === "owner" || serverRole === "manager" ? "owner" : "waiter";
+      const name = authAcct?.ownerName || resolveRoleFromEmail(cleanEmail).name;
       const nextSession: MobileSession = {
         email: cleanEmail,
         phone: effectivePhone,
@@ -349,19 +327,21 @@ export default function MobileAppPage() {
         // ignore
       }
 
-      // Register phone automatically for role-based SMS alerts
-      const alreadyRegistered = notificationRecipients.some(
-        (r) =>
-          r.role === role &&
-          r.phone.replace(/\D/g, "").slice(-10) === digits.slice(-10)
-      );
-      if (!alreadyRegistered) {
-        addNotificationRecipient({
-          name: `${name} (${role === "owner" ? "Owner Mobile" : "Waiter Mobile"})`,
-          phone: effectivePhone,
-          role,
-          is_active: true,
-        });
+      // Register phone ONLY when the user actually entered a valid 10+ digit number
+      if (hasValidPhone) {
+        const alreadyRegistered = notificationRecipients.some(
+          (r) =>
+            r.role === role &&
+            r.phone.replace(/\D/g, "").slice(-10) === rawDigits.slice(-10)
+        );
+        if (!alreadyRegistered) {
+          addNotificationRecipient({
+            name: `${name} (${role === "owner" ? "Owner Mobile" : "Waiter Mobile"})`,
+            phone: effectivePhone,
+            role,
+            is_active: true,
+          });
+        }
       }
     } finally {
       setLoginBusy(false);
@@ -369,6 +349,7 @@ export default function MobileAppPage() {
   };
 
   const handleLogout = async () => {
+    await fetch("/api/auth/login", { method: "DELETE" }).catch(() => {});
     setSession(null);
     setBlockedAccount(false);
     setLoginError("");
@@ -535,7 +516,7 @@ export default function MobileAppPage() {
         <div className="rounded-3xl bg-white border border-red-200 p-6 text-center space-y-3 shadow-lg">
           <div className="text-base font-bold text-red-600">Account Suspended</div>
           <p className="text-xs text-[#6f7b72]">
-            Your account has been blocked by Findine Admin. Contact support at 7359399121 or support.cafeflow@gmail.com.
+            Your account has been blocked by Findine Admin. Contact support at 7359399121 or findine.cafe@gmail.com.
           </p>
           <button
             onClick={() => {

@@ -1,6 +1,8 @@
 import { NextRequest, NextResponse } from "next/server";
 import nodemailer from "nodemailer";
 import { maskPhone, recordSmsLog } from "@/lib/adminStore";
+import { SESSION_COOKIE_NAME, verifySessionToken } from "@/lib/sessionCookie";
+import { requireAdminAuth } from "@/lib/adminAuth";
 
 function normalizeIndianPhone(raw: string): string {
   const trimmed = raw.trim();
@@ -25,6 +27,17 @@ export async function GET() {
 
 export async function POST(req: NextRequest) {
   try {
+    const session = await verifySessionToken(
+      req.cookies.get(SESSION_COOKIE_NAME)?.value
+    );
+    const adminOk = session ? false : (await requireAdminAuth(req, "notifications:manage")).ok;
+    if (!session && !adminOk) {
+      return NextResponse.json(
+        { ok: false, error: "Authentication required to dispatch SMS notifications." },
+        { status: 401 }
+      );
+    }
+
     const { to, message, role, email, restaurantName } = (await req.json()) as {
       to?: string;
       message?: string;

@@ -69,7 +69,6 @@ export default function QrOrderingPage() {
     orders,
     reviews,
     notifications,
-    createOrder,
     addCustomer,
   } = useDineos();
 
@@ -121,7 +120,6 @@ export default function QrOrderingPage() {
   } | null>(null);
 
   const menuEtagRef = useRef<string>("");
-  const tenantEtagRef = useRef<string>("");
   const hasMenuRef = useRef(false);
   const isTrackingActive = screen === "tracking" || screen === "confirmation";
 
@@ -132,7 +130,25 @@ export default function QrOrderingPage() {
       if (inFlight || cancelled) return;
       inFlight = true;
       const effectiveTc =
-        tokenTenantCode || (org?.tenant_code !== "FN-000000" ? org?.tenant_code : "");
+        tokenTenantCode ||
+        remoteMenu?.tenant_code ||
+        (org?.tenant_code !== "FN-000000" ? org?.tenant_code : "");
+      let deviceOrderIds: string[] = [];
+      try {
+        const rawIds = localStorage.getItem(`findine_qr_orders_${rawToken}`);
+        if (rawIds) {
+          const parsed = JSON.parse(rawIds);
+          if (Array.isArray(parsed)) deviceOrderIds = parsed.map(String).filter(Boolean).slice(0, 50);
+        }
+      } catch {
+        // ignore
+      }
+      if (confirmedOrderId && !deviceOrderIds.includes(confirmedOrderId)) {
+        deviceOrderIds.push(confirmedOrderId);
+      }
+      if (trackingOrderId && !deviceOrderIds.includes(trackingOrderId)) {
+        deviceOrderIds.push(trackingOrderId);
+      }
       const reqs: Promise<unknown>[] = [];
 
       if (includeMenu || !hasMenuRef.current) {
@@ -172,35 +188,31 @@ export default function QrOrderingPage() {
         );
       }
 
-      if (effectiveTc) {
+      if (effectiveTc || rawToken) {
+        const orderIdsQs =
+          deviceOrderIds.length > 0
+            ? `&order_ids=${encodeURIComponent(deviceOrderIds.join(","))}`
+            : "";
         reqs.push(
-          fetch(`/api/tenant-state?tenant_code=${encodeURIComponent(effectiveTc)}`, {
-            cache: "no-store",
-            headers:
-              !isTrackingActive && tenantEtagRef.current
-                ? { "If-None-Match": tenantEtagRef.current }
-                : undefined,
-          })
-            .then(async (r) => {
-              if (r.status === 304) return null;
-              const et = r.headers.get("etag");
-              if (et) tenantEtagRef.current = et;
-              return r.ok ? r.json().catch(() => null) : null;
-            })
+          fetch(
+            `/api/qr/public-state?qr_token=${encodeURIComponent(rawToken)}&tenant_code=${encodeURIComponent(
+              effectiveTc || ""
+            )}${orderIdsQs}`,
+            { cache: "no-store" }
+          )
+            .then((r) => (r.ok ? r.json().catch(() => null) : null))
             .then((d) => {
-              if (!cancelled && d?.found && d?.state?.org?.id) {
+              if (!cancelled && d?.found && d?.org?.id) {
                 setRemoteTenant({
-                  org: d.state.org,
-                  outlets: d.state.outlets,
-                  tables: d.state.tables,
-                  categories: d.state.categories,
-                  menuItems: d.state.menuItems,
-                  addons: d.state.addons,
-                  coupons: d.state.coupons,
-                  orders: Array.isArray(d.state.orders) ? d.state.orders : undefined,
-                  notifications: Array.isArray(d.state.notifications)
-                    ? d.state.notifications
-                    : undefined,
+                  org: d.org,
+                  outlets: d.outlet ? [d.outlet] : undefined,
+                  tables: d.table ? [d.table] : undefined,
+                  categories: d.categories,
+                  menuItems: d.menuItems,
+                  addons: d.addons,
+                  coupons: d.coupons,
+                  orders: Array.isArray(d.orders) ? d.orders : undefined,
+                  notifications: undefined,
                 });
               }
             })
@@ -225,7 +237,16 @@ export default function QrOrderingPage() {
       window.removeEventListener("focus", onFocus);
       document.removeEventListener("visibilitychange", onFocus);
     };
-  }, [rawToken, tokenTenantCode, org?.id, org?.tenant_code, isTrackingActive]);
+  }, [
+    rawToken,
+    tokenTenantCode,
+    remoteMenu?.tenant_code,
+    org?.id,
+    org?.tenant_code,
+    isTrackingActive,
+    confirmedOrderId,
+    trackingOrderId,
+  ]);
 
   const effectiveOrg: Organization = remoteTenant?.org || {
     ...org,
@@ -463,28 +484,50 @@ export default function QrOrderingPage() {
     });
   };
 
-  const handlePlaceOrder = (method: PaymentMethod = "cash") => {
+  const handlePlaceOrder = async (method: PaymentMethod = "cash") => {
     if (cart.length === 0) return;
-    const ord = createOrder({
-      source: "qr",
-      order_type: orderType,
+    const now = new Date().toISOString();
+    const orderId = `ord-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`;
+    const subtotalVal = cart.reduce((s, c) => s + c.unit_price * c.quantity, 0);
+    const taxable = Math.max(0, subtotalVal - discount);
+    const cgst = effectiveOutlet.tax_inclusive
+      ? 0
+      : Number(((taxable * effectiveOutlet.cgst_rate) / 100).toFixed(2));
+    const sgst = effectiveOutlet.tax_inclusive
+      ? 0
+      : Number(((taxable * effectiveOutlet.sgst_rate) / 100).toFixed(2));
+    const ord: Order = {
+      id: orderId,
       organization_id: effectiveOrg.id,
       outlet_id: effectiveOutlet.id,
-      cgst_rate: effectiveOutlet.cgst_rate,
-      sgst_rate: effectiveOutlet.sgst_rate,
-      tax_inclusive: effectiveOutlet.tax_inclusive,
+      order_number: "AUTO",
+      invoice_number: "",
+      source: "qr",
+      order_type: orderType,
       table_id: orderType === "dine_in" ? table.id : null,
       table_number: orderType === "dine_in" ? table.table_number : null,
+      customer_id: null,
       customer_name:
         orderType === "dine_in"
-          ? `Table ${table.table_number}`
+          ? customer.name.trim()
+            ? `Table ${table.table_number} • ${customer.name.trim()}`
+            : `Table ${table.table_number}`
           : customer.name.trim() || "Takeaway Guest",
+      status: "new",
+      subtotal: subtotalVal,
       discount_amount: discount,
       coupon_code: appliedCoupon,
+      cgst_amount: cgst,
+      sgst_amount: sgst,
+      igst_amount: 0,
+      total_amount: Number((taxable + cgst + sgst).toFixed(2)),
+      payment_status: "unpaid",
       payment_method: method,
-      mark_paid: false,
       special_instructions: customer.order_notes || undefined,
-      items: cart.map((c) => ({
+      is_held: false,
+      items: cart.map((c, idx) => ({
+        id: `oi-${Date.now()}-${idx}`,
+        order_id: orderId,
         menu_item_id: c.menu_item_id,
         name: c.name,
         quantity: c.quantity,
@@ -495,21 +538,47 @@ export default function QrOrderingPage() {
         kot_status: "pending",
         total_price: c.unit_price * c.quantity,
       })),
-    });
-    // Immediately push live order + KOT to restaurant's KDS via server
-    fetch("/api/orders/live", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({
-        qr_token: rawToken,
-        tenant_code:
-          tokenTenantCode ||
-          remoteMenu?.tenant_code ||
-          effectiveOrg.tenant_code ||
-          "",
-        order: ord,
-      }),
-    }).catch(() => {});
+      created_at: now,
+      updated_at: now,
+    };
+
+    try {
+      const res = await fetch("/api/orders/live", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          qr_token: rawToken,
+          tenant_code:
+            tokenTenantCode ||
+            remoteMenu?.tenant_code ||
+            effectiveOrg.tenant_code ||
+            "",
+          order: ord,
+        }),
+      });
+      const json = await res.json().catch(() => null);
+      if (!res.ok || !json?.ok) {
+        alert(json?.error || "Could not send order to kitchen. Please try again.");
+        return;
+      }
+      ord.order_number = json.order_number || "QR-0001";
+      ord.invoice_number = json.invoice_number || "";
+      if (typeof json.total_amount === "number") ord.total_amount = json.total_amount;
+    } catch {
+      alert("Network error while sending order. Your cart is safe — please try again.");
+      return;
+    }
+
+    // Save this order ID strictly on THIS device so guests never see other customers' orders
+    try {
+      const key = `findine_qr_orders_${rawToken}`;
+      const prevIds = JSON.parse(localStorage.getItem(key) || "[]");
+      const nextIds = [ord.id, ...(Array.isArray(prevIds) ? prevIds : []).filter((x: string) => x !== ord.id)].slice(0, 50);
+      localStorage.setItem(key, JSON.stringify(nextIds));
+    } catch {
+      // ignore
+    }
+
     if (customer.name.trim() && customer.phone.trim()) {
       fetch("/api/qr/customer-session", {
         method: "POST",
@@ -547,23 +616,40 @@ export default function QrOrderingPage() {
     const validLines: QrCartItem[] = [];
     for (const it of ord.items) {
       const m = effectiveMenuItems.find((x) => x.id === it.menu_item_id && x.is_available);
-      if (m) {
-        validLines.push({
-          key: `${m.id}_reorder_${it.id}`,
-          menu_item_id: m.id,
-          name: m.name,
-          image_url: m.image_url,
-          veg_type: m.veg_type,
-          base_price: m.price,
-          unit_price: m.price,
-          quantity: it.quantity,
-          variant_name: it.variant_name,
-          addons: it.addons || [],
-        });
+      if (!m) continue;
+      let unitPrice = m.price;
+      if (it.variant_name && Array.isArray(m.variants)) {
+        const vr = m.variants.find((v) => v.name === it.variant_name);
+        if (vr) unitPrice += vr.price_delta;
       }
+      if (Array.isArray(it.addons)) {
+        unitPrice += it.addons.reduce((s, a) => s + (Number(a.price) || 0), 0);
+      }
+      const lineKey = `${m.id}__${it.variant_name || ""}__${(it.addons || []).map((a) => a.name).sort().join(",")}`;
+      validLines.push({
+        key: lineKey,
+        menu_item_id: m.id,
+        name: m.name,
+        image_url: m.image_url,
+        veg_type: m.veg_type,
+        base_price: m.price,
+        unit_price: Number(unitPrice.toFixed(2)),
+        quantity: it.quantity,
+        variant_name: it.variant_name,
+        addons: it.addons || [],
+        special_instructions: it.special_instructions,
+      });
     }
     if (validLines.length > 0) {
-      setCart((prev) => [...prev, ...validLines]);
+      setCart((prev) => {
+        const next = [...prev];
+        for (const line of validLines) {
+          const idx = next.findIndex((x) => x.key === line.key);
+          if (idx >= 0) next[idx] = { ...next[idx], quantity: next[idx].quantity + line.quantity };
+          else next.push(line);
+        }
+        return next;
+      });
       setScreen("cart");
     }
   };
@@ -574,9 +660,25 @@ export default function QrOrderingPage() {
     router.push("/");
   };
 
-  const orgOrders = combinedOrders.filter(
-    (o) => o.organization_id === effectiveOrg.id || o.organization_id === org.id
-  );
+  const orgOrders = (() => {
+    let deviceIds = new Set<string>();
+    try {
+      const rawIds = localStorage.getItem(`findine_qr_orders_${rawToken}`);
+      if (rawIds) {
+        const parsed = JSON.parse(rawIds);
+        if (Array.isArray(parsed)) deviceIds = new Set(parsed.map(String));
+      }
+    } catch {
+      // ignore
+    }
+    if (confirmedOrderId) deviceIds.add(confirmedOrderId);
+    if (trackingOrderId) deviceIds.add(trackingOrderId);
+    return combinedOrders.filter(
+      (o) =>
+        deviceIds.has(o.id) &&
+        (o.organization_id === effectiveOrg.id || o.organization_id === org.id)
+    );
+  })();
   const confirmedOrder =
     combinedOrders.find((o) => o.id === confirmedOrderId) || orgOrders[0];
   const trackedOrder =

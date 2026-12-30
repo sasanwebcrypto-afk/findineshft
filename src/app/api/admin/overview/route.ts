@@ -22,7 +22,7 @@ export async function GET(req: NextRequest) {
   const preset = req.nextUrl.searchParams.get("range") || "30d";
   const fromStr = req.nextUrl.searchParams.get("from");
   const toStr = req.nextUrl.searchParams.get("to");
-  const includeDemo = req.nextUrl.searchParams.get("includeDemo") !== "0";
+  const includeDemo = req.nextUrl.searchParams.get("includeDemo") === "1";
   const bounds = resolveDateBounds(preset, fromStr, toStr);
 
   const [snap, liveFeed] = await Promise.all([

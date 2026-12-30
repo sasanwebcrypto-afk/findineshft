@@ -57,11 +57,16 @@ export default function SystemHealthPage() {
   }, [load]);
 
   const resolve = async (id: string) => {
-    await fetch("/api/admin/health", {
+    const res = await fetch("/api/admin/health", {
       method: "PATCH",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ id }),
     });
+    const json = await res.json().catch(() => null);
+    if (!res.ok || !json?.ok) {
+      toast(json?.error || "Failed to resolve incident", "error");
+      return;
+    }
     toast("Incident resolved", "success");
     load();
   };

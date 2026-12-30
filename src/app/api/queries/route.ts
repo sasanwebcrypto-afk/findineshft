@@ -9,7 +9,7 @@ import {
   setCached,
   singleFlight,
 } from "@/lib/fastCache";
-import { requireAdminAuth } from "@/lib/adminAuth";
+import { requireAdminAuth, logAuditEvent, getRequestIp } from "@/lib/adminAuth";
 
 export type QueryStatus = "open" | "in_progress" | "resolved";
 
@@ -85,7 +85,7 @@ function readQueries(): SupportQuery[] {
   } catch {
     // ignore
   }
-  return SEED_QUERIES;
+  return process.env.NODE_ENV === "production" ? [] : SEED_QUERIES;
 }
 
 function writeQueries(items: SupportQuery[]) {
@@ -171,9 +171,12 @@ export async function GET(req: NextRequest) {
 export async function POST(req: NextRequest) {
   try {
     const body = (await req.json()) as Partial<SupportQuery>;
-    if (!body.name?.trim() || !body.email?.trim() || !body.message?.trim()) {
+    const name = body.name?.trim().slice(0, 120) || "";
+    const email = body.email?.trim().toLowerCase().slice(0, 180) || "";
+    const message = body.message?.trim().slice(0, 3000) || "";
+    if (!name || !email || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email) || !message) {
       return NextResponse.json(
-        { ok: false, error: "Name, email, and message are required." },
+        { ok: false, error: "Valid name, email, and message are required." },
         { status: 400 }
       );
     }
@@ -184,18 +187,18 @@ export async function POST(req: NextRequest) {
       id: `qry-${Date.now().toString().slice(-6)}-${Math.random()
         .toString(36)
         .slice(2, 5)}`,
-      name: body.name.trim(),
-      email: body.email.trim(),
-      phone: body.phone?.trim() || "",
-      restaurant: body.restaurant?.trim() || "",
-      subject: body.subject?.trim() || "General Inquiry",
-      message: body.message.trim(),
-      source: body.source || "contact",
+      name,
+      email,
+      phone: body.phone?.trim().slice(0, 32) || "",
+      restaurant: body.restaurant?.trim().slice(0, 120) || "",
+      subject: body.subject?.trim().slice(0, 180) || "General Inquiry",
+      message,
+      source: body.source === "help" || body.source === "onboarding" ? body.source : "contact",
       status: "open",
       created_at: now,
       updated_at: now,
     };
-    const next = [created, ...items];
+    const next = [created, ...items].slice(0, 1000);
     writeQueries(next);
     invalidateCache(QUERIES_CACHE_KEY);
 
@@ -286,6 +289,16 @@ export async function PATCH(req: NextRequest) {
     }
     writeQueries(next);
     invalidateCache(QUERIES_CACHE_KEY);
+    await logAuditEvent({
+      admin_id: auth.session.sub,
+      admin_email: auth.session.email,
+      admin_role: auth.session.role,
+      action: "query_update",
+      target_entity: "support_query",
+      target_id: id,
+      new_value: { status, has_reply: admin_reply !== undefined },
+      ip_address: getRequestIp(req),
+    });
     return NextResponse.json({ ok: true, query: updatedItem });
   } catch (err) {
     return NextResponse.json(
@@ -321,6 +334,15 @@ export async function DELETE(req: NextRequest) {
       // ignore
     }
   }
+  await logAuditEvent({
+    admin_id: auth.session.sub,
+    admin_email: auth.session.email,
+    admin_role: auth.session.role,
+    action: "query_delete",
+    target_entity: "support_query",
+    target_id: id,
+    ip_address: getRequestIp(req),
+  });
 
   return NextResponse.json({ ok: true });
 }

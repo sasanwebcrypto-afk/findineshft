@@ -58,7 +58,6 @@ export function DashboardShell({ children }: { children: React.ReactNode }) {
     outstandingPlatformFee,
     daysSinceBillingCycle,
     isBillingOverdue,
-    settlePlatformFees,
     setActiveOutletId,
     switchWorkspace,
     orders,
@@ -185,9 +184,14 @@ export function DashboardShell({ children }: { children: React.ReactNode }) {
         const matchesStaff = Boolean(activeStaffMember);
 
         if (orgCode !== "FN-000000" && (matchesOwner || matchesTenant || matchesStaff)) {
+          // Default to least-privilege "waiter" when role is missing; block deleted staff explicitly
           const resolvedRole = matchesOwner
             ? "owner"
-            : (activeStaffMember?.role || d?.session?.role || "owner").toLowerCase();
+            : activeStaffMember?.role
+            ? activeStaffMember.role.toLowerCase()
+            : d?.session?.role
+            ? String(d.session.role).toLowerCase()
+            : "waiter";
           setSessionEmail(sEmail);
           setSessionRole(resolvedRole);
           setAuthChecked(true);
@@ -219,17 +223,24 @@ export function DashboardShell({ children }: { children: React.ReactNode }) {
     return () => clearTimeout(maxWait);
   }, [activePendingHref]);
 
-  // Global 15-minute Google Review Notification Scheduler (runs across ALL dashboard pages)
+  // Global 15-minute Google Review Notification Scheduler (runs across ALL dashboard pages, single source of truth)
+  const orgRef = useRef(org);
+  useEffect(() => {
+    orgRef.current = org;
+  }, [org]);
+
   useEffect(() => {
     if (!authChecked || !org.id || org.tenant_code === "FN-000000") return;
+    if (sessionRole === "waiter" || sessionRole === "kitchen") return;
 
     let cancelled = false;
     const runCheck = () => {
-      const greed = loadReviewGreedConfig(org.id);
+      const curOrg = orgRef.current;
+      const greed = loadReviewGreedConfig(curOrg.id);
       if (!greed.enabled) return;
 
       fetch(
-        `/api/qr/customer-session?all=1&orgId=${encodeURIComponent(org.id)}`,
+        `/api/qr/customer-session?all=1&orgId=${encodeURIComponent(curOrg.id)}`,
         { cache: "no-store" }
       )
         .then((r) => (r.ok ? r.json().catch(() => null) : null))
@@ -258,17 +269,25 @@ export function DashboardShell({ children }: { children: React.ReactNode }) {
           const norm = c.phone.replace(/\D/g, "").slice(-10);
           sentReviewPhonesRef.current.add(norm);
 
-          const directGoogleReviewUrl = getGoogleReviewWriteUrl(org.id, org);
-          const origin = typeof window !== "undefined" ? window.location.origin : "";
-          const offerLink = `${origin}/review-offer?org=${encodeURIComponent(
-            org.id
-          )}&phone=${encodeURIComponent(c.phone)}&name=${encodeURIComponent(c.name)}`;
-
-          await fetch("/api/qr/customer-session", {
+          // Claim server-side FIRST before dispatching SMS/email to prevent duplicates across tabs
+          const claimRes = await fetch("/api/qr/customer-session", {
             method: "PATCH",
             headers: { "Content-Type": "application/json" },
             body: JSON.stringify({ phone: c.phone, reviewLinkSent: true }),
-          }).catch(() => {});
+          }).catch(() => null);
+          if (!claimRes || !claimRes.ok) {
+            sentReviewPhonesRef.current.delete(norm);
+            return;
+          }
+
+          const rawGoogleUrl = getGoogleReviewWriteUrl(curOrg.id, curOrg);
+          const directGoogleReviewUrl = /^https:\/\//i.test(rawGoogleUrl)
+            ? rawGoogleUrl
+            : "https://www.google.com/maps";
+          const origin = typeof window !== "undefined" ? window.location.origin : "";
+          const offerLink = `${origin}/review-offer?org=${encodeURIComponent(
+            curOrg.id
+          )}&tc=${encodeURIComponent(curOrg.tenant_code || "")}&phone=${encodeURIComponent(c.phone)}&name=${encodeURIComponent(c.name)}`;
 
           fetch("/api/notifications/sms", {
             method: "POST",
@@ -276,8 +295,8 @@ export function DashboardShell({ children }: { children: React.ReactNode }) {
             body: JSON.stringify({
               to: c.phone,
               role: "customer",
-              restaurantName: org.name,
-              message: `Hi ${c.name}, thank you for visiting ${org.name}! ${greed.headline} Leave your Google review here: ${directGoogleReviewUrl} (or unlock reward at ${offerLink})`,
+              restaurantName: curOrg.name,
+              message: `Hi ${c.name}, thank you for visiting ${curOrg.name}! ${greed.headline} Leave your Google review here: ${directGoogleReviewUrl} (or unlock reward at ${offerLink})`,
             }),
           }).catch(() => {});
 
@@ -288,7 +307,7 @@ export function DashboardShell({ children }: { children: React.ReactNode }) {
               body: JSON.stringify({
                 toEmail: c.email,
                 customerName: c.name,
-                restaurantName: org.name,
+                restaurantName: curOrg.name,
                 headline: greed.headline,
                 description: greed.description,
                 discountLabel:
@@ -305,7 +324,7 @@ export function DashboardShell({ children }: { children: React.ReactNode }) {
           pushNotification({
             title: `Google Review Request Sent • ${c.name}`,
             message: `15-min review alert sent to ${c.phone}. Tap to open ${
-              org.google_business_name || org.name
+              curOrg.google_business_name || curOrg.name
             }'s Google Business Profile review page.`,
             target_role: "all",
             phone: c.phone,
@@ -323,7 +342,7 @@ export function DashboardShell({ children }: { children: React.ReactNode }) {
       cancelled = true;
       clearInterval(timer);
     };
-  }, [authChecked, org, pushNotification]);
+  }, [authChecked, org.id, org.tenant_code, sessionRole, pushNotification]);
 
   useEffect(() => {
     const routes = [
@@ -1048,12 +1067,12 @@ export function DashboardShell({ children }: { children: React.ReactNode }) {
                 </button>
                 <button
                   onClick={() => {
-                    settlePlatformFees();
                     setBillingPopupDismissed(true);
+                    router.push("/dashboard/billing");
                   }}
                   className="px-4 py-2 rounded-lg bg-[#176B50] text-white text-xs font-semibold hover:bg-[#115E43] transition"
                 >
-                  Pay ₹{outstandingPlatformFee.toFixed(2)} Now
+                  Review &amp; Settle ₹{outstandingPlatformFee.toFixed(2)}
                 </button>
               </div>
             </div>

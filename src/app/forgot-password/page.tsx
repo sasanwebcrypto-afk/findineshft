@@ -51,6 +51,7 @@ function ForgotPasswordContent() {
 
   useEffect(() => {
     if (autoSentRef.current) return;
+    autoSentRef.current = true;
     const paramEmail = searchParams.get("email")?.trim().toLowerCase() || "";
     let savedEmail = "";
     try {
@@ -59,13 +60,14 @@ function ForgotPasswordContent() {
       // ignore
     }
     const target = paramEmail || savedEmail;
-    if (target && /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(target)) {
-      autoSentRef.current = true;
-      setEmail(target);
-      sendReset(target);
-    } else {
+    const t = setTimeout(() => {
+      if (target && /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(target)) {
+        setEmail(target);
+      }
+      // Never auto-send reset email on mount — require explicit user submit
       setAskEmail(true);
-    }
+    }, 0);
+    return () => clearTimeout(t);
   }, [searchParams]);
 
   const handleSubmit = async (e: React.FormEvent) => {

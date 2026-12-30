@@ -535,10 +535,10 @@ export function PublicFooter() {
               One Platform. Direct Orders. Real Growth. ₹0/month + ₹1 per order.
             </p>
             <a
-              href="mailto:support.cafeflow@gmail.com"
+              href="mailto:findine.cafe@gmail.com"
               className="inline-block px-4 py-2 rounded-full bg-white text-[#176B50] text-xs font-semibold hover:bg-[#DDF3E8] transition shadow-sm"
             >
-              support.cafeflow@gmail.com
+              findine.cafe@gmail.com
             </a>
           </div>
 
@@ -577,7 +577,6 @@ export function PublicFooter() {
             <Link href="/contact" className="block text-white/85 hover:text-white transition">Contact</Link>
             <Link href="/privacy" className="block text-white/85 hover:text-white transition">Privacy Policy</Link>
             <Link href="/terms" className="block text-white/85 hover:text-white transition">Terms &amp; Conditions</Link>
-            <Link href="/admin" className="block text-[#A7F3D0] hover:text-white font-semibold transition">Admin Panel</Link>
           </div>
         </div>
 

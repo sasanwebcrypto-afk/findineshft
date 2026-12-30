@@ -46,10 +46,44 @@ function writeAllYoupiTx(list: YoupiTransaction[]) {
   }
 }
 
+import { SESSION_COOKIE_NAME, verifySessionToken } from "@/lib/sessionCookie";
+import { requireAdminAuth } from "@/lib/adminAuth";
+
+function isSafeHttpsUrl(raw?: string): boolean {
+  if (!raw) return false;
+  try {
+    const u = new URL(raw);
+    if (u.protocol !== "https:") return false;
+    const h = u.hostname.toLowerCase();
+    return !(
+      h === "localhost" ||
+      h === "127.0.0.1" ||
+      h === "::1" ||
+      /^10\./.test(h) ||
+      /^192\.168\./.test(h) ||
+      /^172\.(1[6-9]|2\d|3[01])\./.test(h) ||
+      h.startsWith("169.254.") ||
+      h.endsWith(".local")
+    );
+  } catch {
+    return false;
+  }
+}
+
 export async function GET(req: NextRequest) {
   const orgId = req.nextUrl.searchParams.get("org_id")?.trim() || "";
   const tenantCode = req.nextUrl.searchParams.get("tenant_code")?.trim().toUpperCase() || "";
   const txId = req.nextUrl.searchParams.get("id")?.trim() || "";
+
+  const session = await verifySessionToken(req.cookies.get(SESSION_COOKIE_NAME)?.value);
+  const adminOk = (await requireAdminAuth(req, "payments:read")).ok;
+  if (!adminOk && !session) {
+    return NextResponse.json({ ok: false, error: "Authentication required." }, { status: 401 });
+  }
+  if (!adminOk && tenantCode && session!.tenant_code.toUpperCase() !== tenantCode) {
+    return NextResponse.json({ ok: false, error: "Cross-workspace access denied." }, { status: 403 });
+  }
+
   let all = readAllYoupiTx();
   const sb = getSupabaseAdmin();
   if (sb) {
@@ -160,8 +194,8 @@ export async function POST(req: NextRequest) {
     let youpiPaymentId: string | undefined;
     let youpiCheckoutUrl: string | undefined;
 
-    // If self-hosted YouPI-PG V2 gateway URL is configured, create a live session via /api/v1/payments
-    if (cfg.youpi_api_url) {
+    // If self-hosted YouPI-PG V2 gateway URL is configured (and passes SSRF check), create a live session
+    if (cfg.youpi_api_url && isSafeHttpsUrl(cfg.youpi_api_url)) {
       try {
         const res = await fetch(`${cfg.youpi_api_url}/api/v1/payments`, {
           method: "POST",
@@ -230,10 +264,27 @@ export async function POST(req: NextRequest) {
 
 export async function PATCH(req: NextRequest) {
   try {
+    const session = await verifySessionToken(req.cookies.get(SESSION_COOKIE_NAME)?.value);
+    const adminOk = (await requireAdminAuth(req, "payments:read")).ok;
+    const isStaff = Boolean(session);
+
     const body = await req.json();
     const id = String(body?.id || "").trim();
     const utr = body?.utr ? String(body.utr).trim() : undefined;
-    const status = body?.status as YoupiTransaction["status"] | undefined;
+    const requestedStatus = body?.status as YoupiTransaction["status"] | undefined;
+    // Unauthenticated callers can never self-mark a transaction VERIFIED
+    const status =
+      isStaff || adminOk
+        ? requestedStatus
+        : utr
+        ? "MANUAL_REVIEW"
+        : undefined;
+    if (!isStaff && !adminOk && requestedStatus === "VERIFIED") {
+      return NextResponse.json(
+        { ok: false, error: "Staff authentication required to verify payments." },
+        { status: 403 }
+      );
+    }
     if (!id) {
       return NextResponse.json({ ok: false, error: "Transaction id is required." }, { status: 400 });
     }

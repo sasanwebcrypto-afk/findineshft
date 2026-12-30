@@ -1,6 +1,6 @@
 "use client";
 
-import React from "react";
+import React, { useId } from "react";
 import {
   Area,
   AreaChart,
@@ -35,6 +35,8 @@ export function SimpleAreaChart({
   color?: string;
   valuePrefix?: string;
 }) {
+  const uid = useId().replace(/:/g, "");
+  const gradId = `grad-${yKey}-${uid}`;
   if (!data || data.length === 0) {
     return (
       <div className="h-[220px] flex items-center justify-center text-xs text-[#748078]">
@@ -47,7 +49,7 @@ export function SimpleAreaChart({
       <ResponsiveContainer width="100%" height="100%">
         <AreaChart data={data} margin={{ top: 8, right: 12, left: -12, bottom: 0 }}>
           <defs>
-            <linearGradient id={`grad-${yKey}`} x1="0" y1="0" x2="0" y2="1">
+            <linearGradient id={gradId} x1="0" y1="0" x2="0" y2="1">
               <stop offset="5%" stopColor={color} stopOpacity={0.22} />
               <stop offset="95%" stopColor={color} stopOpacity={0} />
             </linearGradient>
@@ -69,7 +71,7 @@ export function SimpleAreaChart({
             dataKey={yKey}
             stroke={color}
             strokeWidth={2}
-            fill={`url(#grad-${yKey})`}
+            fill={`url(#${gradId})`}
           />
         </AreaChart>
       </ResponsiveContainer>

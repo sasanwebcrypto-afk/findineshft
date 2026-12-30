@@ -30,6 +30,7 @@ interface OrderRow {
   subtotal: number;
   cgst_amount: number;
   sgst_amount: number;
+  igst_amount?: number;
   discount_amount: number;
   status: string;
   payment_status: string;
@@ -196,7 +197,10 @@ export default function AdminOrdersPage() {
             </div>
             <div className="space-y-1 text-right">
               <div className="text-[#748078]">Subtotal: {formatMoney(inspect.subtotal)}</div>
-              <div className="text-[#748078]">GST: {formatMoney(inspect.cgst_amount + inspect.sgst_amount)}</div>
+              {inspect.discount_amount > 0 && (
+                <div className="text-[#16A36A]">Discount: -{formatMoney(inspect.discount_amount)}</div>
+              )}
+              <div className="text-[#748078]">GST: {formatMoney(inspect.cgst_amount + inspect.sgst_amount + (inspect.igst_amount || 0))}</div>
               <div className="text-sm font-bold text-[#17211D]">Restaurant Order Total: {formatMoney(inspect.total_amount)}</div>
               <div className="text-xs font-semibold text-[#176B50]">
                 Findine Platform Fee: {inspect.is_billable ? formatMoney(inspect.platform_fee) : "₹0 (Not billable)"}

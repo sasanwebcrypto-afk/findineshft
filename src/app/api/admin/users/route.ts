@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import crypto from "crypto";
 import {
+  findAdminUserByEmail,
   findAdminUserById,
   getRequestIp,
   hashAdminPassword,
@@ -11,11 +12,27 @@ import {
   upsertAdminUserDb,
 } from "@/lib/adminAuth";
 import {
+  ALL_ADMIN_PERMISSIONS,
   ROLE_LABELS,
   type AdminPermission,
   type AdminRole,
   type AdminUserRecord,
 } from "@/lib/adminTypes";
+
+const VALID_PERMS_SET = new Set<string>(ALL_ADMIN_PERMISSIONS);
+
+function sanitizePermissions(
+  raw?: Partial<Record<AdminPermission, boolean>>
+): Partial<Record<AdminPermission, boolean>> {
+  const clean: Partial<Record<AdminPermission, boolean>> = {};
+  if (!raw || typeof raw !== "object") return clean;
+  for (const [k, v] of Object.entries(raw)) {
+    if (VALID_PERMS_SET.has(k) && typeof v === "boolean") {
+      clean[k as AdminPermission] = v;
+    }
+  }
+  return clean;
+}
 
 export async function GET(req: NextRequest) {
   const auth = await requireAdminAuth(req, "users:manage");
@@ -51,8 +68,27 @@ export async function POST(req: NextRequest) {
         { status: 400 }
       );
     }
+    const existing = await findAdminUserByEmail(email);
+    if (existing) {
+      return NextResponse.json(
+        { ok: false, error: "An admin user with this email already exists." },
+        { status: 409 }
+      );
+    }
     const role: AdminRole =
       body.role && body.role in ROLE_LABELS ? body.role : "read_only_analyst";
+    const perms = sanitizePermissions(body.permissions);
+    // Only super_admin can create another super_admin or grant users:manage
+    if (
+      auth.session.role !== "super_admin" &&
+      (role === "super_admin" || perms["users:manage"] === true)
+    ) {
+      return NextResponse.json(
+        { ok: false, error: "Only a Super Admin can create Super Admins or grant users:manage." },
+        { status: 403 }
+      );
+    }
+
     const now = new Date().toISOString();
     const record: AdminUserRecord = {
       id: `adm-${crypto.randomBytes(5).toString("hex")}`,
@@ -60,7 +96,7 @@ export async function POST(req: NextRequest) {
       name: body.name.trim(),
       password_hash: hashAdminPassword(body.password),
       role,
-      permissions: body.permissions || {},
+      permissions: perms,
       is_active: true,
       two_factor_enabled: false,
       token_version: 1,
@@ -104,23 +140,66 @@ export async function PATCH(req: NextRequest) {
     if (!body.id) {
       return NextResponse.json({ ok: false, error: "id is required." }, { status: 400 });
     }
+    if (body.new_password !== undefined && body.new_password.length > 0 && body.new_password.length < 8) {
+      return NextResponse.json(
+        { ok: false, error: "New password must be at least 8 characters." },
+        { status: 400 }
+      );
+    }
     const existing = await findAdminUserById(body.id);
     if (!existing) {
       return NextResponse.json({ ok: false, error: "Admin user not found." }, { status: 404 });
     }
+    // Privilege escalation guard
+    const nextRole = body.role && body.role in ROLE_LABELS ? body.role : existing.role;
+    const nextPerms = body.permissions ? sanitizePermissions(body.permissions) : existing.permissions;
+    if (
+      auth.session.role !== "super_admin" &&
+      (existing.role === "super_admin" ||
+        nextRole === "super_admin" ||
+        nextPerms["users:manage"] === true)
+    ) {
+      return NextResponse.json(
+        { ok: false, error: "Only a Super Admin can modify Super Admin accounts or users:manage." },
+        { status: 403 }
+      );
+    }
+    // Prevent self-lockout
+    if (existing.id === auth.session.sub && (body.is_active === false || nextRole !== existing.role)) {
+      return NextResponse.json(
+        { ok: false, error: "You cannot deactivate or demote your own admin account." },
+        { status: 400 }
+      );
+    }
+    // Prevent removing the last active super_admin
+    if (
+      existing.role === "super_admin" &&
+      (body.is_active === false || nextRole !== "super_admin")
+    ) {
+      const allUsers = await listAdminUsersDb();
+      const otherActiveSupers = allUsers.filter(
+        (u) => u.id !== existing.id && u.role === "super_admin" && u.is_active
+      );
+      if (otherActiveSupers.length === 0) {
+        return NextResponse.json(
+          { ok: false, error: "Cannot demote or disable the last active Super Admin." },
+          { status: 400 }
+        );
+      }
+    }
+
+    const passwordChanged = Boolean(body.new_password && body.new_password.length >= 8);
     const next: AdminUserRecord = {
       ...existing,
-      ...(body.role && body.role in ROLE_LABELS ? { role: body.role } : {}),
-      ...(body.permissions ? { permissions: body.permissions } : {}),
+      role: nextRole,
+      permissions: nextPerms,
       ...(body.is_active !== undefined ? { is_active: body.is_active } : {}),
       ...(body.two_factor_enabled !== undefined
         ? { two_factor_enabled: body.two_factor_enabled }
         : {}),
-      ...(body.new_password && body.new_password.length >= 8
-        ? { password_hash: hashAdminPassword(body.new_password) }
-        : {}),
+      ...(passwordChanged ? { password_hash: hashAdminPassword(body.new_password!) } : {}),
       token_version:
-        body.revoke_sessions || body.is_active === false || body.role
+        body.revoke_sessions || body.is_active === false || body.role || passwordChanged
           ? (existing.token_version || 1) + 1
           : existing.token_version || 1,
     };
@@ -129,7 +208,11 @@ export async function PATCH(req: NextRequest) {
       admin_id: auth.session.sub,
       admin_email: auth.session.email,
       admin_role: auth.session.role,
-      action: body.revoke_sessions ? "admin_session_revoke" : "admin_user_update",
+      action: body.revoke_sessions
+        ? "admin_session_revoke"
+        : passwordChanged
+        ? "admin_password_reset"
+        : "admin_user_update",
       target_entity: "admin_user",
       target_id: saved.id,
       previous_value: { role: existing.role, is_active: existing.is_active },

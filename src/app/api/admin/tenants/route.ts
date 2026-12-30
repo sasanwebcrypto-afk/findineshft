@@ -4,7 +4,6 @@ import {
   listAdminTenantsDb,
   upsertAdminTenantDb,
 } from "@/lib/tenantAdminStore";
-import { getAccountDb } from "@/lib/authStore";
 import {
   getRequestIp,
   logAuditEvent,
@@ -19,22 +18,23 @@ export async function GET(req: NextRequest) {
   const email = req.nextUrl.searchParams.get("email")?.trim().toLowerCase() || "";
   const code = req.nextUrl.searchParams.get("tenant_code")?.trim().toUpperCase() || "";
 
-  // Preserve fast single-tenant lookup path used by DashboardShell blocked check
+  // Preserve single-tenant blocked-status lookup used by DashboardShell (read-only, no unauth DB writes!)
   if (email || code) {
-    let match = await findAdminTenantDb({ email, tenant_code: code });
-    if (!match && email) {
-      const acct = await getAccountDb(email);
-      if (acct?.verified && acct.tenant_code) {
-        match = await upsertAdminTenantDb({
-          id: acct.org_id,
-          tenant_code: acct.tenant_code,
-          restaurant_name: acct.restName,
-          owner_name: acct.ownerName,
-          email: acct.email,
-          phone: acct.phone,
-          city: acct.city,
-        });
-      }
+    const match = await findAdminTenantDb({ email, tenant_code: code });
+    const callerSession = await verifySessionToken(
+      req.cookies.get(SESSION_COOKIE_NAME)?.value
+    );
+    const adminOk = (await requireAdminAuth(req, "tenants:read")).ok;
+    const isOwnWorkspace = Boolean(
+      callerSession &&
+        ((email && callerSession.email.toLowerCase() === email) ||
+          (code && callerSession.tenant_code.toUpperCase() === code))
+    );
+    if (!adminOk && !isOwnWorkspace) {
+      return NextResponse.json(
+        { ok: false, error: "Authentication required." },
+        { status: 401 }
+      );
     }
     return NextResponse.json({
       ok: true,
@@ -65,7 +65,7 @@ export async function GET(req: NextRequest) {
   const sortDir = req.nextUrl.searchParams.get("sortDir") === "asc" ? 1 : -1;
   const page = Math.max(1, Number(req.nextUrl.searchParams.get("page") || 1));
   const pageSize = Math.min(200, Math.max(1, Number(req.nextUrl.searchParams.get("pageSize") || 50)));
-  const includeDemo = req.nextUrl.searchParams.get("includeDemo") !== "0";
+  const includeDemo = req.nextUrl.searchParams.get("includeDemo") === "1";
 
   let items = snap.restaurants.filter((r) => (includeDemo ? true : !r.is_demo));
 
@@ -136,33 +136,39 @@ export async function POST(req: NextRequest) {
       );
     }
 
-    // Allow either the restaurant owner's signed session syncing their own row or an admin
-    const adminAuth = await requireAdminAuth(req, "tenants:manage");
+    // Check owner session FIRST to avoid spurious permission_denied audit entries
     const callerSession = await verifySessionToken(
       req.cookies.get(SESSION_COOKIE_NAME)?.value
     );
     const bodyEmail = String(body.email).trim().toLowerCase();
     const isSelfOwner = Boolean(
-      callerSession && callerSession.email.toLowerCase() === bodyEmail
+      callerSession &&
+        callerSession.role?.toLowerCase() === "owner" &&
+        callerSession.email.toLowerCase() === bodyEmail
     );
+
+    const adminAuth = isSelfOwner
+      ? { ok: false as const, response: null as unknown as NextResponse }
+      : await requireAdminAuth(req, "tenants:manage");
 
     if (!adminAuth.ok && !isSelfOwner) {
       return adminAuth.response;
     }
 
-    const safePayload = isSelfOwner && !adminAuth.ok
+    // Owner self-sync can NEVER overwrite arbitrary tenant IDs or billing/revenue totals!
+    const existingOwn = isSelfOwner
+      ? await findAdminTenantDb({ tenant_code: callerSession!.tenant_code })
+      : null;
+    const safePayload = isSelfOwner
       ? {
-          id: body.id,
-          tenant_code: callerSession?.tenant_code || body.tenant_code,
+          id: existingOwn?.id,
+          tenant_code: callerSession!.tenant_code,
           restaurant_name: body.restaurant_name,
           owner_name: body.owner_name,
           email: bodyEmail,
           phone: body.phone,
           city: body.city,
           state_name: body.state_name,
-          total_orders: body.total_orders,
-          settled_income: body.settled_income,
-          pending_payment: body.pending_payment,
         }
       : {
           ...body,
@@ -217,14 +223,39 @@ export async function PATCH(req: NextRequest) {
       pending_payment?: number;
     };
 
-    const requiredPerm = body.markSettled
-      ? "billing:manage"
-      : body.blocked !== undefined || body.account_status === "suspended"
-      ? "tenants:suspend"
-      : "tenants:manage";
+    // Enforce ALL required permissions for every mutated field in the payload!
+    const requiredPerms = new Set<"billing:manage" | "tenants:suspend" | "tenants:manage">();
+    if (body.markSettled || body.settled_income !== undefined || body.pending_payment !== undefined) {
+      requiredPerms.add("billing:manage");
+    }
+    if (
+      body.blocked !== undefined ||
+      body.account_status === "suspended" ||
+      body.account_status === "inactive"
+    ) {
+      requiredPerms.add("tenants:suspend");
+    }
+    if (
+      body.is_verified !== undefined ||
+      body.restaurant_name !== undefined ||
+      body.owner_name !== undefined ||
+      body.phone !== undefined ||
+      body.city !== undefined ||
+      body.state_name !== undefined ||
+      body.account_status === "active" ||
+      body.account_status === "pending" ||
+      requiredPerms.size === 0
+    ) {
+      requiredPerms.add("tenants:manage");
+    }
 
-    const auth = await requireAdminAuth(req, requiredPerm);
-    if (!auth.ok) return auth.response;
+    let authedSession: Awaited<ReturnType<typeof requireAdminAuth>> | null = null;
+    for (const perm of requiredPerms) {
+      const check = await requireAdminAuth(req, perm);
+      if (!check.ok) return check.response;
+      authedSession = check;
+    }
+    const auth = authedSession as { ok: true; session: import("@/lib/adminTypes").AdminSessionPayload };
 
     if (!body.id) {
       return NextResponse.json({ ok: false, error: "id is required" }, { status: 400 });
@@ -281,7 +312,7 @@ export async function PATCH(req: NextRequest) {
 
     if (body.markSettled && settledAmount > 0) {
       await createBillingAdjustmentDb({
-        idempotency_key: `settle_${existing.tenant_code}_${new Date().toISOString().slice(0, 10)}_${settledAmount}`,
+        idempotency_key: `settle_${existing.tenant_code}_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
         tenant_id: existing.id,
         tenant_code: existing.tenant_code,
         entry_type: "settlement",

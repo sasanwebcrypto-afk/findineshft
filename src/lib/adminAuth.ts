@@ -15,7 +15,6 @@ import {
   type AuditLogEntry,
   type PublicAdminUser,
 } from "@/lib/adminTypes";
-import { getAccountDb, hashPassword as legacySha256 } from "@/lib/authStore";
 
 const ADMIN_USERS_FILE = path.join(os.tmpdir(), "findine_admin_users.json");
 const AUDIT_LOG_FILE = path.join(os.tmpdir(), "findine_admin_audit_logs.json");
@@ -29,23 +28,31 @@ interface LoginAttemptRec {
 }
 
 export function getRequestIp(req: NextRequest): string {
-  const fwd = req.headers.get("x-forwarded-for");
-  if (fwd) return fwd.split(",")[0].trim();
+  // Prefer Vercel-verified IP header; otherwise take rightmost forwarded hop to resist client spoofing
+  const vercelIp = req.headers.get("x-vercel-forwarded-for");
+  if (vercelIp) return vercelIp.split(",")[0].trim();
   const real = req.headers.get("x-real-ip");
   if (real) return real.trim();
+  const fwd = req.headers.get("x-forwarded-for");
+  if (fwd) {
+    const parts = fwd.split(",").map((s) => s.trim()).filter(Boolean);
+    if (parts.length > 0) return parts[parts.length - 1];
+  }
   return "unknown";
 }
 
 export function hashAdminPassword(password: string): string {
   const salt = crypto.randomBytes(16).toString("hex");
   const derived = crypto.scryptSync(password, salt, 64).toString("hex");
-  return `scrypt$${salt}$${derived}`;
+  // Colon-delimited format avoids dotenv-expand `$` interpolation issues
+  return `scrypt:${salt}:${derived}`;
 }
 
 export function verifyAdminPassword(password: string, storedHash: string): boolean {
   if (!password || !storedHash) return false;
-  if (storedHash.startsWith("scrypt$")) {
-    const parts = storedHash.split("$");
+  if (storedHash.startsWith("scrypt$") || storedHash.startsWith("scrypt:")) {
+    const sep = storedHash.startsWith("scrypt:") ? ":" : "$";
+    const parts = storedHash.split(sep);
     if (parts.length !== 3) return false;
     const [, salt, hex] = parts;
     if (!salt || !hex) return false;
@@ -58,12 +65,7 @@ export function verifyAdminPassword(password: string, storedHash: string): boole
       return false;
     }
   }
-  // Support legacy SHA-256 hashes strictly for migration from findine_accounts
-  const candidate = legacySha256(password);
-  const a = Buffer.from(candidate, "hex");
-  const b = Buffer.from(storedHash, "hex");
-  if (a.length !== b.length) return false;
-  return crypto.timingSafeEqual(a, b);
+  return false;
 }
 
 export function stripAdminUser(user: AdminUserRecord): PublicAdminUser {
@@ -228,8 +230,22 @@ export async function recordAdminLoginFailure(
   lockoutMinutes = 15
 ): Promise<void> {
   const now = new Date();
+  let prev: LoginAttemptRec | null = null;
+  const sb = getSupabaseAdmin();
+  if (sb) {
+    try {
+      const { data } = await sb
+        .from("findine_admin_login_attempts")
+        .select("*")
+        .eq("key", key)
+        .maybeSingle();
+      if (data) prev = data as LoginAttemptRec;
+    } catch {
+      // fallback to local
+    }
+  }
   const all = readJsonFile<Record<string, LoginAttemptRec>>(LOGIN_ATTEMPTS_FILE, {});
-  const prev = all[key];
+  if (!prev) prev = all[key] || null;
   const stale =
     !prev || now.getTime() - Date.parse(prev.last_attempt_at || "") > lockoutMinutes * 60_000;
   const attempts = stale ? 1 : prev.attempts + 1;
@@ -246,12 +262,11 @@ export async function recordAdminLoginFailure(
   all[key] = next;
   writeJsonFile(LOGIN_ATTEMPTS_FILE, all);
 
-  const sb = getSupabaseAdmin();
   if (sb) {
     try {
       await sb.from("findine_admin_login_attempts").upsert(next, { onConflict: "key" });
     } catch {
-      // ignore
+      // ignore if migration not yet run
     }
   }
 }
@@ -274,11 +289,11 @@ export async function clearAdminLoginAttempts(key: string): Promise<void> {
 
 /**
  * Authenticates an admin login attempt strictly from:
- * 1. findine_admin_users (DB-backed RBAC with salted scrypt)
- * 2. Environment variables FINDINE_ADMIN_EMAIL + FINDINE_ADMIN_PASSWORD (or FINDINE_ADMIN_PASSWORD_HASH)
- * 3. Verified DB account in findine_accounts with role === 'super_admin'
+ * 1. Environment-configured bootstrap super admin (FINDINE_ADMIN_EMAIL + FINDINE_ADMIN_PASSWORD / _HASH)
+ *    — checked first for the bootstrap root email so env credential rotations always take effect.
+ * 2. findine_admin_users (DB-backed RBAC with salted scrypt)
  *
- * ZERO hardcoded credentials in source code.
+ * ZERO hardcoded credentials and ZERO auto-promotion from restaurant accounts.
  */
 export async function authenticateAdminCredentials(
   rawEmail: string,
@@ -288,20 +303,7 @@ export async function authenticateAdminCredentials(
   const email = rawEmail.trim().toLowerCase();
   if (!email || !password) return null;
 
-  // 1. DB-backed admin users table
-  const dbUser = await findAdminUserByEmail(email);
-  if (dbUser) {
-    if (!dbUser.is_active) return null;
-    if (!verifyAdminPassword(password, dbUser.password_hash)) return null;
-    const updated = await upsertAdminUserDb({
-      ...dbUser,
-      last_login_at: new Date().toISOString(),
-      last_login_ip: ip,
-    });
-    return updated;
-  }
-
-  // 2. Environment-configured bootstrap super admin
+  // 1. Environment-configured bootstrap super admin (supports rotation)
   const envEmail = process.env.FINDINE_ADMIN_EMAIL?.trim().toLowerCase() || "";
   const envPass = process.env.FINDINE_ADMIN_PASSWORD || "";
   const envHash = process.env.FINDINE_ADMIN_PASSWORD_HASH || "";
@@ -315,48 +317,39 @@ export async function authenticateAdminCredentials(
       valid = a.length === b.length && crypto.timingSafeEqual(a, b);
     }
     if (valid) {
+      const existing = await findAdminUserById("adm-bootstrap-root");
       const now = new Date().toISOString();
       const bootstrap: AdminUserRecord = {
         id: "adm-bootstrap-root",
         email: envEmail,
-        name: process.env.FINDINE_ADMIN_NAME?.trim() || "Findine Super Admin",
+        name: process.env.FINDINE_ADMIN_NAME?.trim() || existing?.name || "Findine Super Admin",
         password_hash: envHash || hashAdminPassword(envPass),
         role: "super_admin",
         permissions: {},
         is_active: true,
-        two_factor_enabled: false,
-        token_version: 1,
+        two_factor_enabled: existing?.two_factor_enabled || false,
+        token_version: existing?.token_version || 1,
         last_login_at: now,
         last_login_ip: ip,
-        created_at: now,
+        created_at: existing?.created_at || now,
         updated_at: now,
       };
       return upsertAdminUserDb(bootstrap);
     }
+    // If env bootstrap is explicitly configured for this email and failed, deny fallback
+    return null;
   }
 
-  // 3. Verified DB account explicitly marked role === 'super_admin'
-  const acct = await getAccountDb(email);
-  if (acct?.verified && acct.role === "super_admin" && acct.passwordHash) {
-    if (verifyAdminPassword(password, acct.passwordHash)) {
-      const now = new Date().toISOString();
-      const promoted: AdminUserRecord = {
-        id: `adm-acct-${crypto.createHash("sha1").update(email).digest("hex").slice(0, 10)}`,
-        email,
-        name: acct.ownerName || "Super Admin",
-        password_hash: hashAdminPassword(password),
-        role: "super_admin",
-        permissions: {},
-        is_active: true,
-        two_factor_enabled: false,
-        token_version: 1,
-        last_login_at: now,
-        last_login_ip: ip,
-        created_at: acct.createdAt || now,
-        updated_at: now,
-      };
-      return upsertAdminUserDb(promoted);
-    }
+  // 2. DB-backed admin users table
+  const dbUser = await findAdminUserByEmail(email);
+  if (dbUser) {
+    if (!dbUser.is_active) return null;
+    if (!verifyAdminPassword(password, dbUser.password_hash)) return null;
+    return upsertAdminUserDb({
+      ...dbUser,
+      last_login_at: new Date().toISOString(),
+      last_login_ip: ip,
+    });
   }
 
   return null;
@@ -369,7 +362,7 @@ export async function getAdminSessionFromRequest(
   const payload = await verifyAdminSession(token);
   if (!payload) return null;
 
-  // Check revocation / role freshness against DB when user record exists
+  // Check revocation / role freshness against DB
   const dbUser = await findAdminUserById(payload.sub);
   if (dbUser) {
     if (!dbUser.is_active) return null;
@@ -381,7 +374,16 @@ export async function getAdminSessionFromRequest(
       permissions: resolveEffectivePermissions(dbUser.role, dbUser.permissions),
     };
   }
-  return payload;
+  // Fail closed when user record is missing, except env-configured bootstrap root
+  const envEmail = process.env.FINDINE_ADMIN_EMAIL?.trim().toLowerCase() || "";
+  if (
+    payload.sub === "adm-bootstrap-root" &&
+    envEmail &&
+    payload.email.toLowerCase() === envEmail
+  ) {
+    return payload;
+  }
+  return null;
 }
 
 export async function requireAdminAuth(
@@ -490,8 +492,8 @@ export async function listAuditLogsDb(limit = 300): Promise<AuditLogEntry[]> {
 
 export function csvCell(value: unknown): string {
   const raw = String(value ?? "");
-  // Protect against spreadsheet formula injection
-  const neutralized = /^[=+\-@\t\r]/.test(raw) ? `'${raw}` : raw;
+  // Protect against spreadsheet formula injection (including leading whitespace)
+  const neutralized = /^\s*[=+\-@\t\r]/.test(raw) ? `'${raw}` : raw;
   return `"${neutralized.replace(/"/g, '""')}"`;
 }
 

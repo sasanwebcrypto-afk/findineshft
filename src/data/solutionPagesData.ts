@@ -320,7 +320,7 @@ export const SOLUTION_PAGES: Record<string, ProductPageConfig> = {
         },
         {
           q: "How does Findine recognize returning QR customers?",
-          a: "First-time guests register once for maximum discounts; returning guests auto-login via IP & phone directly to the menu.",
+          a: "Each guest device gets its own private session cookie, keeping orders isolated on shared Wi-Fi while making repeat ordering fast.",
         },
         {
           q: "Can customers apply review or loyalty discounts on QR orders?",

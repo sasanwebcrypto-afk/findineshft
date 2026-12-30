@@ -27,7 +27,58 @@ const ACCOUNTS_FILE = path.join(os.tmpdir(), "findine_auth_accounts.json");
 const LEGACY_ACCOUNTS_FILE = path.join(process.cwd(), ".findine-accounts.json");
 
 export function hashPassword(password: string): string {
-  return crypto.createHash("sha256").update(password).digest("hex");
+  const salt = crypto.randomBytes(16).toString("hex");
+  const derived = crypto.scryptSync(password, salt, 64).toString("hex");
+  return `scrypt:${salt}:${derived}`;
+}
+
+export function verifyAccountPassword(password: string, storedHash: string): boolean {
+  if (!password || !storedHash) return false;
+  if (storedHash.startsWith("scrypt:") || storedHash.startsWith("scrypt$")) {
+    const sep = storedHash.startsWith("scrypt:") ? ":" : "$";
+    const parts = storedHash.split(sep);
+    if (parts.length !== 3) return false;
+    const [, salt, hex] = parts;
+    if (!salt || !hex) return false;
+    try {
+      const expected = Buffer.from(hex, "hex");
+      const actual = crypto.scryptSync(password, salt, expected.length);
+      return expected.length === actual.length && crypto.timingSafeEqual(expected, actual);
+    } catch {
+      return false;
+    }
+  }
+  // Backward-compatible legacy SHA-256 check
+  const candidate = crypto.createHash("sha256").update(password).digest("hex");
+  const a = Buffer.from(candidate, "hex");
+  const b = Buffer.from(storedHash, "hex");
+  return a.length === b.length && crypto.timingSafeEqual(a, b);
+}
+
+export function escapeHtml(input: unknown): string {
+  return String(input ?? "")
+    .replace(/&/g, "&amp;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;")
+    .replace(/"/g, "&quot;")
+    .replace(/'/g, "&#39;");
+}
+
+export function safeHttpsUrl(raw?: string | null): string | null {
+  if (!raw || typeof raw !== "string") return null;
+  try {
+    const u = new URL(raw.trim());
+    if (u.protocol === "https:") return u.toString();
+    if (
+      u.protocol === "http:" &&
+      (u.hostname === "localhost" || u.hostname === "127.0.0.1")
+    ) {
+      return u.toString();
+    }
+    return null;
+  } catch {
+    return null;
+  }
 }
 
 export function readAccounts(): Record<string, FindineAccount> {
@@ -151,27 +202,6 @@ export async function sendResendEmail({
 
       const errText = await res.text();
       lastError = errText;
-      if (res.status === 403 && from !== "Findine <onboarding@resend.dev>") {
-        const fallbackFrom = "Findine <onboarding@resend.dev>";
-        const fallbackRes = await fetch("https://api.resend.com/emails", {
-          method: "POST",
-          headers: {
-            Authorization: `Bearer ${apiKey}`,
-            "Content-Type": "application/json",
-            "Idempotency-Key": `${key}-fb`,
-          },
-          body: JSON.stringify({
-            from: fallbackFrom,
-            to: [to],
-            subject,
-            html,
-          }),
-        });
-        if (fallbackRes.ok) {
-          const fbData = (await fallbackRes.json()) as { id?: string };
-          return { sentViaResend: true, emailId: fbData.id, fromUsed: fallbackFrom };
-        }
-      }
       if (res.status !== 429 && res.status < 500) {
         return { sentViaResend: false, error: errText };
       }

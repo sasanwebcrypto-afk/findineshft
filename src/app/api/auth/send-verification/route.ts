@@ -1,5 +1,11 @@
 import { NextRequest, NextResponse } from "next/server";
-import { getAccountDb, upsertAccountDb, sendResendEmail } from "@/lib/authStore";
+import crypto from "crypto";
+import {
+  escapeHtml,
+  getAccountDb,
+  upsertAccountDb,
+  sendResendEmail,
+} from "@/lib/authStore";
 import { signSessionToken } from "@/lib/sessionCookie";
 
 export async function POST(req: NextRequest) {
@@ -17,24 +23,35 @@ export async function POST(req: NextRequest) {
       );
     }
 
-    const code = String(Math.floor(100000 + Math.random() * 900000));
+    const code = String(crypto.randomInt(100000, 1000000));
     const expiresAt = new Date(Date.now() + 15 * 60 * 1000).toISOString();
 
     const existing = await getAccountDb(cleanEmail);
-    const updated = {
-      email: cleanEmail,
-      passwordHash: existing?.passwordHash || "",
-      ownerName: ownerName?.trim() || existing?.ownerName || "Owner",
-      restName: restName?.trim() || existing?.restName || "My Restaurant",
-      org_id: existing?.org_id,
-      tenant_code: existing?.tenant_code,
-      role: existing?.role || "owner",
-      verified: existing?.verified || false,
-      verificationCode: code,
-      verificationExpiresAt: expiresAt,
-      createdAt: existing?.createdAt || new Date().toISOString(),
-    };
-    await upsertAccountDb(updated);
+    const displayOwner =
+      existing?.verified ? existing.ownerName : ownerName?.trim() || existing?.ownerName || "Owner";
+    const displayRest =
+      existing?.verified ? existing.restName : restName?.trim() || existing?.restName || "My Restaurant";
+
+    if (!existing?.verified) {
+      await upsertAccountDb({
+        email: cleanEmail,
+        passwordHash: existing?.passwordHash || "",
+        ownerName: displayOwner,
+        restName: displayRest,
+        org_id: existing?.org_id,
+        tenant_code: existing?.tenant_code,
+        role: existing?.role || "owner",
+        verified: false,
+        verificationCode: code,
+        verificationExpiresAt: expiresAt,
+        createdAt: existing?.createdAt || new Date().toISOString(),
+      });
+    } else {
+      return NextResponse.json(
+        { ok: false, error: "An account already exists for this email. Please sign in instead." },
+        { status: 409 }
+      );
+    }
 
     const { sentViaResend, error } = await sendResendEmail({
       to: cleanEmail,
@@ -43,7 +60,7 @@ export async function POST(req: NextRequest) {
         <div style="font-family:Inter,Arial,sans-serif;max-width:520px;margin:0 auto;padding:32px;border:1px solid #e5e7eb;border-radius:16px;">
           <h2 style="color:#002D23;margin:0 0 8px;">Verify your Findine account</h2>
           <p style="color:#4b5563;font-size:14px;line-height:1.6;">
-            Hi ${updated.ownerName}, enter the 6-digit verification code below to complete your Findine registration for <strong>${updated.restName}</strong>:
+            Hi ${escapeHtml(displayOwner)}, enter the 6-digit verification code below to complete your Findine registration for <strong>${escapeHtml(displayRest)}</strong>:
           </p>
           <div style="margin:24px 0;padding:18px;background:#EBF5EF;border-radius:12px;text-align:center;font-size:32px;font-weight:800;letter-spacing:8px;color:#002D23;">
             ${code}
@@ -59,17 +76,20 @@ export async function POST(req: NextRequest) {
           ok: false,
           error:
             error ||
-            "Could not send verification email via Resend. Ensure your custom domain is verified in Resend.",
+            "Could not send verification email. Please check email provider configuration.",
         },
         { status: 500 }
       );
     }
 
-    const otpToken = await signSessionToken({
-      email: cleanEmail,
-      tenant_code: code,
-      role: "otp",
-    });
+    const otpToken = await signSessionToken(
+      {
+        email: cleanEmail,
+        tenant_code: code,
+        role: "otp",
+      },
+      15 * 60 * 1000
+    );
 
     const res = NextResponse.json({
       ok: true,
@@ -78,6 +98,7 @@ export async function POST(req: NextRequest) {
     res.cookies.set("findine_otp", otpToken, {
       httpOnly: true,
       sameSite: "lax",
+      secure: process.env.NODE_ENV === "production",
       path: "/",
       maxAge: 60 * 15,
     });

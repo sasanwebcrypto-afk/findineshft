@@ -1,6 +1,17 @@
 import { NextRequest, NextResponse } from "next/server";
+import { SESSION_COOKIE_NAME, verifySessionToken } from "@/lib/sessionCookie";
 
 export async function GET(req: NextRequest) {
+  const session = await verifySessionToken(
+    req.cookies.get(SESSION_COOKIE_NAME)?.value
+  );
+  if (!session) {
+    return NextResponse.json(
+      { error: "Authentication required." },
+      { status: 401 }
+    );
+  }
+
   const placeId = req.nextUrl.searchParams.get("placeId")?.trim();
   if (!placeId) {
     return NextResponse.json(

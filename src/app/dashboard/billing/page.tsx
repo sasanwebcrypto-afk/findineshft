@@ -6,7 +6,7 @@ import { useDineos } from "@/lib/store";
 import { TimeAgo } from "@/components/TimeAgo";
 
 export default function BillingPage() {
-  const { ledger, outstandingPlatformFee, settlePlatformFees } = useDineos();
+  const { ledger, outstandingPlatformFee } = useDineos();
   const [settledNotice, setSettledNotice] = useState(false);
 
   const ceiling = 200;
@@ -14,9 +14,9 @@ export default function BillingPage() {
 
   const handlePay = () => {
     if (outstandingPlatformFee <= 0) return;
-    settlePlatformFees();
+    // Never settle software fees client-side without server-verified payment confirmation.
     setSettledNotice(true);
-    setTimeout(() => setSettledNotice(false), 3500);
+    setTimeout(() => setSettledNotice(false), 6000);
   };
 
   return (
@@ -65,8 +65,8 @@ export default function BillingPage() {
         </div>
 
         {settledNotice && (
-          <div className="p-3 rounded-xl bg-[#edf6ef] border border-[#dce9df] text-xs text-[#2c7957] flex items-center gap-2 font-semibold">
-            <CheckCircle2 className="w-4 h-4" /> Settlement recorded! All outstanding ₹1 order fees marked as settled.
+          <div className="p-3 rounded-xl bg-amber-50 border border-amber-200 text-xs text-amber-900 flex items-center gap-2 font-semibold">
+            <CheckCircle2 className="w-4 h-4 shrink-0" /> Online Razorpay settlement requires server-verified checkout. Your outstanding balance remains ₹{outstandingPlatformFee.toFixed(2)} until confirmed via payment webhook or Findine Admin.
           </div>
         )}
       </div>

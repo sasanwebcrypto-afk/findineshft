@@ -87,7 +87,7 @@ export function AdminProvider({ children }: { children: React.ReactNode }) {
         if (!isLoginRoute) router.replace("/admin/login");
       }
     } catch {
-      if (!isLoginRoute) router.replace("/admin/login");
+      // Don't forcefully log out on transient network blips; keep existing session state
     } finally {
       setLoading(false);
     }

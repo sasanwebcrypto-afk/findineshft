@@ -499,10 +499,11 @@ export async function buildPlatformSnapshot(
     const nowMs = Date.now();
     const inactivityMs = (settings.inactivity_days_threshold || 14) * 86_400_000;
 
-    // Group adjustments by order_id and tenant_code
+    // Group adjustments by order_id and tenant_code (keep account-level vs order-level separate to prevent double-counting!)
     const adjByOrder = new Map<string, typeof adjustments>();
-    const settledByTenant = new Map<string, number>();
+    const acctSettledByTenant = new Map<string, number>();
     const reversedByTenant = new Map<string, number>();
+    const manualAdjByTenant = new Map<string, number>();
     for (const adj of adjustments) {
       if (adj.order_id) {
         const list = adjByOrder.get(adj.order_id) || [];
@@ -510,10 +511,12 @@ export async function buildPlatformSnapshot(
         adjByOrder.set(adj.order_id, list);
       }
       const tc = adj.tenant_code.toUpperCase();
-      if (adj.entry_type === "settlement") {
-        settledByTenant.set(tc, (settledByTenant.get(tc) || 0) + Number(adj.amount || 0));
+      if (adj.entry_type === "settlement" && !adj.order_id) {
+        acctSettledByTenant.set(tc, (acctSettledByTenant.get(tc) || 0) + Number(adj.amount || 0));
       } else if (adj.entry_type === "refund" || adj.entry_type === "reversal") {
         reversedByTenant.set(tc, (reversedByTenant.get(tc) || 0) + Number(adj.amount || 0));
+      } else if (adj.entry_type === "adjustment") {
+        manualAdjByTenant.set(tc, (manualAdjByTenant.get(tc) || 0) + Number(adj.amount || 0));
       }
     }
 
@@ -603,7 +606,8 @@ export async function buildPlatformSnapshot(
           stEntry.revenue += feeForOrder;
           billableCount += 1;
 
-          const idempKey = `order_fee_${o.id}`;
+          // Scope ledger idempotency key by tenant_code + order_id to avoid cross-tenant ID collisions
+          const idempKey = `order_fee_${code}_${o.id}`;
           if (!seenLedgerKeys.has(idempKey)) {
             seenLedgerKeys.add(idempKey);
             const rawLed = ledgerByOrder.get(o.id);
@@ -687,16 +691,20 @@ export async function buildPlatformSnapshot(
         });
       }
 
-      const adjSettled = settledByTenant.get(code) || 0;
+      const adjSettled = acctSettledByTenant.get(code) || 0;
       const adjReversed = reversedByTenant.get(code) || 0;
+      const adjManual = manualAdjByTenant.get(code) || 0;
       const totalCollected = Math.max(
         Number(t.settled_income || 0),
         Number((settledFee + adjSettled).toFixed(2))
       );
-      const grossPlatformRev = Math.max(0, Number((billableCount * feeRate - adjReversed).toFixed(2)));
+      const grossPlatformRev = Math.max(
+        0,
+        Number((billableCount * feeRate - adjReversed + adjManual).toFixed(2))
+      );
       const outstanding = Math.max(
         0,
-        Number(Math.max(chargedFee - adjSettled - adjReversed, grossPlatformRev - totalCollected).toFixed(2))
+        Number(Math.max(chargedFee - adjSettled - adjReversed + adjManual, grossPlatformRev - totalCollected).toFixed(2))
       );
 
       for (const o of rawOutlets) {

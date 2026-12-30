@@ -80,6 +80,10 @@ export default function OrdersPage() {
   const handleSaveEditOrder = (e: React.FormEvent) => {
     e.preventDefault();
     if (!editingOrder || !editDraft) return;
+    if (editDraft.items.length === 0) {
+      alert("An order must contain at least one item. Cancel the order instead if removing everything.");
+      return;
+    }
     const subtotal = Number(
       editDraft.items
         .reduce((s, it) => s + Number(it.unit_price || 0) * Number(it.quantity || 1), 0)
@@ -89,7 +93,8 @@ export default function OrdersPage() {
     const taxable = Math.max(0, subtotal - discount);
     const cgst = Math.max(0, Number(Number(editDraft.cgst_amount || 0).toFixed(2)));
     const sgst = Math.max(0, Number(Number(editDraft.sgst_amount || 0).toFixed(2)));
-    const total = Number((taxable + cgst + sgst).toFixed(2));
+    const igst = Math.max(0, Number(Number(editingOrder.igst_amount || 0).toFixed(2)));
+    const total = Number((taxable + cgst + sgst + igst).toFixed(2));
 
     updateOrder(editingOrder.id, {
       discount_amount: discount,

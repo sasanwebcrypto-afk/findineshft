@@ -42,8 +42,10 @@ export default function BranchesPage() {
   const handleAdd = (e: React.FormEvent) => {
     e.preventDefault();
     if (!name.trim()) return;
-    const cgstNum = Number(cgst) || 2.5;
-    const sgstNum = Number(sgst) || 2.5;
+    const parsedCgst = cgst.trim() === "" ? 2.5 : Number(cgst);
+    const parsedSgst = sgst.trim() === "" ? 2.5 : Number(sgst);
+    const cgstNum = Number.isFinite(parsedCgst) && parsedCgst >= 0 ? parsedCgst : 2.5;
+    const sgstNum = Number.isFinite(parsedSgst) && parsedSgst >= 0 ? parsedSgst : 2.5;
     const created = addOutlet({
       name: name.trim(),
       city: city.trim() || "Mumbai",

@@ -159,6 +159,7 @@ export default function PosTerminalPage() {
         : undefined;
     const cust = customers.find((c) => c.id === customerId);
 
+    const isUpiDeferred = Boolean(opts.completeNow && paymentMethod === "upi");
     const created = createOrder({
       source: "pos",
       order_type: orderType,
@@ -169,7 +170,7 @@ export default function PosTerminalPage() {
       discount_amount: discountAmount,
       coupon_code: appliedCoupon,
       payment_method: paymentMethod,
-      mark_paid: Boolean(opts.completeNow),
+      mark_paid: Boolean(opts.completeNow && !isUpiDeferred),
       is_held: Boolean(opts.hold),
       items: cart.map((c) => ({
         menu_item_id: c.menu_item_id,
@@ -184,7 +185,7 @@ export default function PosTerminalPage() {
       })),
     });
 
-    if (opts.completeNow) {
+    if (opts.completeNow && !isUpiDeferred) {
       updateOrderStatus(created.id, "completed");
       markOrderPaid(created.id, paymentMethod);
     }
@@ -194,7 +195,7 @@ export default function PosTerminalPage() {
     setAppliedCoupon(null);
     setCouponInput("");
     setSplitWays(1);
-    if (opts.completeNow && paymentMethod === "upi") {
+    if (isUpiDeferred) {
       setShowUpiModal(true);
     }
   };
@@ -695,12 +696,23 @@ export default function PosTerminalPage() {
               </button>
             </div>
             <div className="bg-[#f8f9f5] border border-[#e9ede7] p-4 rounded-xl inline-block">
-              <QRCodeSVG
-                value={`upi://pay?pa=${activeOutlet.upi_id || "dineos@okicici"}&pn=${encodeURIComponent(
-                  activeOutlet.name
-                )}&am=${lastOrder.total_amount}&cu=INR&tn=${lastOrder.order_number}`}
-                size={180}
-              />
+              {activeOutlet.upi_id?.trim() ? (
+                <QRCodeSVG
+                  value={`upi://pay?pa=${encodeURIComponent(activeOutlet.upi_id.trim())}&pn=${encodeURIComponent(
+                    activeOutlet.name
+                  )}&am=${lastOrder.total_amount.toFixed(2)}&cu=INR&tn=${encodeURIComponent(
+                    lastOrder.order_number
+                  )}`}
+                  size={180}
+                />
+              ) : (
+                <div className="w-[180px] h-[180px] flex flex-col items-center justify-center text-xs text-red-700 px-3 text-center gap-2">
+                  <span>No UPI ID configured for {activeOutlet.name}.</span>
+                  <span className="text-[11px] text-[#6f7b72]">
+                    Add your Merchant UPI ID in Settings before collecting UPI payments.
+                  </span>
+                </div>
+              )}
             </div>
             <div>
               <div className="text-[11px] uppercase tracking-wider text-[#8a948c]">
@@ -710,9 +722,21 @@ export default function PosTerminalPage() {
                 {formatINR(lastOrder.total_amount)}
               </div>
               <div className="text-xs text-[#6f7b72] mt-1">
-                {lastOrder.order_number} • {activeOutlet.upi_id}
+                {lastOrder.order_number} • {activeOutlet.upi_id || "UPI not set"}
               </div>
             </div>
+            <button
+              type="button"
+              disabled={!activeOutlet.upi_id?.trim()}
+              onClick={() => {
+                markOrderPaid(lastOrder.id, "upi");
+                updateOrderStatus(lastOrder.id, "completed");
+                setShowUpiModal(false);
+              }}
+              className="w-full h-10 rounded-xl bg-[#1f694c] text-white text-xs font-semibold hover:bg-[#18543c] disabled:opacity-40 disabled:cursor-not-allowed"
+            >
+              Confirm Payment Received
+            </button>
             <button
               onClick={() => setShowUpiModal(false)}
               className="w-full py-2.5 rounded-xl bg-[#246c4f] text-white text-xs font-bold"

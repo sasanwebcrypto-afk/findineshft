@@ -192,17 +192,29 @@ export async function POST(req: NextRequest) {
       reference_no?: string;
     };
 
-    const amount = Number(body.amount || 0);
-    if (!body.tenant_code?.trim() || !body.entry_type || !body.reason?.trim() || amount <= 0) {
+    const amount = Number(body.amount);
+    const validTypes = new Set(["settlement", "refund", "reversal", "adjustment"]);
+    if (
+      !body.tenant_code?.trim() ||
+      !body.entry_type ||
+      !validTypes.has(body.entry_type) ||
+      !body.reason?.trim() ||
+      !Number.isFinite(amount) ||
+      amount <= 0
+    ) {
       return NextResponse.json(
-        { ok: false, error: "tenant_code, entry_type, positive amount, and reason are required." },
+        {
+          ok: false,
+          error:
+            "tenant_code, valid entry_type (settlement/refund/reversal/adjustment), finite positive amount, and reason are required.",
+        },
         { status: 400 }
       );
     }
 
     const idempotencyKey =
       body.idempotency_key?.trim() ||
-      `adj_${body.entry_type}_${body.tenant_code.toUpperCase()}_${body.order_id || "acct"}_${amount}_${new Date().toISOString().slice(0, 13)}`;
+      `adj_${body.entry_type}_${body.tenant_code.toUpperCase()}_${body.order_id || "acct"}_${amount}_${Date.now()}`;
 
     const res = await createBillingAdjustmentDb({
       idempotency_key: idempotencyKey,

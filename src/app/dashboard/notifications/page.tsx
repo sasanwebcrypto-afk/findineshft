@@ -36,13 +36,12 @@ export default function NotificationsPage() {
   const [filter, setFilter] = useState<"all" | "owner" | "waiter">("all");
   const [secondsLeft, setSecondsLeft] = useState(60);
 
-  // Auto-refresh Notifications page every 1 minute (60s)
+  // Silently refresh Notifications every 1 minute (60s) without jarring full-page reloads
   useEffect(() => {
     const tick = setInterval(() => {
       setSecondsLeft((prev) => {
         if (prev <= 1) {
           router.refresh();
-          window.location.reload();
           return 60;
         }
         return prev - 1;
@@ -205,7 +204,7 @@ export default function NotificationsPage() {
             <div
               key={n.id}
               onClick={() => {
-                if (n.action_url) {
+                if (n.action_url && /^https:\/\//i.test(n.action_url)) {
                   window.open(n.action_url, "_blank", "noopener,noreferrer");
                 }
               }}

@@ -64,7 +64,7 @@ export async function POST(req: NextRequest) {
 }
 
 export async function PATCH(req: NextRequest) {
-  const auth = await requireAdminAuth(req, "overview:read");
+  const auth = await requireAdminAuth(req, "notifications:manage");
   if (!auth.ok) return auth.response;
   const body = (await req.json().catch(() => ({}))) as { id?: string; markAll?: boolean };
   if (body.markAll) {
@@ -72,5 +72,14 @@ export async function PATCH(req: NextRequest) {
   } else if (body.id) {
     await markAdminNotificationReadDb(body.id);
   }
+  await logAuditEvent({
+    admin_id: auth.session.sub,
+    admin_email: auth.session.email,
+    admin_role: auth.session.role,
+    action: body.markAll ? "notifications_mark_all_read" : "notification_mark_read",
+    target_entity: "notification",
+    target_id: body.id || "all",
+    ip_address: getRequestIp(req),
+  });
   return NextResponse.json({ ok: true });
 }

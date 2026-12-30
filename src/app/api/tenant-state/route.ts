@@ -6,11 +6,35 @@ import {
   saveDashboardTenantStateAtomic,
 } from "@/lib/tenantStateStore";
 import { TenantStateBlob } from "@/lib/tenantStateMerge";
+import { SESSION_COOKIE_NAME, verifySessionToken } from "@/lib/sessionCookie";
+import { requireAdminAuth } from "@/lib/adminAuth";
+
+async function authorizeTenant(req: NextRequest, code: string) {
+  const session = await verifySessionToken(
+    req.cookies.get(SESSION_COOKIE_NAME)?.value
+  );
+  if (session && normalizeTenantCode(session.tenant_code) === code) {
+    return { ok: true as const, role: (session.role || "owner").toLowerCase(), isAdmin: false };
+  }
+  const admin = await requireAdminAuth(req, "tenants:read");
+  if (admin.ok) {
+    return { ok: true as const, role: admin.session.role, isAdmin: true };
+  }
+  return { ok: false as const };
+}
 
 export async function GET(req: NextRequest) {
   const code = normalizeTenantCode(req.nextUrl.searchParams.get("tenant_code"));
   if (!code || code === "FN-000000") {
     return NextResponse.json({ found: false }, { status: 200 });
+  }
+
+  const auth = await authorizeTenant(req, code);
+  if (!auth.ok) {
+    return NextResponse.json(
+      { ok: false, error: "Authentication required for workspace state." },
+      { status: 401 }
+    );
   }
 
   const res = await getTenantStateCached(code);
@@ -19,7 +43,7 @@ export async function GET(req: NextRequest) {
       status: 304,
       headers: {
         ETag: res.etag,
-        "Cache-Control": "no-cache",
+        "Cache-Control": "private, no-cache",
       },
     });
   }
@@ -41,7 +65,7 @@ export async function GET(req: NextRequest) {
     {
       headers: {
         ETag: res.etag,
-        "Cache-Control": "no-cache",
+        "Cache-Control": "private, no-cache",
       },
     }
   );
@@ -56,6 +80,18 @@ export async function POST(req: NextRequest) {
         { ok: false, error: "Invalid tenant state payload" },
         { status: 400 }
       );
+    }
+
+    const auth = await authorizeTenant(req, code);
+    if (!auth.ok) {
+      return NextResponse.json(
+        { ok: false, error: "Authentication required to update workspace state." },
+        { status: 401 }
+      );
+    }
+    if (auth.isAdmin) {
+      const manage = await requireAdminAuth(req, "tenants:manage");
+      if (!manage.ok) return manage.response;
     }
 
     const saved = await saveDashboardTenantStateAtomic(

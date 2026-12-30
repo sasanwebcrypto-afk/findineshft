@@ -26,7 +26,7 @@ export async function GET(req: NextRequest) {
       require_2fa_for_super_admin: settings.require_2fa_for_super_admin,
       cookie_flags: "HttpOnly • SameSite=Lax • HMAC-SHA256 Signed",
       password_hashing: "scrypt (salted 64-byte) + timingSafeEqual",
-      env_secrets_isolated: true,
+      env_secrets_isolated: Boolean(process.env.FINDINE_ADMIN_SESSION_SECRET),
       hardcoded_credentials: false,
     },
     summary: {

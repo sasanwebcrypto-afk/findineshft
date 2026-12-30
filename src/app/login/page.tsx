@@ -1,8 +1,8 @@
 "use client";
 
-import React, { useState } from "react";
+import React, { Suspense, useState } from "react";
 import Link from "next/link";
-import { useRouter } from "next/navigation";
+import { useRouter, useSearchParams } from "next/navigation";
 import { motion } from "framer-motion";
 import { PublicHeader } from "@/components/marketing/PublicChrome";
 import { useDineos } from "@/lib/store";
@@ -10,15 +10,34 @@ import { PasswordInput } from "@/components/PasswordInput";
 
 const SPRING = { type: "spring" as const, duration: 0.85, bounce: 0 };
 
-function getLandingRoute(role: string | undefined, code: string): string {
+function getLandingRoute(
+  role: string | undefined,
+  code: string,
+  redirectParam?: string | null
+): string {
   const r = (role || "owner").toLowerCase();
+  // Safe same-origin redirect validation (prevent open redirects)
+  if (
+    redirectParam &&
+    redirectParam.startsWith("/dashboard") &&
+    !redirectParam.startsWith("//") &&
+    !redirectParam.includes("://")
+  ) {
+    if (r === "waiter" && !redirectParam.startsWith("/dashboard/pos")) {
+      return `/dashboard/pos?code=${code}`;
+    }
+    return redirectParam.includes("?")
+      ? redirectParam
+      : `${redirectParam}?code=${code}`;
+  }
   if (r === "waiter") return `/dashboard/pos?code=${code}`;
   if (r === "kitchen") return `/dashboard/kds?code=${code}`;
   return `/dashboard?code=${code}`;
 }
 
-export default function LoginPage() {
+function LoginForm() {
   const router = useRouter();
+  const searchParams = useSearchParams();
   const { org, switchWorkspace } = useDineos();
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
@@ -55,7 +74,9 @@ export default function LoginPage() {
         city: acct.city,
       });
 
-      router.push(getLandingRoute(acct.role, targetCode));
+      router.push(
+        getLandingRoute(acct.role, targetCode, searchParams.get("redirect"))
+      );
     } catch {
       setError("Network error while signing in.");
       setLoading(false);
@@ -152,5 +173,13 @@ export default function LoginPage() {
         </motion.div>
       </main>
     </div>
+  );
+}
+
+export default function LoginPage() {
+  return (
+    <Suspense fallback={null}>
+      <LoginForm />
+    </Suspense>
   );
 }

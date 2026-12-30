@@ -880,7 +880,7 @@ export function ProductDetailScreen({
             onAddToCart({
               key:
                 initialCartItem?.key ||
-                `${item.id}_${selectedVariant}_${selectedAddonIds.sort().join(",")}_${note}`,
+                `${item.id}_${selectedVariant}_${[...selectedAddonIds].sort().join(",")}_${note}`,
               menu_item_id: item.id,
               name: item.name,
               image_url: item.image_url,

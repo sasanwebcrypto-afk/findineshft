@@ -484,7 +484,7 @@ export const PRODUCT_PAGES: Record<string, ProductPageConfig> = {
       {
         num: "02",
         title: "1-Tap POS & QR Lookup",
-        desc: "Returning QR guests auto-login via IP & phone number and immediately see unlocked discount offers.",
+        desc: "Returning QR guests are recognized privately on their own device and immediately see unlocked discount offers.",
       },
       {
         num: "03",
@@ -494,7 +494,7 @@ export const PRODUCT_PAGES: Record<string, ProductPageConfig> = {
       {
         num: "04",
         title: "Review Greed Booster",
-        desc: "New guests receive a review offer link 2 hours after registration, unlocking an exclusive coupon on their next order.",
+        desc: "New guests receive a review offer link 15 minutes after registration, unlocking an exclusive coupon on their next order.",
       },
     ],
     comparison: {

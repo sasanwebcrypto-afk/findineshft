@@ -185,7 +185,6 @@ export default function StaffPage() {
       body: JSON.stringify({
         name: memberName,
         email: memberEmail,
-        password: newMemberPass.length >= 4 ? newMemberPass : "keep1234",
         role: nextRole,
         restName: org.name,
         org_id: org.id,

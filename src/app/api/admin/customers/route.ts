@@ -63,19 +63,37 @@ export async function GET(req: NextRequest) {
     }
   }
 
+  const orderCountsByCustKey = new Map<string, { count: number; lastSeen: string }>();
   for (const o of snap.orders) {
+    const rawCustId = (o as unknown as { customer_id?: string }).customer_id;
     const nameKey = o.customer_name || "Guest";
-    if (nameKey === "Guest" || nameKey === "Walk-in Guest") continue;
-    const match = Array.from(map.values()).find(
-      (c) =>
-        c.tenant_code === o.tenant_code &&
-        c.name.toLowerCase() === nameKey.toLowerCase()
-    );
-    if (match) {
-      match.orders_count = Math.max(match.orders_count, match.orders_count + 1);
-      if (Date.parse(o.created_at) > Date.parse(match.last_seen)) {
-        match.last_seen = o.created_at;
-      }
+    let matchedKey: string | undefined;
+    if (rawCustId) {
+      matchedKey = Array.from(map.keys()).find((k) => k.endsWith(`:${rawCustId}`));
+    }
+    if (!matchedKey && nameKey !== "Guest" && nameKey !== "Walk-in Guest") {
+      const matches = Array.from(map.values()).filter(
+        (c) =>
+          c.tenant_code === o.tenant_code &&
+          c.name.toLowerCase() === nameKey.toLowerCase()
+      );
+      // Only match by name when unambiguous within the same restaurant
+      if (matches.length === 1) matchedKey = matches[0].key;
+    }
+    if (matchedKey) {
+      const cur = orderCountsByCustKey.get(matchedKey) || { count: 0, lastSeen: o.created_at };
+      cur.count += 1;
+      if (Date.parse(o.created_at) > Date.parse(cur.lastSeen)) cur.lastSeen = o.created_at;
+      orderCountsByCustKey.set(matchedKey, cur);
+    }
+  }
+  for (const [k, stats] of orderCountsByCustKey.entries()) {
+    const rec = map.get(k);
+    if (!rec) continue;
+    // Take max instead of double-adding visit_count + matched orders
+    rec.orders_count = Math.max(rec.orders_count, stats.count);
+    if (Date.parse(stats.lastSeen) > Date.parse(rec.last_seen)) {
+      rec.last_seen = stats.lastSeen;
     }
   }
 

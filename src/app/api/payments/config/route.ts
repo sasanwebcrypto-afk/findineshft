@@ -130,6 +130,33 @@ export async function findPaymentConfigDb(params: {
   });
 }
 
+import { SESSION_COOKIE_NAME, verifySessionToken } from "@/lib/sessionCookie";
+import { requireAdminAuth } from "@/lib/adminAuth";
+
+function isSafeExternalHttpsUrl(raw?: string): boolean {
+  if (!raw) return true;
+  try {
+    const u = new URL(raw);
+    if (u.protocol !== "https:") return false;
+    const h = u.hostname.toLowerCase();
+    if (
+      h === "localhost" ||
+      h === "127.0.0.1" ||
+      h === "::1" ||
+      /^10\./.test(h) ||
+      /^192\.168\./.test(h) ||
+      /^172\.(1[6-9]|2\d|3[01])\./.test(h) ||
+      h.startsWith("169.254.") ||
+      h.endsWith(".local")
+    ) {
+      return false;
+    }
+    return true;
+  } catch {
+    return false;
+  }
+}
+
 export async function GET(req: NextRequest) {
   const orgId = req.nextUrl.searchParams.get("org_id")?.trim() || "";
   const tenantCode = req.nextUrl.searchParams.get("tenant_code")?.trim() || "";
@@ -161,39 +188,99 @@ export async function GET(req: NextRequest) {
     });
   }
 
-  return NextResponse.json({ found: true, config: cfg });
+  // Never expose API keys or webhook secrets on GET without tenant/admin auth (and always mask them)
+  const session = await verifySessionToken(req.cookies.get(SESSION_COOKIE_NAME)?.value);
+  const adminOk = (await requireAdminAuth(req, "payments:read")).ok;
+  const ownsTenant =
+    Boolean(session) &&
+    (!cfg.tenant_code ||
+      session!.tenant_code.toUpperCase() === cfg.tenant_code.toUpperCase());
+  if (!adminOk && !ownsTenant) {
+    return NextResponse.json(
+      { ok: false, error: "Authentication required." },
+      { status: 401 }
+    );
+  }
+
+  return NextResponse.json({
+    found: true,
+    config: {
+      ...cfg,
+      youpi_api_key: cfg.youpi_api_key ? "••••••••" : "",
+      youpi_webhook_secret: cfg.youpi_webhook_secret ? "••••••••" : "",
+      has_api_key: Boolean(cfg.youpi_api_key),
+      has_webhook_secret: Boolean(cfg.youpi_webhook_secret),
+    },
+  });
 }
 
 export async function POST(req: NextRequest) {
   try {
+    const session = await verifySessionToken(req.cookies.get(SESSION_COOKIE_NAME)?.value);
+    const adminOk = (await requireAdminAuth(req, "tenants:manage")).ok;
+    const role = (session?.role || "").toLowerCase();
+    if (!adminOk && (!session || (role !== "owner" && role !== "manager"))) {
+      return NextResponse.json(
+        { ok: false, error: "Owner or Manager authentication required." },
+        { status: 401 }
+      );
+    }
+
     const body = await req.json();
     const orgId = String(body?.org_id || "").trim();
     const upiVpa = String(body?.upi_vpa || "").trim();
+    const reqTenantCode = body?.tenant_code
+      ? String(body.tenant_code).trim().toUpperCase()
+      : "";
     if (!orgId || !upiVpa) {
       return NextResponse.json(
         { ok: false, error: "org_id and Merchant UPI ID (VPA) are required." },
         { status: 400 }
       );
     }
+    if (
+      !adminOk &&
+      reqTenantCode &&
+      session!.tenant_code.toUpperCase() !== reqTenantCode
+    ) {
+      return NextResponse.json(
+        { ok: false, error: "Cross-workspace update denied." },
+        { status: 403 }
+      );
+    }
+    const apiUrl = body?.youpi_api_url
+      ? String(body.youpi_api_url).trim().replace(/\/$/, "")
+      : "";
+    if (apiUrl && !isSafeExternalHttpsUrl(apiUrl)) {
+      return NextResponse.json(
+        { ok: false, error: "YouPI-PG API URL must be a valid public https:// URL." },
+        { status: 400 }
+      );
+    }
 
     const all = readAllPaymentConfigs();
     const prev = all[orgId];
+    const incomingApiKey =
+      body?.youpi_api_key && body.youpi_api_key !== "••••••••"
+        ? String(body.youpi_api_key).trim()
+        : prev?.youpi_api_key || "";
+    const incomingWebhookSecret =
+      body?.youpi_webhook_secret && body.youpi_webhook_secret !== "••••••••"
+        ? String(body.youpi_webhook_secret).trim()
+        : prev?.youpi_webhook_secret || "";
+
     all[orgId] = {
       org_id: orgId,
-      tenant_code: body?.tenant_code
-        ? String(body.tenant_code).trim().toUpperCase()
-        : prev?.tenant_code,
+      tenant_code: reqTenantCode || prev?.tenant_code,
       qr_tokens: Array.isArray(body?.qr_tokens) ? body.qr_tokens : prev?.qr_tokens,
       provider: body?.provider === "upi_direct" ? "upi_direct" : "youpi_pg",
       enabled: body?.enabled !== false,
       upi_vpa: upiVpa,
       merchant_name: String(body?.merchant_name || prev?.merchant_name || "Findine Merchant").trim(),
-      youpi_api_url: body?.youpi_api_url ? String(body.youpi_api_url).trim().replace(/\/$/, "") : "",
+      youpi_api_url: apiUrl,
       youpi_merchant_id: body?.youpi_merchant_id ? String(body.youpi_merchant_id).trim() : "",
-      youpi_api_key: body?.youpi_api_key ? String(body.youpi_api_key).trim() : "",
-      youpi_webhook_secret: body?.youpi_webhook_secret
-        ? String(body.youpi_webhook_secret).trim()
-        : "",
+      youpi_api_key: incomingApiKey,
+      youpi_webhook_secret: incomingWebhookSecret,
       updated_at: new Date().toISOString(),
     };
     writeAllPaymentConfigs(all);
@@ -210,7 +297,14 @@ export async function POST(req: NextRequest) {
       }
     }
 
-    return NextResponse.json({ ok: true, config: all[orgId] });
+    return NextResponse.json({
+      ok: true,
+      config: {
+        ...all[orgId],
+        youpi_api_key: all[orgId].youpi_api_key ? "••••••••" : "",
+        youpi_webhook_secret: all[orgId].youpi_webhook_secret ? "••••••••" : "",
+      },
+    });
   } catch {
     return NextResponse.json({ ok: false, error: "Invalid payload" }, { status: 400 });
   }

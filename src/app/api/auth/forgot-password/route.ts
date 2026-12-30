@@ -1,6 +1,11 @@
 import { NextRequest, NextResponse } from "next/server";
 import crypto from "crypto";
-import { getAccountDb, upsertAccountDb, sendResendEmail } from "@/lib/authStore";
+import {
+  escapeHtml,
+  getAccountDb,
+  upsertAccountDb,
+  sendResendEmail,
+} from "@/lib/authStore";
 
 export async function POST(req: NextRequest) {
   try {
@@ -13,28 +18,26 @@ export async function POST(req: NextRequest) {
       );
     }
 
+    const existing = await getAccountDb(cleanEmail);
+    // Do NOT create fake verified accounts or leak account existence
+    if (!existing || !existing.verified) {
+      return NextResponse.json({ ok: true, sentViaResend: true });
+    }
+
     const token = crypto.randomBytes(24).toString("hex");
     const expiresAt = new Date(Date.now() + 30 * 60 * 1000).toISOString();
 
-    const existing = await getAccountDb(cleanEmail);
     await upsertAccountDb({
-      email: cleanEmail,
-      passwordHash: existing?.passwordHash || "",
-      ownerName: existing?.ownerName || "Owner",
-      restName: existing?.restName || "Findine Workspace",
-      org_id: existing?.org_id,
-      tenant_code: existing?.tenant_code,
-      role: existing?.role || "owner",
-      verified: existing?.verified ?? true,
+      ...existing,
       resetToken: token,
       resetExpiresAt: expiresAt,
-      createdAt: existing?.createdAt || new Date().toISOString(),
     });
 
-    const rawOrigin = req.nextUrl.origin;
-    const origin = rawOrigin.includes("-sasan7.vercel.app")
-      ? process.env.NEXT_PUBLIC_SITE_URL || "https://findine-two.vercel.app"
-      : rawOrigin;
+    const canonicalBase =
+      process.env.NEXT_PUBLIC_SITE_URL || "https://findine-two.vercel.app";
+    const rawHost = req.nextUrl.host.toLowerCase();
+    const isLocal = rawHost.startsWith("localhost") || rawHost.startsWith("127.0.0.1");
+    const origin = isLocal ? req.nextUrl.origin : canonicalBase;
     const resetUrl = `${origin}/reset-password?token=${encodeURIComponent(
       token
     )}&email=${encodeURIComponent(cleanEmail)}`;
@@ -46,10 +49,10 @@ export async function POST(req: NextRequest) {
         <div style="font-family:Inter,Arial,sans-serif;max-width:520px;margin:0 auto;padding:32px;border:1px solid #e5e7eb;border-radius:16px;">
           <h2 style="color:#002D23;margin:0 0 8px;">Reset your Findine password</h2>
           <p style="color:#4b5563;font-size:14px;line-height:1.6;">
-            Click the button below to set a new password for your Findine account (${cleanEmail}). This link expires in 30 minutes.
+            Click the button below to set a new password for your Findine account (${escapeHtml(cleanEmail)}). This link expires in 30 minutes.
           </p>
           <div style="margin:24px 0;text-align:center;">
-            <a href="${resetUrl}" style="display:inline-block;padding:12px 24px;border-radius:999px;background:#002D23;color:#ffffff;font-weight:700;font-size:14px;text-decoration:none;">
+            <a href="${escapeHtml(resetUrl)}" style="display:inline-block;padding:12px 24px;border-radius:999px;background:#002D23;color:#ffffff;font-weight:700;font-size:14px;text-decoration:none;">
               Reset Password
             </a>
           </div>
@@ -64,7 +67,7 @@ export async function POST(req: NextRequest) {
           ok: false,
           error:
             error ||
-            "Could not send reset email via Resend. Ensure your custom domain is verified in Resend.",
+            "Could not send reset email. Please check email provider configuration.",
         },
         { status: 500 }
       );

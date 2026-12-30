@@ -1211,28 +1211,34 @@ export function DineosProvider({ children }: { children: React.ReactNode }) {
       updated_at: now,
     };
 
-    setState((s) => {
-      const newKot: KotTicket | null = input.is_held
-        ? null
-        : {
-            id: `kot-${ts}-${uid}`,
-            organization_id: effectiveOrgId || s.org.id,
-            outlet_id: effectiveOutletId,
-            order_id: orderId,
-            order_number: orderNum,
-            table_number: input.table_number || null,
-            kot_number: `KOT-${String(s.kots.length + 1).padStart(3, "0")}`,
-            station: "Main Kitchen",
-            items: createdOrder.items.map((i) => ({
-              name: i.name,
-              quantity: i.quantity,
-              variant_name: i.variant_name,
-              special_instructions: i.special_instructions,
-            })),
-            status: "new",
-            created_at: now,
-          };
+    const maxKotNum = snap.kots.reduce((max, k) => {
+      const m = String(k.kot_number || "").match(/(\d+)$/);
+      if (!m) return max;
+      const n = Number(m[1]);
+      return Number.isFinite(n) && n < 100000 ? Math.max(max, n) : max;
+    }, 0);
+    const createdKot: KotTicket | null = input.is_held
+      ? null
+      : {
+          id: `kot-${ts}-${uid}`,
+          organization_id: effectiveOrgId || snap.org.id,
+          outlet_id: effectiveOutletId,
+          order_id: orderId,
+          order_number: orderNum,
+          table_number: input.table_number || null,
+          kot_number: `KOT-${String(maxKotNum + 1).padStart(3, "0")}`,
+          station: "Main Kitchen",
+          items: createdOrder.items.map((i) => ({
+            name: i.name,
+            quantity: i.quantity,
+            variant_name: i.variant_name,
+            special_instructions: i.special_instructions,
+          })),
+          status: "new",
+          created_at: now,
+        };
 
+    setState((s) => {
       const updatedTables = input.table_id
         ? s.tables.map((t) =>
             t.id === input.table_id ? { ...t, status: "occupied" as TableStatus } : t
@@ -1263,23 +1269,10 @@ export function DineosProvider({ children }: { children: React.ReactNode }) {
             }
           : null;
 
-      // Immediately push live order + KOT to server so KDS receives it without waiting
-      if (!input.is_held && s.org?.tenant_code && s.org.tenant_code !== "FN-000000" && typeof window !== "undefined") {
-        fetch("/api/orders/live", {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({
-            tenant_code: s.org.tenant_code,
-            order: createdOrder,
-            kot: newKot,
-          }),
-        }).catch(() => {});
-      }
-
       return {
         ...s,
         orders: [createdOrder, ...s.orders],
-        kots: newKot ? [newKot, ...s.kots] : s.kots,
+        kots: createdKot ? [createdKot, ...s.kots] : s.kots,
         tables: updatedTables,
         coupons: updatedCoupons,
         ledger: newLedgerEntry ? [newLedgerEntry, ...s.ledger] : s.ledger,
@@ -1297,6 +1290,25 @@ export function DineosProvider({ children }: { children: React.ReactNode }) {
         ],
       };
     });
+
+    // Side-effect OUTSIDE React state updater (prevents StrictMode double-POST; QR page handles its own awaited POST)
+    if (
+      input.source !== "qr" &&
+      !input.is_held &&
+      snap.org?.tenant_code &&
+      snap.org.tenant_code !== "FN-000000" &&
+      typeof window !== "undefined"
+    ) {
+      fetch("/api/orders/live", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          tenant_code: snap.org.tenant_code,
+          order: createdOrder,
+          kot: createdKot,
+        }),
+      }).catch(() => {});
+    }
 
     return createdOrder;
   }, []);
@@ -1427,8 +1439,16 @@ export function DineosProvider({ children }: { children: React.ReactNode }) {
         }
       }
 
+      const nextKots =
+        status === "completed" || status === "cancelled" || status === "refunded"
+          ? s.kots.map((k) =>
+              k.order_id === orderId ? { ...k, status: "ready" as const } : k
+            )
+          : s.kots;
+
       return {
         ...s,
+        kots: nextKots,
         orders: s.orders.map((o) =>
           o.id === orderId
             ? {
@@ -1544,30 +1564,20 @@ export function DineosProvider({ children }: { children: React.ReactNode }) {
   }, []);
 
   const updateKotStatus = useCallback((kotId: string, status: "new" | "preparing" | "ready") => {
-    setState((s) => {
-      const now = new Date().toISOString();
-      const kot = s.kots.find((k) => k.id === kotId);
-      const nextKots = s.kots.map((k) => (k.id === kotId ? { ...k, status } : k));
-      const nextOrders = kot
-        ? s.orders.map((o) =>
-            o.id === kot.order_id
-              ? {
-                  ...o,
-                  status:
-                    status === "ready"
-                      ? ("ready" as OrderStatus)
-                      : status === "preparing" && o.status === "new"
-                      ? ("preparing" as OrderStatus)
-                      : o.status,
-                  updated_at: now,
-                }
-              : o
-          )
-        : s.orders;
+    const snap = stateRef.current;
+    const now = new Date().toISOString();
+    const kot = snap.kots.find((k) => k.id === kotId);
+    const smsQueue: { phone: string; msg: string; email?: string }[] = [];
+    const waiterAlerts: AppNotification[] = [];
 
-      const waiterAlerts: AppNotification[] = [];
-      if (kot && status === "ready" && kot.status !== "ready") {
-        const waiters = collectWaiterRecipients(s);
+    if (kot && status === "ready" && kot.status !== "ready") {
+      const linkedOrder = snap.orders.find((o) => o.id === kot.order_id);
+      const isTerminal =
+        linkedOrder?.status === "completed" ||
+        linkedOrder?.status === "cancelled" ||
+        linkedOrder?.status === "refunded";
+      if (!isTerminal) {
+        const waiters = collectWaiterRecipients(snap);
         const msg = `ORDER READY: ${kot.order_number} (${
           kot.table_number ? `Table ${kot.table_number}` : "Takeaway"
         }) is ready to serve!`;
@@ -1583,7 +1593,7 @@ export function DineosProvider({ children }: { children: React.ReactNode }) {
           });
         } else {
           for (const w of waiters) {
-            dispatchSmsApi(w.phone, msg, "waiter", w.email, s.org.name);
+            smsQueue.push({ phone: w.phone, msg, email: w.email });
             waiterAlerts.push({
               id: `notif-kot-${kot.id}-${w.id}-${Date.now()}`,
               title: "Waiter SMS • Order Ready",
@@ -1597,6 +1607,33 @@ export function DineosProvider({ children }: { children: React.ReactNode }) {
           }
         }
       }
+    }
+
+    setState((s) => {
+      const nextKots = s.kots.map((k) => (k.id === kotId ? { ...k, status } : k));
+      const nextOrders = kot
+        ? s.orders.map((o) => {
+            if (o.id !== kot.order_id) return o;
+            // Never revert completed/cancelled/refunded orders back to "ready"
+            if (
+              o.status === "completed" ||
+              o.status === "cancelled" ||
+              o.status === "refunded"
+            ) {
+              return o;
+            }
+            return {
+              ...o,
+              status:
+                status === "ready"
+                  ? ("ready" as OrderStatus)
+                  : status === "preparing" && o.status === "new"
+                  ? ("preparing" as OrderStatus)
+                  : o.status,
+              updated_at: now,
+            };
+          })
+        : s.orders;
 
       const next: DineosState = {
         ...s,
@@ -1607,62 +1644,81 @@ export function DineosProvider({ children }: { children: React.ReactNode }) {
       persistTenantStateNow(next);
       return next;
     });
+
+    for (const job of smsQueue) {
+      dispatchSmsApi(job.phone, job.msg, "waiter", job.email, snap.org.name);
+    }
   }, [persistTenantStateNow]);
 
   const markAllKotsReady = useCallback(() => {
-    setState((s) => {
-      const now = new Date().toISOString();
-      const activeOutletId = s.activeOutletId || s.outlets[0]?.id;
-      const primaryOutletId = s.outlets[0]?.id;
-      const isPrimary = !primaryOutletId || activeOutletId === primaryOutletId;
+    const snap = stateRef.current;
+    const now = new Date().toISOString();
+    const activeOutletId = snap.activeOutletId || snap.outlets[0]?.id;
+    const primaryOutletId = snap.outlets[0]?.id;
+    const isPrimary = !primaryOutletId || activeOutletId === primaryOutletId;
 
-      const toReady = s.kots.filter((k) => {
-        if (k.status === "ready") return false;
-        return k.outlet_id ? k.outlet_id === activeOutletId : isPrimary;
-      });
-      if (toReady.length === 0) return s;
+    const toReady = snap.kots.filter((k) => {
+      if (k.status === "ready") return false;
+      const ord = snap.orders.find((o) => o.id === k.order_id);
+      if (
+        ord?.status === "completed" ||
+        ord?.status === "cancelled" ||
+        ord?.status === "refunded"
+      ) {
+        return false;
+      }
+      return k.outlet_id ? k.outlet_id === activeOutletId : isPrimary;
+    });
+    if (toReady.length === 0) return;
 
-      const readyKotIds = new Set(toReady.map((k) => k.id));
-      const readyOrderIds = new Set(toReady.map((k) => k.order_id));
-      const nextKots = s.kots.map((k) =>
-        readyKotIds.has(k.id) ? { ...k, status: "ready" as const } : k
-      );
-      const nextOrders = s.orders.map((o) =>
-        readyOrderIds.has(o.id) ? { ...o, status: "ready" as OrderStatus, updated_at: now } : o
-      );
-
-      const waiters = collectWaiterRecipients(s);
-      const waiterAlerts: AppNotification[] = [];
-      for (const kot of toReady) {
-        const msg = `ORDER READY: ${kot.order_number} (${
-          kot.table_number ? `Table ${kot.table_number}` : "Takeaway"
-        }) is ready to serve!`;
-        if (waiters.length === 0) {
+    const readyKotIds = new Set(toReady.map((k) => k.id));
+    const readyOrderIds = new Set(toReady.map((k) => k.order_id));
+    const waiters = collectWaiterRecipients(snap);
+    const waiterAlerts: AppNotification[] = [];
+    const smsQueue: { phone: string; msg: string; email?: string }[] = [];
+    for (const kot of toReady) {
+      const msg = `ORDER READY: ${kot.order_number} (${
+        kot.table_number ? `Table ${kot.table_number}` : "Takeaway"
+      }) is ready to serve!`;
+      if (waiters.length === 0) {
+        waiterAlerts.push({
+          id: `notif-kot-all-${kot.id}-${Date.now()}`,
+          title: "Order Ready to Serve",
+          message: msg,
+          target_role: "waiter",
+          type: "order_ready",
+          is_read: false,
+          created_at: now,
+        });
+      } else {
+        for (const w of waiters) {
+          smsQueue.push({ phone: w.phone, msg, email: w.email });
           waiterAlerts.push({
-            id: `notif-kot-all-${kot.id}-${Date.now()}`,
-            title: "Order Ready to Serve",
-            message: msg,
+            id: `notif-kot-all-${kot.id}-${w.id}-${Date.now()}`,
+            title: "Waiter SMS • Order Ready",
+            message: `To ${w.name} (${w.phone}): ${msg}`,
             target_role: "waiter",
+            phone: w.phone,
             type: "order_ready",
             is_read: false,
             created_at: now,
           });
-        } else {
-          for (const w of waiters) {
-            dispatchSmsApi(w.phone, msg, "waiter", w.email, s.org.name);
-            waiterAlerts.push({
-              id: `notif-kot-all-${kot.id}-${w.id}-${Date.now()}`,
-              title: "Waiter SMS • Order Ready",
-              message: `To ${w.name} (${w.phone}): ${msg}`,
-              target_role: "waiter",
-              phone: w.phone,
-              type: "order_ready",
-              is_read: false,
-              created_at: now,
-            });
-          }
         }
       }
+    }
+
+    setState((s) => {
+      const nextKots = s.kots.map((k) =>
+        readyKotIds.has(k.id) ? { ...k, status: "ready" as const } : k
+      );
+      const nextOrders = s.orders.map((o) =>
+        readyOrderIds.has(o.id) &&
+        o.status !== "completed" &&
+        o.status !== "cancelled" &&
+        o.status !== "refunded"
+          ? { ...o, status: "ready" as OrderStatus, updated_at: now }
+          : o
+      );
 
       const next: DineosState = {
         ...s,
@@ -1673,6 +1729,10 @@ export function DineosProvider({ children }: { children: React.ReactNode }) {
       persistTenantStateNow(next);
       return next;
     });
+
+    for (const job of smsQueue) {
+      dispatchSmsApi(job.phone, job.msg, "waiter", job.email, snap.org.name);
+    }
   }, [persistTenantStateNow]);
 
   const settlePlatformFees = useCallback(() => {

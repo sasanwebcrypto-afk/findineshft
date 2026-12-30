@@ -1,10 +1,19 @@
 export const SESSION_COOKIE_NAME = "findine_session";
 export const ADMIN_COOKIE_NAME = "findine_admin_token";
 
-const SECRET =
-  process.env.SUPABASE_SERVICE_ROLE_KEY ||
-  process.env.RESEND_API_KEY ||
-  "findine-prod-session-secret-2026";
+function getSessionSecret(): string | null {
+  const s =
+    process.env.FINDINE_SESSION_SECRET ||
+    process.env.FINDINE_ADMIN_SESSION_SECRET ||
+    process.env.SUPABASE_SERVICE_ROLE_KEY ||
+    process.env.RESEND_API_KEY ||
+    "";
+  if (s) return s;
+  if (process.env.NODE_ENV !== "production") {
+    return "findine-dev-local-session-secret";
+  }
+  return null;
+}
 
 export interface SessionPayload {
   email: string;
@@ -13,11 +22,22 @@ export interface SessionPayload {
   exp: number;
 }
 
-async function hmacHex(data: string): Promise<string> {
+function constantTimeEq(a: string, b: string): boolean {
+  if (a.length !== b.length) return false;
+  let diff = 0;
+  for (let i = 0; i < a.length; i++) {
+    diff |= a.charCodeAt(i) ^ b.charCodeAt(i);
+  }
+  return diff === 0;
+}
+
+async function hmacHex(data: string): Promise<string | null> {
+  const secret = getSessionSecret();
+  if (!secret) return null;
   const enc = new TextEncoder();
   const key = await crypto.subtle.importKey(
     "raw",
-    enc.encode(SECRET),
+    enc.encode(secret),
     { name: "HMAC", hash: "SHA-256" },
     false,
     ["sign"]
@@ -47,27 +67,35 @@ function fromBase64Url(b64: string): string {
   return new TextDecoder().decode(bytes);
 }
 
-export async function signSessionToken(payload: Omit<SessionPayload, "exp">): Promise<string> {
+export async function signSessionToken(
+  payload: Omit<SessionPayload, "exp">,
+  ttlMs = 1000 * 60 * 60 * 24 * 7
+): Promise<string> {
   const full: SessionPayload = {
     ...payload,
     email: payload.email.trim().toLowerCase(),
     tenant_code: payload.tenant_code.trim().toUpperCase(),
-    exp: Date.now() + 1000 * 60 * 60 * 24 * 7, // 7 days
+    exp: Date.now() + ttlMs,
   };
   const body = toBase64Url(JSON.stringify(full));
   const sig = await hmacHex(body);
+  if (!sig) {
+    throw new Error("Server session secret is not configured.");
+  }
   return `${body}.${sig}`;
 }
 
 export async function verifySessionToken(token?: string | null): Promise<SessionPayload | null> {
   if (!token || !token.includes(".")) return null;
-  const [body, sig] = token.split(".");
+  const parts = token.split(".");
+  if (parts.length !== 2) return null;
+  const [body, sig] = parts;
   if (!body || !sig) return null;
   try {
     const expected = await hmacHex(body);
-    if (sig !== expected) return null;
+    if (!expected || !constantTimeEq(sig, expected)) return null;
     const parsed = JSON.parse(fromBase64Url(body)) as SessionPayload;
-    if (!parsed?.email || !parsed?.exp || parsed.exp < Date.now()) {
+    if (!parsed?.email || !parsed?.exp || typeof parsed.exp !== "number" || parsed.exp < Date.now()) {
       return null;
     }
     return parsed;

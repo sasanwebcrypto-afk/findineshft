@@ -281,3 +281,58 @@ CREATE TABLE IF NOT EXISTS findine_admin_login_attempts (
   locked_until TIMESTAMPTZ,
   last_attempt_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
 );
+
+-- 14. Security Hardening: Enable Row Level Security (RLS) on all Findine backend tables.
+-- Service role bypasses RLS; anon/authenticated keys are denied direct PostgREST access by default.
+ALTER TABLE findine_admin_tenants ENABLE ROW LEVEL SECURITY;
+ALTER TABLE findine_admin_users ENABLE ROW LEVEL SECURITY;
+ALTER TABLE findine_admin_audit_logs ENABLE ROW LEVEL SECURITY;
+ALTER TABLE findine_admin_platform_settings ENABLE ROW LEVEL SECURITY;
+ALTER TABLE findine_admin_billing_adjustments ENABLE ROW LEVEL SECURITY;
+ALTER TABLE findine_admin_applications ENABLE ROW LEVEL SECURITY;
+ALTER TABLE findine_admin_support_tickets ENABLE ROW LEVEL SECURITY;
+ALTER TABLE findine_admin_feature_events ENABLE ROW LEVEL SECURITY;
+ALTER TABLE findine_admin_sms_logs ENABLE ROW LEVEL SECURITY;
+ALTER TABLE findine_admin_system_events ENABLE ROW LEVEL SECURITY;
+ALTER TABLE findine_admin_campaigns ENABLE ROW LEVEL SECURITY;
+ALTER TABLE findine_admin_notifications ENABLE ROW LEVEL SECURITY;
+ALTER TABLE findine_admin_login_attempts ENABLE ROW LEVEL SECURITY;
+
+DO $$
+DECLARE
+  t TEXT;
+BEGIN
+  FOREACH t IN ARRAY ARRAY[
+    'findine_accounts',
+    'findine_tenant_states',
+    'findine_menus',
+    'findine_payment_configs',
+    'findine_payment_tx',
+    'findine_queries',
+    'findine_ip_sessions'
+  ] LOOP
+    IF to_regclass('public.' || t) IS NOT NULL THEN
+      EXECUTE format('ALTER TABLE public.%I ENABLE ROW LEVEL SECURITY', t);
+    END IF;
+  END LOOP;
+END $$;
+
+-- 15. Append-Only Immutability Guards for Audit Logs & Billing Adjustments
+CREATE OR REPLACE FUNCTION prevent_findine_immutable_mutation()
+RETURNS TRIGGER AS $$
+BEGIN
+  RAISE EXCEPTION 'Records in % are immutable and cannot be modified or deleted.', TG_TABLE_NAME;
+END;
+$$ LANGUAGE plpgsql;
+
+DROP TRIGGER IF EXISTS trg_immutable_admin_audit_logs ON findine_admin_audit_logs;
+CREATE TRIGGER trg_immutable_admin_audit_logs
+  BEFORE UPDATE OR DELETE ON findine_admin_audit_logs
+  FOR EACH ROW
+  EXECUTE FUNCTION prevent_findine_immutable_mutation();
+
+DROP TRIGGER IF EXISTS trg_immutable_admin_billing_adjustments ON findine_admin_billing_adjustments;
+CREATE TRIGGER trg_immutable_admin_billing_adjustments
+  BEFORE UPDATE OR DELETE ON findine_admin_billing_adjustments
+  FOR EACH ROW
+  EXECUTE FUNCTION prevent_findine_immutable_mutation();

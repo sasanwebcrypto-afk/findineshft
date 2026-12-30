@@ -44,11 +44,16 @@ export default function AdminNotificationsPage() {
   }, [load]);
 
   const markAllRead = async () => {
-    await fetch("/api/admin/notifications", {
+    const res = await fetch("/api/admin/notifications", {
       method: "PATCH",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ markAll: true }),
     });
+    const json = await res.json().catch(() => null);
+    if (!res.ok || !json?.ok) {
+      toast(json?.error || "Permission required to mark alerts read", "error");
+      return;
+    }
     toast("All alerts marked read", "success");
     load();
   };

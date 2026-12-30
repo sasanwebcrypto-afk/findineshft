@@ -66,7 +66,7 @@ export async function POST(req: NextRequest) {
 
     const orgId = rec?.org_id || `org-${crypto.randomBytes(4).toString("hex")}`;
     const tenantCode =
-      rec?.tenant_code || `FN-${100000 + Math.floor(Math.random() * 899999)}`;
+      rec?.tenant_code || `FN-${crypto.randomInt(100000, 1000000)}`;
 
     const savedAcct = {
       ...(rec || { createdAt: new Date().toISOString() }),
@@ -117,8 +117,16 @@ export async function POST(req: NextRequest) {
     res.cookies.set(SESSION_COOKIE_NAME, token, {
       httpOnly: true,
       sameSite: "lax",
+      secure: process.env.NODE_ENV === "production",
       path: "/",
       maxAge: 60 * 60 * 24 * 7,
+    });
+    res.cookies.set("findine_otp", "", {
+      httpOnly: true,
+      sameSite: "lax",
+      secure: process.env.NODE_ENV === "production",
+      path: "/",
+      maxAge: 0,
     });
     return res;
   } catch (err) {

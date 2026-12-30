@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
-import { requireAdminAuth } from "@/lib/adminAuth";
+import { getRequestIp, logAuditEvent, requireAdminAuth } from "@/lib/adminAuth";
 import { getSupabaseAdmin } from "@/lib/supabase/admin";
 import {
   listSmsLogsDb,
@@ -18,6 +18,22 @@ export async function GET(req: NextRequest) {
   let dbLatencyMs = 0;
   let dbError = "";
 
+  const requiredAdminTables = [
+    "findine_admin_users",
+    "findine_admin_audit_logs",
+    "findine_admin_platform_settings",
+    "findine_admin_billing_adjustments",
+    "findine_admin_applications",
+    "findine_admin_support_tickets",
+    "findine_admin_feature_events",
+    "findine_admin_sms_logs",
+    "findine_admin_system_events",
+    "findine_admin_campaigns",
+    "findine_admin_notifications",
+    "findine_admin_login_attempts",
+  ];
+  let missingAdminTables: string[] = [];
+
   if (sb) {
     try {
       const { error } = await sb
@@ -30,6 +46,13 @@ export async function GET(req: NextRequest) {
         dbError = error.message;
       } else {
         dbConnected = true;
+        const checks = await Promise.all(
+          requiredAdminTables.map(async (t) => {
+            const r = await sb.from(t).select("*").limit(1);
+            return r.error ? t : null;
+          })
+        );
+        missingAdminTables = checks.filter((t): t is string => Boolean(t));
       }
     } catch (err) {
       dbLatencyMs = Date.now() - t0;
@@ -70,9 +93,17 @@ export async function GET(req: NextRequest) {
       {
         key: "database",
         name: "Supabase PostgreSQL",
-        status: dbConnected ? (dbLatencyMs > 1200 ? "degraded" : "operational") : "down",
+        status: !dbConnected
+          ? "down"
+          : missingAdminTables.length > 0 || dbLatencyMs > 1200
+          ? "degraded"
+          : "operational",
         latency_ms: dbLatencyMs,
-        detail: dbConnected ? `Query responded in ${dbLatencyMs}ms` : dbError,
+        detail: !dbConnected
+          ? dbError
+          : missingAdminTables.length > 0
+          ? `Connected (${dbLatencyMs}ms), missing migration tables: ${missingAdminTables.length} (run 20261230_super_admin.sql)`
+          : `Query responded in ${dbLatencyMs}ms (all admin tables ready)`,
       },
       {
         key: "sms_gateway",
@@ -145,12 +176,21 @@ export async function GET(req: NextRequest) {
 }
 
 export async function PATCH(req: NextRequest) {
-  const auth = await requireAdminAuth(req, "system:read");
+  const auth = await requireAdminAuth(req, "settings:manage");
   if (!auth.ok) return auth.response;
   const { id } = (await req.json().catch(() => ({}))) as { id?: string };
   if (!id) {
     return NextResponse.json({ ok: false, error: "id is required." }, { status: 400 });
   }
   await resolveSystemEventDb(id);
+  await logAuditEvent({
+    admin_id: auth.session.sub,
+    admin_email: auth.session.email,
+    admin_role: auth.session.role,
+    action: "system_event_resolve",
+    target_entity: "system_event",
+    target_id: id,
+    ip_address: getRequestIp(req),
+  });
   return NextResponse.json({ ok: true });
 }

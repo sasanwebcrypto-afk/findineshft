@@ -261,7 +261,11 @@ export function mergeTenantStateForDashboardWrite(
     (a, b) => toMs(b.created_at) - toMs(a.created_at)
   );
 
-  // Merge KOTs monotonically
+  // Merge KOTs monotonically (respecting deleted orders & deleted KOTs)
+  const deletedKotsSet = new Set<string>([
+    ...(Array.isArray(srvDelObj.kots) ? srvDelObj.kots : []),
+    ...(Array.isArray(cliDelObj.kots) ? cliDelObj.kots : []),
+  ]);
   const serverKots = Array.isArray(serverState.kots)
     ? (serverState.kots as LooseKot[])
     : [];
@@ -271,6 +275,8 @@ export function mergeTenantStateForDashboardWrite(
   const kotMap = new Map<string, LooseKot>();
   for (const k of [...serverKots, ...clientKots]) {
     if (!k?.id && !k?.order_id) continue;
+    if (k.id && deletedKotsSet.has(String(k.id))) continue;
+    if (k.order_id && deletedOrdersSet.has(String(k.order_id))) continue;
     const key = String(k.order_id || k.id);
     const prev = kotMap.get(key);
     if (!prev) {
@@ -380,6 +386,14 @@ export function mergeTenantStateForDashboardWrite(
     ingredients: mergeDeletedKey("ingredients"),
     staff: mergeDeletedKey("staff"),
     orders: mergeDeletedKey("orders"),
+    kots: mergeDeletedKey("kots"),
+    tables: mergeDeletedKey("tables"),
+    recipes: mergeDeletedKey("recipes"),
+    coupons: mergeDeletedKey("coupons"),
+    addons: mergeDeletedKey("addons"),
+    suppliers: mergeDeletedKey("suppliers"),
+    purchaseOrders: mergeDeletedKey("purchaseOrders"),
+    notificationRecipients: mergeDeletedKey("notificationRecipients"),
   };
 
   const mergeById = (srv: unknown, cli: unknown, deleteKey?: string): LooseEntity[] => {
@@ -409,15 +423,16 @@ export function mergeTenantStateForDashboardWrite(
     return Array.from(map.values());
   };
 
-  // Merge tables by id as well so tables added on another device are never lost
+  // Merge tables by id (respecting deleted tombstones) so tables added on another device are never lost
+  const deletedTablesSet = new Set<string>(mergedDeletedIds.tables);
   const tableMap = new Map<string, LooseTable>();
   if (Array.isArray(serverState.tables)) {
     for (const t of serverState.tables as LooseTable[]) {
-      if (t?.id) tableMap.set(t.id, t);
+      if (t?.id && !deletedTablesSet.has(String(t.id))) tableMap.set(t.id, t);
     }
   }
   for (const t of mergedTables) {
-    if (!t?.id) continue;
+    if (!t?.id || deletedTablesSet.has(String(t.id))) continue;
     const prev = tableMap.get(t.id);
     tableMap.set(t.id, prev ? { ...prev, ...t } : t);
   }
@@ -432,17 +447,18 @@ export function mergeTenantStateForDashboardWrite(
     deletedIds: mergedDeletedIds,
     outlets: mergeById(serverState.outlets, clientState.outlets),
     categories: mergeById(serverState.categories, clientState.categories, "categories"),
-    addons: mergeById(serverState.addons, clientState.addons),
+    addons: mergeById(serverState.addons, clientState.addons, "addons"),
     menuItems: mergeById(serverState.menuItems, clientState.menuItems, "menuItems"),
     ingredients: mergeById(serverState.ingredients, clientState.ingredients, "ingredients"),
-    recipes: mergeById(serverState.recipes, clientState.recipes),
-    suppliers: mergeById(serverState.suppliers, clientState.suppliers),
-    purchaseOrders: mergeById(serverState.purchaseOrders, clientState.purchaseOrders),
-    coupons: mergeById(serverState.coupons, clientState.coupons),
+    recipes: mergeById(serverState.recipes, clientState.recipes, "recipes"),
+    suppliers: mergeById(serverState.suppliers, clientState.suppliers, "suppliers"),
+    purchaseOrders: mergeById(serverState.purchaseOrders, clientState.purchaseOrders, "purchaseOrders"),
+    coupons: mergeById(serverState.coupons, clientState.coupons, "coupons"),
     staff: mergeById(serverState.staff, clientState.staff, "staff"),
     notificationRecipients: mergeById(
       serverState.notificationRecipients,
-      clientState.notificationRecipients
+      clientState.notificationRecipients,
+      "notificationRecipients"
     ),
     orders: mergedOrders,
     kots: mergedKots,
@@ -486,15 +502,51 @@ export function appendLiveOrderToState(
   const stateOutletId = currentState.activeOutletId
     ? String(currentState.activeOutletId)
     : undefined;
+  const matchedTable = order.table_id
+    ? (prevTables.find((t) => t?.id === order.table_id) as
+        | { id?: string; outlet_id?: string; table_number?: string }
+        | undefined)
+    : undefined;
+
+  // Preserve the order's actual outlet (from its scanned table) instead of overriding with owner's viewed branch!
+  const resolvedOutletId =
+    matchedTable?.outlet_id || order.outlet_id || stateOutletId || "";
+
+  // Authoritative sequential order numbering (fixes QR-0001 collisions across phones)
+  const existingOrderIdx = prevOrders.findIndex((o) => o?.id === order.id);
+  let resolvedOrderNumber = String(order.order_number || "");
+  if (existingOrderIdx < 0) {
+    const prefix = String(order.source || "").toLowerCase() === "qr" ? "QR" : "ORD";
+    const usedNums = new Set(prevOrders.map((o) => String(o?.order_number || "").toUpperCase()));
+    const shouldAllocate =
+      !resolvedOrderNumber ||
+      resolvedOrderNumber === "AUTO" ||
+      usedNums.has(resolvedOrderNumber.toUpperCase());
+    if (shouldAllocate) {
+      let maxSeq = 0;
+      for (const o of prevOrders) {
+        const m = String(o?.order_number || "").match(/(\d+)$/);
+        if (m) {
+          const n = parseInt(m[1], 10);
+          if (Number.isFinite(n) && n < 100000 && n > maxSeq) maxSeq = n;
+        }
+      }
+      resolvedOrderNumber = `${prefix}-${String(maxSeq + 1).padStart(4, "0")}`;
+    }
+  }
 
   const enrichedOrder: LooseOrder = {
     ...order,
+    order_number: resolvedOrderNumber || order.order_number || "ORD-0001",
     organization_id: stateOrgId || order.organization_id || "",
-    outlet_id: stateOutletId || order.outlet_id || "",
-    invoice_number: buildInvoiceNumber(order),
+    outlet_id: resolvedOutletId,
+    table_number: order.table_number ?? matchedTable?.table_number ?? null,
+    invoice_number:
+      existingOrderIdx >= 0
+        ? prevOrders[existingOrderIdx].invoice_number || buildInvoiceNumber(order)
+        : buildInvoiceNumber({ ...order, order_number: resolvedOrderNumber }),
   };
 
-  const existingOrderIdx = prevOrders.findIndex((o) => o?.id === enrichedOrder.id);
   const nextOrders =
     existingOrderIdx >= 0
       ? prevOrders.map((o, idx) =>
@@ -502,8 +554,28 @@ export function appendLiveOrderToState(
         )
       : [enrichedOrder, ...prevOrders];
 
+  // Sequential KOT numbering consistent with dashboard (`KOT-001`)
+  let maxKotSeq = 0;
+  for (const k of prevKots) {
+    const m = String(k?.kot_number || "").match(/(\d+)$/);
+    if (m) {
+      const n = parseInt(m[1], 10);
+      if (Number.isFinite(n) && n < 100000 && n > maxKotSeq) maxKotSeq = n;
+    }
+  }
+  const nextKotNumber = `KOT-${String(maxKotSeq + 1).padStart(3, "0")}`;
+
   const kotTicket: LooseKot = kot
-    ? { ...kot }
+    ? {
+        ...kot,
+        organization_id: enrichedOrder.organization_id || kot.organization_id || "",
+        outlet_id: enrichedOrder.outlet_id || kot.outlet_id || "",
+        order_number: enrichedOrder.order_number || kot.order_number || "ORD",
+        kot_number:
+          kot.kot_number && !prevKots.some((k) => k?.kot_number === kot.kot_number)
+            ? kot.kot_number
+            : nextKotNumber,
+      }
     : {
         id: `kot-${enrichedOrder.id}`,
         organization_id: enrichedOrder.organization_id || "",
@@ -511,7 +583,7 @@ export function appendLiveOrderToState(
         order_id: enrichedOrder.id,
         order_number: enrichedOrder.order_number || "ORD",
         table_number: enrichedOrder.table_number || null,
-        kot_number: `KOT-${101 + prevKots.length}`,
+        kot_number: nextKotNumber,
         station: "Main Kitchen",
         items: Array.isArray(enrichedOrder.items)
           ? (

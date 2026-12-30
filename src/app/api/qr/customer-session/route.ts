@@ -142,15 +142,25 @@ async function syncCustomerToSupabase(rec: IpCustomerRecord): Promise<void> {
   }
 }
 
+import { SESSION_COOKIE_NAME, verifySessionToken } from "@/lib/sessionCookie";
+import { requireAdminAuth } from "@/lib/adminAuth";
+
 export async function GET(req: NextRequest) {
   const ip = getClientIp(req);
   const deviceId = getDeviceId(req);
-  const phoneParam = req.nextUrl.searchParams.get("phone") || "";
   const allParam = req.nextUrl.searchParams.get("all");
   const filterOrgId = req.nextUrl.searchParams.get("orgId")?.trim() || "";
   const registry = readRegistry();
 
   if (allParam === "1") {
+    const session = await verifySessionToken(req.cookies.get(SESSION_COOKIE_NAME)?.value);
+    const adminOk = session ? false : (await requireAdminAuth(req, "customers:read")).ok;
+    if (!session && !adminOk) {
+      return NextResponse.json(
+        { ok: false, error: "Authentication required to list customers." },
+        { status: 401 }
+      );
+    }
     let customers = Object.values(registry.byPhone);
     const sb = getSupabaseAdmin();
     if (sb) {
@@ -181,12 +191,11 @@ export async function GET(req: NextRequest) {
     });
   }
 
-  const phoneKey = normalizePhone(phoneParam);
-  // If this mobile device has neither its own device cookie nor an explicit saved phone,
-  // treat it as a brand-new visitor so it NEVER logs into another person's account on the same Wi-Fi.
-  if (!deviceId && !phoneKey) {
+  // Only look up customer by THIS device's HttpOnly cookie — never expose arbitrary ?phone= lookups!
+  if (!deviceId) {
     return NextResponse.json({ registered: false, ip });
   }
+  const phoneKey = "";
 
   const cacheKey = `qrcust:${deviceId || ""}:${phoneKey || ""}`;
   const cached = getCached<IpCustomerRecord | null>(cacheKey);
@@ -293,6 +302,7 @@ export async function POST(req: NextRequest) {
     res.cookies.set(QR_DEVICE_COOKIE, deviceId, {
       httpOnly: true,
       sameSite: "lax",
+      secure: process.env.NODE_ENV === "production",
       path: "/",
       maxAge: 60 * 60 * 24 * 365,
     });
@@ -312,10 +322,17 @@ export async function PATCH(req: NextRequest) {
       hasReviewed?: boolean;
       reviewLinkSent?: boolean;
     };
+    const session = await verifySessionToken(req.cookies.get(SESSION_COOKIE_NAME)?.value);
     const ip = getClientIp(req);
     const deviceId = getDeviceId(req);
+    if (!deviceId && !session) {
+      return NextResponse.json(
+        { ok: false, error: "Device cookie or staff authentication required." },
+        { status: 401 }
+      );
+    }
     const registry = readRegistry();
-    const phoneKey = phone ? normalizePhone(phone) : "";
+    const phoneKey = session && phone ? normalizePhone(phone) : "";
     let existing: IpCustomerRecord | undefined =
       (deviceId ? registry.byDevice[deviceId] : undefined) ||
       (phoneKey ? registry.byPhone[phoneKey] : undefined);

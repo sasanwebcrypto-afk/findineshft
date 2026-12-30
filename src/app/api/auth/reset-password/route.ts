@@ -1,5 +1,12 @@
 import { NextRequest, NextResponse } from "next/server";
+import crypto from "crypto";
 import { hashPassword, getAccountDb, upsertAccountDb } from "@/lib/authStore";
+
+function safeTokenEq(a: string, b: string): boolean {
+  const ab = Buffer.from(a);
+  const bb = Buffer.from(b);
+  return ab.length === bb.length && crypto.timingSafeEqual(ab, bb);
+}
 
 export async function POST(req: NextRequest) {
   try {
@@ -17,7 +24,7 @@ export async function POST(req: NextRequest) {
     }
 
     const rec = await getAccountDb(cleanEmail);
-    if (!rec || rec.resetToken !== token.trim()) {
+    if (!rec?.resetToken || !safeTokenEq(rec.resetToken, token.trim())) {
       return NextResponse.json(
         { ok: false, error: "Invalid or already used password reset link." },
         { status: 400 }

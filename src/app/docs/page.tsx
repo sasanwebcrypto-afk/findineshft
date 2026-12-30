@@ -15,7 +15,7 @@ const DOC_SECTIONS = [
   {
     icon: QrCode,
     title: "2. Table QR & Discount Registration",
-    desc: "Generate unique table-locked QR codes. New guests register once for maximum discounts; returning guests auto-login via IP and phone directly to the menu.",
+    desc: "Generate unique permanent table-locked QR codes. Guests browse and order directly from their phone with per-device session privacy and instant KOT routing.",
     href: "/dashboard/tables",
   },
   {

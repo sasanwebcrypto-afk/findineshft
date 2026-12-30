@@ -15,12 +15,21 @@ export async function GET(req: NextRequest) {
       ? "billing:export"
       : type === "audit"
       ? "audit:read"
+      : type === "orders"
+      ? "orders:read"
+      : type === "outlets"
+      ? "outlets:read"
       : "tenants:read";
 
   const auth = await requireAdminAuth(req, perm);
   if (!auth.ok) return auth.response;
 
+  const includeDemo = req.nextUrl.searchParams.get("includeDemo") === "1";
   const snap = await buildPlatformSnapshot();
+  const restaurants = snap.restaurants.filter((r) => (includeDemo ? true : !r.is_demo));
+  const orders = snap.orders.filter((o) => (includeDemo ? true : !o.is_demo));
+  const ledger = snap.ledger.filter((l) => (includeDemo ? true : !l.is_demo));
+  const outlets = snap.outlets.filter((o) => (includeDemo ? true : !o.is_demo));
   let csv = "";
   let filename = `findine-${type}-${new Date().toISOString().slice(0, 10)}.csv`;
 
@@ -43,7 +52,7 @@ export async function GET(req: NextRequest) {
         "Outstanding (INR)",
         "Created At",
       ],
-      snap.restaurants.map((r) => [
+      restaurants.map((r) => [
         r.tenant_code,
         r.restaurant_name,
         r.owner_name,
@@ -77,7 +86,7 @@ export async function GET(req: NextRequest) {
         "Platform Fee (INR)",
         "Created At",
       ],
-      snap.orders.map((o) => [
+      orders.map((o) => [
         o.order_number,
         o.restaurant_name,
         o.tenant_code,
@@ -106,7 +115,7 @@ export async function GET(req: NextRequest) {
         "Reconciliation",
         "Billing Date",
       ],
-      snap.ledger.map((l) => [
+      ledger.map((l) => [
         l.id,
         l.idempotency_key,
         l.tenant_code,
@@ -134,7 +143,7 @@ export async function GET(req: NextRequest) {
         "UPI Connected",
         "Printer",
       ],
-      snap.outlets.map((o) => [
+      outlets.map((o) => [
         o.name,
         o.restaurant_name,
         o.tenant_code,

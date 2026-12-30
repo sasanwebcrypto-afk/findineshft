@@ -5,17 +5,14 @@ import {
   SESSION_COOKIE_NAME,
   verifySessionToken,
 } from "@/lib/sessionCookie";
-import { ADMIN_COOKIE_NAME, verifyAdminSession } from "@/lib/adminSession";
+import { requireAdminAuth } from "@/lib/adminAuth";
+
+const ALLOWED_STAFF_ROLES = new Set(["manager", "cashier", "kitchen", "waiter"]);
 
 export async function POST(req: NextRequest) {
   try {
-    const adminCookie = req.cookies.get(ADMIN_COOKIE_NAME)?.value;
-    const adminSession = await verifyAdminSession(adminCookie);
-    const isSuperAdmin = Boolean(
-      adminSession &&
-        (adminSession.role === "super_admin" ||
-          adminSession.permissions.includes("tenants:manage"))
-    );
+    const adminAuth = await requireAdminAuth(req, "tenants:manage");
+    const isSuperAdmin = adminAuth.ok;
     const callerSession = await verifySessionToken(
       req.cookies.get(SESSION_COOKIE_NAME)?.value
     );
@@ -53,12 +50,6 @@ export async function POST(req: NextRequest) {
         { status: 400 }
       );
     }
-    if (!password || password.length < 4) {
-      return NextResponse.json(
-        { ok: false, error: "Password must be at least 4 characters." },
-        { status: 400 }
-      );
-    }
 
     const existing = await getAccountDb(cleanEmail);
     const cleanCode = (
@@ -86,7 +77,8 @@ export async function POST(req: NextRequest) {
       email: cleanEmail,
       tenant_code: cleanCode,
     });
-    const isRegisteredOwner =
+    const isProtectedRole =
+      existing?.role === "super_admin" ||
       existing?.role === "owner" ||
       Boolean(
         matchedTenant &&
@@ -94,18 +86,49 @@ export async function POST(req: NextRequest) {
           (!cleanCode || matchedTenant.tenant_code.toUpperCase() === cleanCode)
       );
 
-    // Prevent managers from escalating accounts to owner
+    // Prevent ANY staff credential mutation from touching super_admin or overwriting owners via managers
+    if (existing?.role === "super_admin") {
+      return NextResponse.json(
+        { ok: false, error: "Cannot modify a platform super admin account from staff management." },
+        { status: 403 }
+      );
+    }
+    if (isProtectedRole && !isSuperAdmin && callerRole !== "owner") {
+      return NextResponse.json(
+        { ok: false, error: "Only workspace owners can modify owner credentials." },
+        { status: 403 }
+      );
+    }
+
+    // Require password only when creating a new account; optional when updating role/name
+    const wantsPasswordUpdate = typeof password === "string" && password.length > 0;
+    if (!existing && (!password || password.length < 6)) {
+      return NextResponse.json(
+        { ok: false, error: "Password must be at least 6 characters for new staff accounts." },
+        { status: 400 }
+      );
+    }
+    if (wantsPasswordUpdate && password.length < 6) {
+      return NextResponse.json(
+        { ok: false, error: "Password must be at least 6 characters." },
+        { status: 400 }
+      );
+    }
+
+    // Strict non-admin staff role allowlist
     const requestedRole = (role || existing?.role || "waiter").toLowerCase();
-    const safeRole = isRegisteredOwner
+    const safeRole = isProtectedRole
       ? "owner"
-      : !isSuperAdmin && callerRole !== "owner" && requestedRole === "owner"
-      ? "manager"
-      : requestedRole;
+      : ALLOWED_STAFF_ROLES.has(requestedRole)
+      ? requestedRole
+      : "waiter";
 
     await upsertAccountDb({
       ...existing,
       email: cleanEmail,
-      passwordHash: hashPassword(password),
+      passwordHash: wantsPasswordUpdate
+        ? hashPassword(password)
+        : existing!.passwordHash,
       ownerName: name?.trim() || existing?.ownerName || "Staff Member",
       restName: restName?.trim() || existing?.restName || "Findine Workspace",
       org_id: org_id?.trim() || existing?.org_id || "",
