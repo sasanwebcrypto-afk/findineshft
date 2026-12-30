@@ -1,24 +1,21 @@
 import { NextRequest, NextResponse } from "next/server";
-import crypto from "crypto";
 import { hashPassword, getAccountDb, upsertAccountDb } from "@/lib/authStore";
 import { findAdminTenantDb } from "@/lib/tenantAdminStore";
 import {
-  ADMIN_COOKIE_NAME,
   SESSION_COOKIE_NAME,
   verifySessionToken,
 } from "@/lib/sessionCookie";
-
-const ADMIN_EMAIL = "sasanwebcrypto@gmail.com";
-const ADMIN_PASS = "sasanwebcrypto@gmail.com";
-const EXPECTED_ADMIN_TOKEN = crypto
-  .createHash("sha256")
-  .update(`${ADMIN_EMAIL}:${ADMIN_PASS}:findine-admin`)
-  .digest("hex");
+import { ADMIN_COOKIE_NAME, verifyAdminSession } from "@/lib/adminSession";
 
 export async function POST(req: NextRequest) {
   try {
     const adminCookie = req.cookies.get(ADMIN_COOKIE_NAME)?.value;
-    const isSuperAdmin = Boolean(adminCookie && adminCookie === EXPECTED_ADMIN_TOKEN);
+    const adminSession = await verifyAdminSession(adminCookie);
+    const isSuperAdmin = Boolean(
+      adminSession &&
+        (adminSession.role === "super_admin" ||
+          adminSession.permissions.includes("tenants:manage"))
+    );
     const callerSession = await verifySessionToken(
       req.cookies.get(SESSION_COOKIE_NAME)?.value
     );

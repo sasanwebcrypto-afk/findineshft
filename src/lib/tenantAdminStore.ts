@@ -17,6 +17,15 @@ export interface AdminTenantRecord {
   email: string;
   phone?: string;
   city?: string;
+  state_name?: string;
+  account_status?: string;
+  is_verified?: boolean;
+  verified_at?: string;
+  suspended_reason?: string;
+  acquisition_channel?: string;
+  referral_code?: string;
+  plan_rate_inr?: number;
+  is_demo?: boolean;
   blocked: boolean;
   blocked_at?: string;
   total_orders: number;

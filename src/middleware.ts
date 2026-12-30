@@ -4,6 +4,7 @@ import {
   SESSION_COOKIE_NAME,
   verifySessionToken,
 } from "@/lib/sessionCookie";
+import { verifyAdminSession } from "@/lib/adminSession";
 
 export async function middleware(req: NextRequest) {
   const host = req.headers.get("host") || req.nextUrl.hostname || "";
@@ -19,14 +20,25 @@ export async function middleware(req: NextRequest) {
 
   const { pathname, searchParams } = req.nextUrl;
 
+  if (pathname.startsWith("/admin") && pathname !== "/admin/login") {
+    const adminToken = req.cookies.get(ADMIN_COOKIE_NAME)?.value;
+    const validAdmin = await verifyAdminSession(adminToken);
+    if (!validAdmin) {
+      const loginUrl = new URL("/admin/login", req.url);
+      loginUrl.searchParams.set("redirect", pathname);
+      return NextResponse.redirect(loginUrl);
+    }
+  }
+
   if (pathname.startsWith("/dashboard")) {
     const sessionToken = req.cookies.get(SESSION_COOKIE_NAME)?.value;
     const validUser = await verifySessionToken(sessionToken);
 
     const adminCookie = req.cookies.get(ADMIN_COOKIE_NAME)?.value;
-    const isImpersonating = Boolean(searchParams.get("impersonate") && adminCookie);
+    const validAdmin = await verifyAdminSession(adminCookie);
+    const isImpersonating = Boolean(searchParams.get("impersonate") && validAdmin);
 
-    if (!validUser && !isImpersonating && !adminCookie) {
+    if (!validUser && !isImpersonating && !validAdmin) {
       const loginUrl = new URL("/login", req.url);
       loginUrl.searchParams.set("redirect", pathname);
       return NextResponse.redirect(loginUrl);

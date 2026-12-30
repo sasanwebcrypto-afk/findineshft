@@ -551,3 +551,225 @@ CREATE TABLE IF NOT EXISTS findine_queries (
 );
 CREATE INDEX IF NOT EXISTS idx_findine_queries_created_at
   ON findine_queries (created_at DESC);
+
+
+-- 10. FINDINE ENTERPRISE SUPER ADMIN PANEL TABLES (mirrors supabase/migrations/20261230_super_admin.sql)
+ALTER TABLE findine_admin_tenants
+  ADD COLUMN IF NOT EXISTS state_name TEXT DEFAULT '',
+  ADD COLUMN IF NOT EXISTS account_status TEXT NOT NULL DEFAULT 'active',
+  ADD COLUMN IF NOT EXISTS is_verified BOOLEAN NOT NULL DEFAULT FALSE,
+  ADD COLUMN IF NOT EXISTS verified_at TIMESTAMPTZ,
+  ADD COLUMN IF NOT EXISTS suspended_reason TEXT,
+  ADD COLUMN IF NOT EXISTS acquisition_channel TEXT DEFAULT 'organic',
+  ADD COLUMN IF NOT EXISTS referral_code TEXT,
+  ADD COLUMN IF NOT EXISTS plan_rate_inr NUMERIC(10,2) NOT NULL DEFAULT 1.00,
+  ADD COLUMN IF NOT EXISTS is_demo BOOLEAN NOT NULL DEFAULT FALSE;
+
+CREATE TABLE IF NOT EXISTS findine_admin_users (
+  id TEXT PRIMARY KEY,
+  email TEXT NOT NULL UNIQUE,
+  name TEXT NOT NULL,
+  password_hash TEXT NOT NULL,
+  role TEXT NOT NULL DEFAULT 'read_only_analyst',
+  permissions JSONB NOT NULL DEFAULT '{}'::jsonb,
+  is_active BOOLEAN NOT NULL DEFAULT TRUE,
+  two_factor_enabled BOOLEAN NOT NULL DEFAULT FALSE,
+  token_version INTEGER NOT NULL DEFAULT 1,
+  last_login_at TIMESTAMPTZ,
+  last_login_ip TEXT,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+  updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+
+CREATE TABLE IF NOT EXISTS findine_admin_audit_logs (
+  id TEXT PRIMARY KEY,
+  admin_id TEXT NOT NULL,
+  admin_email TEXT NOT NULL,
+  admin_role TEXT NOT NULL,
+  action TEXT NOT NULL,
+  target_entity TEXT NOT NULL,
+  target_id TEXT,
+  previous_value JSONB,
+  new_value JSONB,
+  ip_address TEXT,
+  result TEXT NOT NULL DEFAULT 'success',
+  reason TEXT,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+CREATE INDEX IF NOT EXISTS idx_findine_admin_audit_created
+  ON findine_admin_audit_logs (created_at DESC);
+
+CREATE TABLE IF NOT EXISTS findine_admin_platform_settings (
+  id TEXT PRIMARY KEY DEFAULT 'default',
+  platform_name TEXT NOT NULL DEFAULT 'Findine',
+  brand_tagline TEXT NOT NULL DEFAULT '₹0/month + ₹1 per eligible order',
+  support_email TEXT NOT NULL DEFAULT 'findine.cafe@gmail.com',
+  support_phone TEXT NOT NULL DEFAULT '7359399121',
+  primary_color TEXT NOT NULL DEFAULT '#176B50',
+  fee_per_order_inr NUMERIC(10,2) NOT NULL DEFAULT 1.00,
+  currency TEXT NOT NULL DEFAULT 'INR',
+  eligible_order_statuses JSONB NOT NULL DEFAULT '["completed","served"]'::jsonb,
+  exclude_cancelled BOOLEAN NOT NULL DEFAULT TRUE,
+  exclude_refunded BOOLEAN NOT NULL DEFAULT TRUE,
+  exclude_test_orders BOOLEAN NOT NULL DEFAULT TRUE,
+  billing_cycle_days INTEGER NOT NULL DEFAULT 30,
+  inactivity_days_threshold INTEGER NOT NULL DEFAULT 14,
+  churn_days_threshold INTEGER NOT NULL DEFAULT 30,
+  session_timeout_hours INTEGER NOT NULL DEFAULT 24,
+  max_failed_logins INTEGER NOT NULL DEFAULT 5,
+  lockout_minutes INTEGER NOT NULL DEFAULT 15,
+  require_2fa_for_super_admin BOOLEAN NOT NULL DEFAULT FALSE,
+  maintenance_mode BOOLEAN NOT NULL DEFAULT FALSE,
+  maintenance_message TEXT DEFAULT 'Scheduled maintenance in progress.',
+  sms_gateway_provider TEXT NOT NULL DEFAULT 'fast2sms',
+  email_sender TEXT NOT NULL DEFAULT 'findine.cafe@gmail.com',
+  payment_gateway_default TEXT NOT NULL DEFAULT 'youpi_pg',
+  webhooks_enabled BOOLEAN NOT NULL DEFAULT TRUE,
+  updated_by TEXT,
+  updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+
+CREATE TABLE IF NOT EXISTS findine_admin_billing_adjustments (
+  id TEXT PRIMARY KEY,
+  idempotency_key TEXT NOT NULL UNIQUE,
+  tenant_id TEXT NOT NULL,
+  tenant_code TEXT NOT NULL,
+  outlet_id TEXT,
+  order_id TEXT,
+  entry_type TEXT NOT NULL,
+  amount NUMERIC(12,2) NOT NULL,
+  reason TEXT NOT NULL,
+  reference_no TEXT,
+  admin_id TEXT,
+  admin_email TEXT,
+  is_demo BOOLEAN NOT NULL DEFAULT FALSE,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+
+CREATE TABLE IF NOT EXISTS findine_admin_applications (
+  id TEXT PRIMARY KEY,
+  restaurant_name TEXT NOT NULL,
+  owner_name TEXT NOT NULL,
+  email TEXT NOT NULL,
+  phone TEXT DEFAULT '',
+  city TEXT DEFAULT '',
+  state_name TEXT DEFAULT '',
+  business_category TEXT DEFAULT 'Cafe & Bistro',
+  gstin TEXT,
+  fssai_license TEXT,
+  outlets_requested INTEGER NOT NULL DEFAULT 1,
+  acquisition_channel TEXT DEFAULT 'organic',
+  status TEXT NOT NULL DEFAULT 'pending',
+  review_notes TEXT,
+  reviewed_by TEXT,
+  reviewed_at TIMESTAMPTZ,
+  is_demo BOOLEAN NOT NULL DEFAULT FALSE,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+  updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+
+CREATE TABLE IF NOT EXISTS findine_admin_support_tickets (
+  id TEXT PRIMARY KEY,
+  ticket_number TEXT NOT NULL UNIQUE,
+  tenant_id TEXT,
+  tenant_code TEXT,
+  restaurant_name TEXT DEFAULT '',
+  contact_name TEXT NOT NULL,
+  contact_email TEXT NOT NULL,
+  contact_phone TEXT DEFAULT '',
+  subject TEXT NOT NULL,
+  description TEXT NOT NULL,
+  category TEXT NOT NULL DEFAULT 'general',
+  priority TEXT NOT NULL DEFAULT 'medium',
+  status TEXT NOT NULL DEFAULT 'open',
+  assigned_to TEXT,
+  internal_notes JSONB NOT NULL DEFAULT '[]'::jsonb,
+  messages JSONB NOT NULL DEFAULT '[]'::jsonb,
+  csat_rating INTEGER,
+  first_response_at TIMESTAMPTZ,
+  resolved_at TIMESTAMPTZ,
+  source TEXT NOT NULL DEFAULT 'contact',
+  is_demo BOOLEAN NOT NULL DEFAULT FALSE,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+  updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+
+CREATE TABLE IF NOT EXISTS findine_admin_feature_events (
+  id TEXT PRIMARY KEY,
+  tenant_code TEXT,
+  org_id TEXT,
+  outlet_id TEXT,
+  feature_key TEXT NOT NULL,
+  event_type TEXT NOT NULL DEFAULT 'usage',
+  status TEXT NOT NULL DEFAULT 'success',
+  latency_ms INTEGER,
+  error_message TEXT,
+  meta JSONB DEFAULT '{}'::jsonb,
+  is_demo BOOLEAN NOT NULL DEFAULT FALSE,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+
+CREATE TABLE IF NOT EXISTS findine_admin_sms_logs (
+  id TEXT PRIMARY KEY,
+  tenant_code TEXT,
+  restaurant_name TEXT,
+  recipient_role TEXT NOT NULL DEFAULT 'waiter',
+  phone_masked TEXT NOT NULL,
+  provider TEXT NOT NULL DEFAULT 'fast2sms',
+  status TEXT NOT NULL,
+  message_preview TEXT,
+  error_message TEXT,
+  latency_ms INTEGER,
+  is_demo BOOLEAN NOT NULL DEFAULT FALSE,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+
+CREATE TABLE IF NOT EXISTS findine_admin_system_events (
+  id TEXT PRIMARY KEY,
+  service TEXT NOT NULL,
+  severity TEXT NOT NULL DEFAULT 'low',
+  event_type TEXT NOT NULL,
+  message TEXT NOT NULL,
+  latency_ms INTEGER,
+  status_code INTEGER,
+  ip_address TEXT,
+  meta JSONB DEFAULT '{}'::jsonb,
+  resolved BOOLEAN NOT NULL DEFAULT FALSE,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+
+CREATE TABLE IF NOT EXISTS findine_admin_campaigns (
+  id TEXT PRIMARY KEY,
+  name TEXT NOT NULL,
+  channel TEXT NOT NULL,
+  city TEXT DEFAULT 'All India',
+  referral_code TEXT,
+  spend_inr NUMERIC(12,2) NOT NULL DEFAULT 0,
+  visitors INTEGER NOT NULL DEFAULT 0,
+  demos INTEGER NOT NULL DEFAULT 0,
+  signups INTEGER NOT NULL DEFAULT 0,
+  activated INTEGER NOT NULL DEFAULT 0,
+  status TEXT NOT NULL DEFAULT 'active',
+  created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+  updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+
+CREATE TABLE IF NOT EXISTS findine_admin_notifications (
+  id TEXT PRIMARY KEY,
+  title TEXT NOT NULL,
+  message TEXT NOT NULL,
+  severity TEXT NOT NULL DEFAULT 'info',
+  category TEXT NOT NULL DEFAULT 'system',
+  target_tenant_code TEXT,
+  action_url TEXT,
+  is_read BOOLEAN NOT NULL DEFAULT FALSE,
+  created_by TEXT,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+
+CREATE TABLE IF NOT EXISTS findine_admin_login_attempts (
+  key TEXT PRIMARY KEY,
+  attempts INTEGER NOT NULL DEFAULT 0,
+  locked_until TIMESTAMPTZ,
+  last_attempt_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);

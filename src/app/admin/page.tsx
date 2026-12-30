@@ -1,726 +1,517 @@
 "use client";
 
-import React, { useEffect, useState } from "react";
-import { PasswordInput } from "@/components/PasswordInput";
+import React, { useCallback, useEffect, useState } from "react";
 import Link from "next/link";
-import { useRouter } from "next/navigation";
 import {
-  ShieldCheck,
-  Search,
+  Activity,
+  AlertTriangle,
+  ArrowRight,
+  Building2,
+  ClipboardCheck,
+  HeartPulse,
+  ReceiptIndianRupee,
   RefreshCw,
-  CheckCircle2,
-  Clock,
-  MessageSquare,
-  Trash2,
+  ShoppingBag,
+  Store,
+  TrendingDown,
   Users,
-  Inbox,
-  ArrowLeft,
-  IndianRupee,
-  Ban,
-  Unlock,
-  LogOut,
-  Lock,
-  ExternalLink,
+  Wallet,
 } from "lucide-react";
-import { useDineos } from "@/lib/store";
-import { TimeAgo } from "@/components/TimeAgo";
-import type { QueryStatus, SupportQuery } from "@/app/api/queries/route";
-import type { AdminTenantRecord } from "@/lib/tenantAdminStore";
+import { useAdmin } from "@/components/admin/AdminContext";
+import {
+  ChartCard,
+  DateRangeSelector,
+  ErrorState,
+  KpiCard,
+  LoadingSkeleton,
+  PageHeader,
+  StatusBadge,
+  formatDateTime,
+  formatMoney,
+} from "@/components/admin/AdminPrimitives";
+import {
+  SimpleAreaChart,
+  SimpleBarChart,
+  SimpleDonutChart,
+  SimpleLineChart,
+} from "@/components/admin/AdminCharts";
 
-const ADMIN_SESSION_KEY = "findine_admin_authenticated";
-
-interface EnrichedAdminTenant extends AdminTenantRecord {
-  branches_count?: number;
-  menu_items_count?: number;
-  tables_count?: number;
-  customers_count?: number;
-  live_orders_count?: number;
-  upi_vpa?: string;
-  upi_enabled?: boolean;
+interface OverviewResponse {
+  ok: boolean;
+  generated_at: string;
+  range: { label: string };
+  kpis: {
+    total_restaurants: number;
+    active_restaurants: number;
+    inactive_restaurants: number;
+    suspended_restaurants: number;
+    pending_applications: number;
+    total_outlets: number;
+    orders_today: number;
+    orders_this_month: number;
+    orders_in_range: number;
+    lifetime_orders: number;
+    revenue_today: number;
+    revenue_this_month: number;
+    revenue_in_range: number;
+    revenue_lifetime: number;
+    active_customers: number;
+    monthly_active_restaurants: number;
+    churn_rate: number;
+    outstanding_platform_charges: number;
+    api_health: string;
+    db_latency_ms: number;
+    fee_rate_inr: number;
+  };
+  charts: {
+    revenue_over_time: { date: string; revenue: number; orders: number }[];
+    registration_growth: { date: string; registrations: number }[];
+    monthly_active_restaurants: { month: string; restaurants: number }[];
+    revenue_by_city: { city: string; revenue: number; orders: number; restaurants: number }[];
+    orders_by_channel: { channel: string; count: number }[];
+    feature_usage: { key: string; name: string; restaurants: number; adoptionPct: number }[];
+  };
+  top_restaurants: {
+    id: string;
+    tenant_code: string;
+    restaurant_name: string;
+    city?: string;
+    billable_orders_count: number;
+    platform_revenue: number;
+    account_status: string;
+  }[];
+  recent_restaurants: {
+    id: string;
+    tenant_code: string;
+    restaurant_name: string;
+    owner_name: string;
+    city?: string;
+    created_at: string;
+    account_status: string;
+  }[];
+  recent_transactions: {
+    id: string;
+    order_ref: string;
+    merchant_name: string;
+    amount: number;
+    status: string;
+    created_at: string;
+  }[];
+  live_activity: {
+    id: string;
+    kind: string;
+    severity: string;
+    title: string;
+    subtitle: string;
+    timestamp: string;
+  }[];
+  alerts: {
+    id: string;
+    severity: string;
+    title: string;
+    message: string;
+    href: string;
+  }[];
+  health: {
+    database: { status: string; latency_ms: number };
+    sms: { status: string; provider: string };
+    email: { status: string };
+    payments: { connected_merchants: number };
+  };
 }
 
-export default function AdminPanelPage() {
-  const router = useRouter();
-  const { org, outlets, orders, outstandingPlatformFee, switchWorkspace } = useDineos();
-
-  const [authed, setAuthed] = useState(false);
-  const [authEmail, setAuthEmail] = useState("");
-  const [authPass, setAuthPass] = useState("");
-  const [authError, setAuthError] = useState("");
-  const [authLoading, setAuthLoading] = useState(false);
-
-  const [queries, setQueries] = useState<SupportQuery[]>([]);
-  const [tenants, setTenants] = useState<EnrichedAdminTenant[]>([]);
+export default function AdminOverviewPage() {
+  const { rangeQuery, toast } = useAdmin();
+  const [data, setData] = useState<OverviewResponse | null>(null);
   const [loading, setLoading] = useState(true);
-  const [tab, setTab] = useState<"queries" | "users" | "income">("queries");
-  const [statusFilter, setStatusFilter] = useState<"all" | QueryStatus>("all");
-  const [search, setSearch] = useState("");
-  const [replyDraft, setReplyDraft] = useState<Record<string, string>>({});
+  const [error, setError] = useState("");
 
-  useEffect(() => {
-    try {
-      localStorage.removeItem(ADMIN_SESSION_KEY);
-      localStorage.removeItem("findine_admin_impersonate");
-    } catch {
-      // ignore
-    }
-    fetch("/api/admin/auth", { method: "DELETE" }).catch(() => {});
-  }, []);
-
-  const loadAllData = async () => {
-    setLoading(true);
-    try {
-      const [qRes, tRes] = await Promise.all([
-        fetch("/api/queries", { cache: "no-store" }),
-        fetch("/api/admin/tenants", { cache: "no-store" }),
-      ]);
-      const qData = qRes.ok ? await qRes.json().catch(() => null) : null;
-      const tData = tRes.ok ? await tRes.json().catch(() => null) : null;
-      if (Array.isArray(qData?.queries)) setQueries(qData.queries);
-      if (Array.isArray(tData?.tenants)) setTenants(tData.tenants);
-    } catch {
-      // ignore
-    } finally {
-      setLoading(false);
-    }
-  };
-
-  useEffect(() => {
-    if (!authed) return;
-    let cancelled = false;
-    Promise.all([
-      fetch("/api/queries", { cache: "no-store" }).then((r) => (r.ok ? r.json().catch(() => null) : null)),
-      fetch("/api/admin/tenants", { cache: "no-store" }).then((r) => (r.ok ? r.json().catch(() => null) : null)),
-    ])
-      .then(([qData, tData]) => {
-        if (cancelled) return;
-        if (Array.isArray(qData?.queries)) setQueries(qData.queries);
-        if (Array.isArray(tData?.tenants)) setTenants(tData.tenants);
-      })
-      .catch(() => {})
-      .finally(() => {
-        if (!cancelled) setLoading(false);
-      });
-    return () => {
-      cancelled = true;
-    };
-  }, [authed]);
-
-  const handleAdminLogin = async (e: React.FormEvent) => {
-    e.preventDefault();
-    setAuthError("");
-    setAuthLoading(true);
-    try {
-      const res = await fetch("/api/admin/auth", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ email: authEmail.trim(), password: authPass }),
-      });
-      const data = await res.json().catch(() => null);
-      if (!res.ok || !data?.ok) {
-        setAuthError(data?.error || "Invalid admin credentials.");
-      } else {
-        setLoading(true);
-        setAuthed(true);
-        setAuthPass("");
-        try {
-          localStorage.setItem(ADMIN_SESSION_KEY, "1");
-        } catch {
-          // ignore
+  const load = useCallback(
+    async (force = false) => {
+      setError("");
+      try {
+        const res = await fetch(
+          `/api/admin/overview?${rangeQuery}${force ? "&refresh=1" : ""}`,
+          { cache: "no-store" }
+        );
+        const json = await res.json().catch(() => null);
+        if (!res.ok || !json?.ok) {
+          setError(json?.error || "Failed to load overview metrics.");
+          return;
         }
+        setData(json as OverviewResponse);
+        if (force) toast("Dashboard metrics refreshed", "success");
+      } catch {
+        setError("Network error loading overview.");
+      } finally {
+        setLoading(false);
       }
-    } catch {
-      setAuthError("Network error during admin sign-in.");
-    } finally {
-      setAuthLoading(false);
-    }
-  };
+    },
+    [rangeQuery, toast]
+  );
 
-  const handleAdminLogout = () => {
-    setAuthed(false);
-    try {
-      localStorage.removeItem(ADMIN_SESSION_KEY);
-      localStorage.removeItem("findine_admin_impersonate");
-    } catch {
-      // ignore
-    }
-    fetch("/api/admin/auth", { method: "DELETE" }).catch(() => {});
-  };
+  useEffect(() => {
+    const t = setTimeout(() => {
+      setLoading(true);
+      void load(false);
+    }, 0);
+    return () => clearTimeout(t);
+  }, [load]);
 
-  const updateQuery = async (id: string, patch: { status?: QueryStatus; admin_reply?: string }) => {
-    try {
-      const res = await fetch("/api/queries", {
-        method: "PATCH",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ id, ...patch }),
-      });
-      const data = await res.json();
-      if (data?.ok && data?.query) {
-        setQueries((prev) => prev.map((q) => (q.id === id ? data.query : q)));
-      }
-    } catch {
-      // ignore
-    }
-  };
-
-  const deleteQuery = async (id: string) => {
-    try {
-      await fetch(`/api/queries?id=${encodeURIComponent(id)}`, { method: "DELETE" });
-      setQueries((prev) => prev.filter((q) => q.id !== id));
-    } catch {
-      // ignore
-    }
-  };
-
-  const toggleBlockTenant = async (tenant: AdminTenantRecord) => {
-    try {
-      const res = await fetch("/api/admin/tenants", {
-        method: "PATCH",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ id: tenant.id, blocked: !tenant.blocked }),
-      });
-      const data = await res.json();
-      if (data?.ok && data?.tenant) {
-        setTenants((prev) => prev.map((t) => (t.id === tenant.id ? data.tenant : t)));
-      }
-    } catch {
-      // ignore
-    }
-  };
-
-  const markTenantSettled = async (tenant: AdminTenantRecord) => {
-    try {
-      const res = await fetch("/api/admin/tenants", {
-        method: "PATCH",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ id: tenant.id, markSettled: true }),
-      });
-      const data = await res.json();
-      if (data?.ok && data?.tenant) {
-        setTenants((prev) => prev.map((t) => (t.id === tenant.id ? data.tenant : t)));
-      }
-    } catch {
-      // ignore
-    }
-  };
-
-  // ADMIN LOGIN GATE
-  if (!authed) {
+  if (loading) {
     return (
-      <div className="min-h-screen bg-[#f5f6f2] text-[#202a24] flex items-center justify-center p-4">
-        <div className="w-full max-w-md rounded-3xl bg-white border border-[#e3e7df] p-8 space-y-5 shadow-xl">
-          <div className="flex items-center gap-3">
-            <div className="w-10 h-10 rounded-xl bg-[#176B50] text-white flex items-center justify-center">
-              <Lock className="w-5 h-5" />
-            </div>
-            <div>
-              <h1 className="text-lg font-bold text-[#24342a]">Findine Admin Login</h1>
-              <p className="text-xs text-[#6f7b72]">
-                Sign in with administrator credentials
-              </p>
-            </div>
-          </div>
-
-          {authError && (
-            <div className="p-3 rounded-xl bg-red-50 border border-red-200 text-xs text-red-700 font-semibold">
-              {authError}
-            </div>
-          )}
-
-          <form onSubmit={handleAdminLogin} className="space-y-3">
-            <div>
-              <label htmlFor="admin-email" className="block text-[10px] font-bold uppercase text-[#6f7b72] mb-1">
-                Admin Email
-              </label>
-              <input
-                id="admin-email"
-                name="email"
-                type="email"
-                autoComplete="email"
-                required
-                value={authEmail}
-                onChange={(e) => setAuthEmail(e.target.value)}
-                placeholder="Email"
-                className="w-full rounded-xl bg-[#f8f9f5] border border-[#e3e7df] px-3.5 py-2.5 text-sm"
-              />
-            </div>
-            <div>
-              <label htmlFor="admin-password" className="block text-[10px] font-bold uppercase text-[#6f7b72] mb-1">
-                Password
-              </label>
-              <PasswordInput
-                id="admin-password"
-                name="password"
-                autoComplete="current-password"
-                required
-                value={authPass}
-                onChange={(e) => setAuthPass(e.target.value)}
-                placeholder="Password"
-                className="w-full rounded-xl bg-[#f8f9f5] border border-[#e3e7df] px-3.5 py-2.5 text-sm"
-              />
-            </div>
-            <button
-              type="submit"
-              disabled={authLoading}
-              className="w-full py-3 rounded-xl bg-[#176B50] text-white text-sm font-bold hover:bg-[#115E43] transition disabled:opacity-50"
-            >
-              {authLoading ? "Verifying..." : "Sign In to Admin Panel"}
-            </button>
-          </form>
-
-          <div className="text-center pt-2 border-t border-[#e9ede7]">
-            <Link href="/" className="text-xs font-semibold text-[#176B50] hover:underline">
-              ← Back to Findine Website
-            </Link>
-          </div>
-        </div>
+      <div>
+        <PageHeader title="Platform Overview" description="Loading real-time metrics..." />
+        <LoadingSkeleton rows={6} />
       </div>
     );
   }
 
-  const filteredQueries = queries.filter((q) => {
-    if (statusFilter !== "all" && q.status !== statusFilter) return false;
-    if (!search.trim()) return true;
-    const s = search.toLowerCase();
+  if (error || !data) {
     return (
-      q.name.toLowerCase().includes(s) ||
-      q.email.toLowerCase().includes(s) ||
-      (q.restaurant || "").toLowerCase().includes(s) ||
-      q.subject.toLowerCase().includes(s) ||
-      q.message.toLowerCase().includes(s)
+      <div>
+        <PageHeader title="Platform Overview" />
+        <ErrorState message={error || "No data"} onRetry={() => load(true)} />
+      </div>
     );
-  });
+  }
 
-  const filteredTenants = tenants.filter((t) => {
-    if (!search.trim()) return true;
-    const s = search.toLowerCase();
-    return (
-      t.restaurant_name.toLowerCase().includes(s) ||
-      t.owner_name.toLowerCase().includes(s) ||
-      t.email.toLowerCase().includes(s) ||
-      t.tenant_code.toLowerCase().includes(s)
-    );
-  });
-
-  const totalCollectedIncome = tenants.reduce((s, t) => s + t.settled_income, 0);
-  const totalPendingPayments = tenants.reduce((s, t) => s + t.pending_payment, 0);
-  const blockedCount = tenants.filter((t) => t.blocked).length;
-  const openQueriesCount = queries.filter((q) => q.status === "open").length;
+  const { kpis, charts } = data;
 
   return (
-    <div className="min-h-screen bg-[#f5f6f2] text-[#202a24]">
-      {/* Top Bar */}
-      <header className="bg-white border-b border-[#e9ede6] px-6 py-4 sticky top-0 z-30">
-        <div className="max-w-6xl mx-auto flex flex-wrap items-center justify-between gap-4">
-          <div className="flex items-center gap-3">
-            <div className="w-9 h-9 rounded-xl bg-[#176B50] text-white flex items-center justify-center">
-              <ShieldCheck className="w-5 h-5" />
-            </div>
-            <div>
-              <h1 className="text-base font-bold text-[#24342a]">
-                Findine Admin Panel
-              </h1>
-              <p className="text-[11px] text-[#6f7b72]">
-                Signed in as sasanwebcrypto@gmail.com • Queries, Users, Income &amp; Pending Payments
-              </p>
-            </div>
-          </div>
-
-          <div className="flex items-center gap-2">
+    <div className="space-y-6">
+      <PageHeader
+        title="Platform Overview"
+        description={`Live intelligence across all Findine restaurants · ₹0/month + ₹${kpis.fee_rate_inr}/eligible order`}
+        actions={
+          <>
+            <DateRangeSelector />
             <button
-              onClick={loadAllData}
-              className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg bg-white border border-[#e3e7df] text-xs font-semibold text-[#24342a] hover:bg-[#f7faf7]"
+              type="button"
+              onClick={() => load(true)}
+              className="inline-flex items-center gap-1.5 h-8 px-3 rounded-lg bg-white border border-[#E7ECE8] text-xs font-medium text-[#17211D] hover:bg-[#F7F9F8]"
             >
-              <RefreshCw className={`w-3.5 h-3.5 ${loading ? "animate-spin" : ""}`} />
-              Refresh
+              <RefreshCw className="w-3.5 h-3.5" /> Refresh
             </button>
+            <a
+              href="/api/admin/export?type=billing"
+              className="inline-flex items-center gap-1.5 h-8 px-3 rounded-lg bg-[#176B50] text-white text-xs font-semibold hover:bg-[#124B3B]"
+            >
+              Export Ledger
+            </a>
+          </>
+        }
+      />
+
+      {/* Important Alerts */}
+      {data.alerts.length > 0 && (
+        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-3">
+          {data.alerts.map((al) => (
             <Link
-              href="/dashboard"
-              className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg bg-[#176B50] text-white text-xs font-semibold hover:bg-[#115E43]"
-            >
-              <ArrowLeft className="w-3.5 h-3.5" /> Restaurant Dashboard
-            </Link>
-            <button
-              onClick={handleAdminLogout}
-              className="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg bg-white border border-[#e3e7df] text-xs font-semibold text-[#6f7b72] hover:text-red-600"
-            >
-              <LogOut className="w-3.5 h-3.5" /> Logout
-            </button>
-          </div>
-        </div>
-      </header>
-
-      <main className="max-w-6xl mx-auto px-4 sm:px-6 py-8 space-y-6">
-        {/* KPI Row */}
-        <div className="grid grid-cols-2 md:grid-cols-5 gap-4">
-          <div className="rounded-2xl bg-white border border-[#e9ede6] p-4">
-            <div className="text-[10px] font-bold uppercase tracking-wider text-[#176B50]">
-              Collected Income
-            </div>
-            <div className="text-2xl font-bold text-[#176B50] mt-1">
-              ₹{totalCollectedIncome.toFixed(2)}
-            </div>
-          </div>
-          <div className="rounded-2xl bg-white border border-[#e9ede6] p-4">
-            <div className="text-[10px] font-bold uppercase tracking-wider text-red-600">
-              Pending Payments
-            </div>
-            <div className="text-2xl font-bold text-red-600 mt-1">
-              ₹{totalPendingPayments.toFixed(2)}
-            </div>
-          </div>
-          <div className="rounded-2xl bg-white border border-[#e9ede6] p-4">
-            <div className="text-[10px] font-bold uppercase tracking-wider text-[#6f7b72]">
-              Total Restaurants
-            </div>
-            <div className="text-2xl font-bold text-[#24342a] mt-1">{tenants.length}</div>
-          </div>
-          <div className="rounded-2xl bg-white border border-[#e9ede6] p-4">
-            <div className="text-[10px] font-bold uppercase tracking-wider text-amber-700">
-              Blocked Users
-            </div>
-            <div className="text-2xl font-bold text-amber-600 mt-1">{blockedCount}</div>
-          </div>
-          <div className="rounded-2xl bg-white border border-[#e9ede6] p-4">
-            <div className="text-[10px] font-bold uppercase tracking-wider text-[#6f7b72]">
-              Open Queries
-            </div>
-            <div className="text-2xl font-bold text-[#24342a] mt-1">{openQueriesCount}</div>
-          </div>
-        </div>
-
-        {/* Section Tabs & Search */}
-        <div className="flex flex-wrap items-center justify-between gap-3">
-          <div className="flex flex-wrap items-center gap-2">
-            <button
-              onClick={() => setTab("queries")}
-              className={`inline-flex items-center gap-1.5 px-4 py-2 rounded-full text-xs font-bold border transition ${
-                tab === "queries"
-                  ? "bg-[#176B50] border-[#176B50] text-white"
-                  : "bg-white border-[#e3e7df] text-[#4a594e]"
+              key={al.id}
+              href={al.href}
+              className={`rounded-xl border p-3.5 bg-white flex items-start gap-3 hover:shadow-sm transition ${
+                al.severity === "critical"
+                  ? "border-[#DC4C4C]/35"
+                  : al.severity === "warning"
+                  ? "border-[#E9A23B]/40"
+                  : "border-[#E7ECE8]"
               }`}
             >
-              <Inbox className="w-3.5 h-3.5" /> All Queries ({queries.length})
-            </button>
-            <button
-              onClick={() => setTab("users")}
-              className={`inline-flex items-center gap-1.5 px-4 py-2 rounded-full text-xs font-bold border transition ${
-                tab === "users"
-                  ? "bg-[#176B50] border-[#176B50] text-white"
-                  : "bg-white border-[#e3e7df] text-[#4a594e]"
-              }`}
-            >
-              <Users className="w-3.5 h-3.5" /> Users &amp; Block Control ({tenants.length})
-            </button>
-            <button
-              onClick={() => setTab("income")}
-              className={`inline-flex items-center gap-1.5 px-4 py-2 rounded-full text-xs font-bold border transition ${
-                tab === "income"
-                  ? "bg-[#176B50] border-[#176B50] text-white"
-                  : "bg-white border-[#e3e7df] text-[#4a594e]"
-              }`}
-            >
-              <IndianRupee className="w-3.5 h-3.5" /> Income &amp; Pending Payments
-            </button>
-          </div>
-
-          <div className="flex flex-wrap items-center gap-2">
-            <div className="relative">
-              <Search className="w-3.5 h-3.5 text-[#8a948c] absolute left-3 top-1/2 -translate-y-1/2" />
-              <input
-                value={search}
-                onChange={(e) => setSearch(e.target.value)}
-                placeholder="Search queries, restaurants, emails..."
-                className="pl-8 pr-3 py-1.5 rounded-lg bg-white border border-[#e3e7df] text-xs w-64"
+              <AlertTriangle
+                className={`w-4 h-4 shrink-0 mt-0.5 ${
+                  al.severity === "critical"
+                    ? "text-[#DC4C4C]"
+                    : al.severity === "warning"
+                    ? "text-[#E9A23B]"
+                    : "text-[#176B50]"
+                }`}
               />
-            </div>
-
-            {tab === "queries" &&
-              (["all", "open", "in_progress", "resolved"] as const).map((st) => (
-                <button
-                  key={st}
-                  onClick={() => setStatusFilter(st)}
-                  className={`px-3 py-1.5 rounded-lg text-[11px] font-semibold border capitalize ${
-                    statusFilter === st
-                      ? "bg-[#24342a] border-[#24342a] text-white"
-                      : "bg-white border-[#e3e7df] text-[#4a594e]"
-                  }`}
-                >
-                  {st.replace("_", " ")}
-                </button>
-              ))}
-          </div>
-        </div>
-
-        {/* TAB 1: ALL QUERIES */}
-        {tab === "queries" && (
-          <div className="space-y-3">
-            {filteredQueries.length === 0 ? (
-              <div className="rounded-2xl bg-white border border-[#e9ede6] p-10 text-center text-xs text-[#6f7b72]">
-                No queries match your filter.
+              <div className="min-w-0 flex-1">
+                <div className="text-xs font-semibold text-[#17211D]">{al.title}</div>
+                <div className="text-[11px] text-[#748078] mt-0.5">{al.message}</div>
               </div>
-            ) : (
-              filteredQueries.map((q) => (
-                <div
-                  key={q.id}
-                  className="rounded-2xl bg-white border border-[#e9ede6] p-5 space-y-3 shadow-xs"
-                >
-                  <div className="flex flex-wrap items-start justify-between gap-3">
-                    <div>
-                      <div className="flex flex-wrap items-center gap-2">
-                        <span className="text-sm font-bold text-[#24342a]">{q.subject}</span>
-                        <span
-                          className={`px-2.5 py-0.5 rounded-full text-[10px] font-bold uppercase ${
-                            q.status === "resolved"
-                              ? "bg-[#edf6ef] text-[#176B50]"
-                              : q.status === "in_progress"
-                              ? "bg-blue-50 text-blue-700"
-                              : "bg-amber-50 text-amber-700"
-                          }`}
-                        >
-                          {q.status.replace("_", " ")}
-                        </span>
-                      </div>
-                      <div className="text-xs text-[#6f7b72] mt-1 flex flex-wrap items-center gap-2">
-                        <strong className="text-[#24342a]">{q.name}</strong>
-                        {q.restaurant && <span>• {q.restaurant}</span>}
-                        <span>• {q.email}</span>
-                        {q.phone && <span>• {q.phone}</span>}
-                      </div>
-                    </div>
+              <ArrowRight className="w-3.5 h-3.5 text-[#748078] shrink-0 mt-0.5" />
+            </Link>
+          ))}
+        </div>
+      )}
 
-                    <div className="flex items-center gap-2">
-                      <span className="text-[11px] text-[#8a948c] inline-flex items-center gap-1">
-                        <Clock className="w-3 h-3" /> <TimeAgo iso={q.created_at} />
-                      </span>
-                      <button
-                        onClick={() => deleteQuery(q.id)}
-                        className="p-1.5 rounded-lg text-red-500 hover:bg-red-50"
-                        title="Delete query"
-                      >
-                        <Trash2 className="w-3.5 h-3.5" />
-                      </button>
+      {/* 16 Core KPI Cards */}
+      <div className="grid grid-cols-2 md:grid-cols-4 gap-3">
+        <KpiCard label="Total Restaurants" value={kpis.total_restaurants} icon={Building2} />
+        <KpiCard label="Active Restaurants" value={kpis.active_restaurants} tone="success" icon={Building2} />
+        <KpiCard label="Inactive Restaurants" value={kpis.inactive_restaurants} tone="warning" icon={Building2} />
+        <KpiCard label="Pending Applications" value={kpis.pending_applications} tone={kpis.pending_applications > 0 ? "warning" : "default"} icon={ClipboardCheck} />
+
+        <KpiCard label="Total Outlets" value={kpis.total_outlets} icon={Store} />
+        <KpiCard label="Orders Today" value={kpis.orders_today} icon={ShoppingBag} />
+        <KpiCard label="Orders This Month" value={kpis.orders_this_month} icon={ShoppingBag} />
+        <KpiCard label="Lifetime Orders" value={kpis.lifetime_orders} icon={ShoppingBag} />
+
+        <KpiCard label="Today's Platform Revenue" value={formatMoney(kpis.revenue_today)} tone="brand" icon={ReceiptIndianRupee} hint={`₹${kpis.fee_rate_inr}/eligible order`} />
+        <KpiCard label="Monthly Platform Revenue" value={formatMoney(kpis.revenue_this_month)} tone="brand" icon={ReceiptIndianRupee} />
+        <KpiCard label="Lifetime Platform Revenue" value={formatMoney(kpis.revenue_lifetime)} tone="success" icon={ReceiptIndianRupee} />
+        <KpiCard label="Outstanding Charges" value={formatMoney(kpis.outstanding_platform_charges)} tone={kpis.outstanding_platform_charges > 0 ? "error" : "default"} icon={Wallet} />
+
+        <KpiCard label="Active Customers" value={kpis.active_customers} icon={Users} />
+        <KpiCard label="Monthly Active Restaurants" value={kpis.monthly_active_restaurants} icon={Activity} />
+        <KpiCard label="Restaurant Churn Rate" value={`${kpis.churn_rate}%`} tone={kpis.churn_rate > 15 ? "error" : "default"} icon={TrendingDown} />
+        <KpiCard
+          label="API & Database Health"
+          value={kpis.api_health}
+          tone={kpis.api_health === "Healthy" ? "success" : "error"}
+          icon={HeartPulse}
+          hint={`DB ping: ${kpis.db_latency_ms}ms`}
+        />
+      </div>
+
+      {/* Primary Charts */}
+      <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
+        <ChartCard
+          title="Platform Revenue Over Time"
+          subtitle={`Eligible billable orders × ₹${kpis.fee_rate_inr} (${data.range.label})`}
+        >
+          <SimpleAreaChart
+            data={charts.revenue_over_time as unknown as Record<string, unknown>[]}
+            xKey="date"
+            yKey="revenue"
+            label="Revenue"
+            valuePrefix="₹"
+          />
+        </ChartCard>
+
+        <ChartCard
+          title="Daily Order Volume"
+          subtitle={`Orders processed across POS & QR (${data.range.label})`}
+        >
+          <SimpleBarChart
+            data={charts.revenue_over_time as unknown as Record<string, unknown>[]}
+            xKey="date"
+            yKey="orders"
+            label="Orders"
+            color="#124B3B"
+          />
+        </ChartCard>
+
+        <ChartCard
+          title="Restaurant Registration Growth"
+          subtitle={`New restaurant signups (${data.range.label})`}
+        >
+          <SimpleLineChart
+            data={charts.registration_growth as unknown as Record<string, unknown>[]}
+            xKey="date"
+            yKey="registrations"
+            label="Registrations"
+          />
+        </ChartCard>
+
+        <ChartCard
+          title="Monthly Active Restaurants"
+          subtitle="Distinct restaurants with orders each month"
+        >
+          <SimpleBarChart
+            data={charts.monthly_active_restaurants as unknown as Record<string, unknown>[]}
+            xKey="month"
+            yKey="restaurants"
+            label="Active Restaurants"
+            color="#2C8A6A"
+          />
+        </ChartCard>
+
+        <ChartCard
+          title="Revenue by City"
+          subtitle="Platform fee revenue per city"
+        >
+          <SimpleBarChart
+            data={charts.revenue_by_city as unknown as Record<string, unknown>[]}
+            xKey="city"
+            yKey="revenue"
+            label="Revenue"
+            valuePrefix="₹"
+            horizontal
+          />
+        </ChartCard>
+
+        <ChartCard
+          title="Orders by Ordering Channel"
+          subtitle="POS vs QR vs Waiter vs Online"
+        >
+          <SimpleDonutChart
+            data={charts.orders_by_channel as unknown as Record<string, unknown>[]}
+            nameKey="channel"
+            valueKey="count"
+          />
+        </ChartCard>
+      </div>
+
+      {/* Feature Usage Chart */}
+      <ChartCard
+        title="Platform Feature Usage & Adoption"
+        subtitle="Restaurants actively using each Findine capability"
+        action={
+          <Link href="/admin/features" className="text-xs font-medium text-[#176B50] hover:underline">
+            View details →
+          </Link>
+        }
+      >
+        <SimpleBarChart
+          data={charts.feature_usage as unknown as Record<string, unknown>[]}
+          xKey="name"
+          yKey="restaurants"
+          label="Restaurants"
+          color="#176B50"
+        />
+      </ChartCard>
+
+      {/* Lists Grid */}
+      <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
+        <div className="rounded-xl bg-white border border-[#E7ECE8] overflow-hidden">
+          <div className="px-4 py-3 border-b border-[#E7ECE8] flex items-center justify-between">
+            <h3 className="text-sm font-semibold text-[#17211D]">Top-Performing Restaurants</h3>
+            <Link href="/admin/restaurants" className="text-xs font-medium text-[#176B50] hover:underline">
+              View all →
+            </Link>
+          </div>
+          <div className="divide-y divide-[#EEF2EF]">
+            {data.top_restaurants.length === 0 ? (
+              <div className="p-6 text-center text-xs text-[#748078]">No restaurants yet.</div>
+            ) : (
+              data.top_restaurants.map((r) => (
+                <Link
+                  key={r.id}
+                  href={`/admin/restaurants/${encodeURIComponent(r.tenant_code)}`}
+                  className="px-4 py-3 flex items-center justify-between hover:bg-[#F7F9F8] transition text-xs"
+                >
+                  <div className="min-w-0">
+                    <div className="font-semibold text-[#17211D] truncate">{r.restaurant_name}</div>
+                    <div className="text-[11px] text-[#748078]">
+                      {r.tenant_code} · {r.city || "India"}
                     </div>
                   </div>
-
-                  <p className="text-xs text-[#4a594e] bg-[#f8f9f5] border border-[#e9ede7] rounded-xl p-3.5 leading-relaxed">
-                    {q.message}
-                  </p>
-
-                  {q.admin_reply && (
-                    <div className="p-3 rounded-xl bg-[#edf6ef] border border-[#dce9df] text-xs text-[#176B50]">
-                      <strong>Admin Note / Reply:</strong> {q.admin_reply}
+                  <div className="text-right shrink-0">
+                    <div className="font-semibold text-[#176B50] tabular-nums">
+                      {formatMoney(r.platform_revenue)}
                     </div>
-                  )}
-
-                  <div className="flex flex-wrap items-center justify-between gap-2 pt-1">
-                    <div className="flex-1 min-w-[220px] flex gap-2">
-                      <input
-                        value={replyDraft[q.id] ?? ""}
-                        onChange={(e) =>
-                          setReplyDraft((p) => ({ ...p, [q.id]: e.target.value }))
-                        }
-                        placeholder="Add admin reply or resolution note..."
-                        className="flex-1 rounded-lg bg-[#f8f9f5] border border-[#e9ede7] px-3 py-1.5 text-xs"
-                      />
-                      <button
-                        onClick={() => {
-                          const txt = replyDraft[q.id]?.trim();
-                          if (!txt) return;
-                          updateQuery(q.id, { admin_reply: txt, status: "resolved" });
-                          setReplyDraft((p) => ({ ...p, [q.id]: "" }));
-                        }}
-                        className="inline-flex items-center gap-1 px-3 py-1.5 rounded-lg bg-[#176B50] text-white text-xs font-semibold"
-                      >
-                        <MessageSquare className="w-3 h-3" /> Save &amp; Resolve
-                      </button>
+                    <div className="text-[10px] text-[#748078] tabular-nums">
+                      {r.billable_orders_count} billable orders
                     </div>
+                  </div>
+                </Link>
+              ))
+            )}
+          </div>
+        </div>
 
-                    <div className="flex items-center gap-1.5">
-                      {q.status !== "in_progress" && (
-                        <button
-                          onClick={() => updateQuery(q.id, { status: "in_progress" })}
-                          className="px-3 py-1.5 rounded-lg bg-blue-50 text-blue-700 text-[11px] font-semibold"
-                        >
-                          Mark In Progress
-                        </button>
-                      )}
-                      {q.status !== "resolved" && (
-                        <button
-                          onClick={() => updateQuery(q.id, { status: "resolved" })}
-                          className="inline-flex items-center gap-1 px-3 py-1.5 rounded-lg bg-[#edf6ef] text-[#176B50] text-[11px] font-semibold"
-                        >
-                          <CheckCircle2 className="w-3 h-3" /> Resolve
-                        </button>
-                      )}
+        <div className="rounded-xl bg-white border border-[#E7ECE8] overflow-hidden">
+          <div className="px-4 py-3 border-b border-[#E7ECE8] flex items-center justify-between">
+            <h3 className="text-sm font-semibold text-[#17211D]">Recently Registered</h3>
+            <Link href="/admin/restaurants" className="text-xs font-medium text-[#176B50] hover:underline">
+              Manage →
+            </Link>
+          </div>
+          <div className="divide-y divide-[#EEF2EF]">
+            {data.recent_restaurants.length === 0 ? (
+              <div className="p-6 text-center text-xs text-[#748078]">No registrations yet.</div>
+            ) : (
+              data.recent_restaurants.map((r) => (
+                <Link
+                  key={r.id}
+                  href={`/admin/restaurants/${encodeURIComponent(r.tenant_code)}`}
+                  className="px-4 py-3 flex items-center justify-between gap-2 hover:bg-[#F7F9F8] transition text-xs"
+                >
+                  <div className="min-w-0">
+                    <div className="font-semibold text-[#17211D] truncate">{r.restaurant_name}</div>
+                    <div className="text-[11px] text-[#748078] truncate">
+                      {r.owner_name} · {formatDateTime(r.created_at)}
                     </div>
+                  </div>
+                  <StatusBadge status={r.account_status} />
+                </Link>
+              ))
+            )}
+          </div>
+        </div>
+
+        <div className="rounded-xl bg-white border border-[#E7ECE8] overflow-hidden">
+          <div className="px-4 py-3 border-b border-[#E7ECE8] flex items-center justify-between">
+            <h3 className="text-sm font-semibold text-[#17211D]">Recent UPI Transactions</h3>
+            <Link href="/admin/payments" className="text-xs font-medium text-[#176B50] hover:underline">
+              Monitor →
+            </Link>
+          </div>
+          <div className="divide-y divide-[#EEF2EF]">
+            {data.recent_transactions.length === 0 ? (
+              <div className="p-6 text-center text-xs text-[#748078]">No payment transactions yet.</div>
+            ) : (
+              data.recent_transactions.map((tx) => (
+                <div key={tx.id} className="px-4 py-3 flex items-center justify-between text-xs">
+                  <div>
+                    <div className="font-semibold text-[#17211D] font-mono">{tx.order_ref}</div>
+                    <div className="text-[11px] text-[#748078]">{tx.merchant_name}</div>
+                  </div>
+                  <div className="text-right">
+                    <div className="font-semibold tabular-nums">{formatMoney(tx.amount)}</div>
+                    <StatusBadge status={tx.status} />
                   </div>
                 </div>
               ))
             )}
           </div>
-        )}
+        </div>
 
-        {/* TAB 2: USERS & BLOCK CONTROL */}
-        {tab === "users" && (
-          <div className="space-y-3">
-            {filteredTenants.map((t) => (
-              <div
-                key={t.id}
-                className="rounded-2xl bg-white border border-[#e9ede6] p-5 flex flex-wrap items-center justify-between gap-4 shadow-xs"
-              >
-                <div className="space-y-1">
-                  <div className="flex flex-wrap items-center gap-2">
-                    <span className="text-sm font-bold text-[#24342a]">{t.restaurant_name}</span>
-                    <span className="px-2 py-0.5 rounded bg-[#f5f6f2] font-mono text-[10px] font-bold text-[#4a594e]">
-                      {t.tenant_code}
-                    </span>
-                    <span
-                      className={`px-2.5 py-0.5 rounded-full text-[10px] font-bold uppercase ${
-                        t.blocked
-                          ? "bg-red-50 text-red-700 border border-red-200"
-                          : "bg-[#edf6ef] text-[#176B50]"
-                      }`}
-                    >
-                      {t.blocked ? "Blocked" : "Active"}
-                    </span>
-                  </div>
-                  <div className="text-xs text-[#6f7b72] flex flex-wrap items-center gap-2">
-                    <span>Owner: <strong className="text-[#24342a]">{t.owner_name}</strong></span>
-                    <span>• {t.email}</span>
-                    {t.phone && <span>• {t.phone}</span>}
-                    {t.city && <span>• {t.city}</span>}
-                  </div>
-                  <div className="text-[11px] text-[#4a594e] flex flex-wrap items-center gap-2 pt-1">
-                    <span className="px-2 py-0.5 rounded bg-[#f5f6f2]">
-                      Branches: <strong>{t.branches_count ?? 1}</strong>
-                    </span>
-                    <span className="px-2 py-0.5 rounded bg-[#f5f6f2]">
-                      Menu: <strong>{t.menu_items_count ?? 0}</strong>
-                    </span>
-                    <span className="px-2 py-0.5 rounded bg-[#f5f6f2]">
-                      Tables: <strong>{t.tables_count ?? 0}</strong>
-                    </span>
-                    <span className="px-2 py-0.5 rounded bg-[#f5f6f2]">
-                      Orders: <strong>{t.live_orders_count ?? t.total_orders}</strong>
-                    </span>
-                    <span className="px-2 py-0.5 rounded bg-[#f5f6f2]">
-                      Customers: <strong>{t.customers_count ?? 0}</strong>
-                    </span>
-                    {t.upi_enabled && (
-                      <span className="px-2 py-0.5 rounded bg-[#eaf3ec] text-[#176B50] font-semibold">
-                        YouPI-PG: {t.upi_vpa}
-                      </span>
-                    )}
-                  </div>
-                </div>
-
-                <div className="flex items-center gap-2">
-                  <button
-                    onClick={async () => {
-                      await switchWorkspace({
-                        org_id: t.id,
-                        tenant_code: t.tenant_code,
-                        name: t.restaurant_name,
-                        email: t.email,
-                        phone: t.phone,
-                        city: t.city,
-                      });
-                      router.push(
-                        `/dashboard?code=${encodeURIComponent(
-                          t.tenant_code
-                        )}&impersonate=${encodeURIComponent(t.tenant_code)}`
-                      );
-                    }}
-                    className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-[#002D23] text-white text-xs font-bold hover:bg-[#001F19] transition"
-                  >
-                    <ExternalLink className="w-3.5 h-3.5" /> Open Dashboard
-                  </button>
-                  <button
-                    onClick={() => toggleBlockTenant(t)}
-                    className={`inline-flex items-center gap-1.5 px-4 py-2 rounded-xl text-xs font-bold transition ${
-                      t.blocked
-                        ? "bg-[#176B50] text-white hover:bg-[#115E43]"
-                        : "bg-red-50 border border-red-200 text-red-600 hover:bg-red-100"
-                    }`}
-                  >
-                    {t.blocked ? (
-                      <>
-                        <Unlock className="w-3.5 h-3.5" /> Unblock User
-                      </>
-                    ) : (
-                      <>
-                        <Ban className="w-3.5 h-3.5" /> Block User
-                      </>
-                    )}
-                  </button>
-                </div>
-              </div>
-            ))}
+        <div className="rounded-xl bg-white border border-[#E7ECE8] overflow-hidden">
+          <div className="px-4 py-3 border-b border-[#E7ECE8] flex items-center justify-between">
+            <h3 className="text-sm font-semibold text-[#17211D]">Live Platform Activity</h3>
+            <Link href="/admin/live-activity" className="text-xs font-medium text-[#176B50] hover:underline">
+              Live feed →
+            </Link>
           </div>
-        )}
-
-        {/* TAB 3: INCOME & PENDING PAYMENTS */}
-        {tab === "income" && (
-          <div className="rounded-2xl bg-white border border-[#e9ede6] overflow-x-auto shadow-xs">
-            <table className="w-full text-left text-xs min-w-[720px]">
-              <thead className="bg-[#002D23] text-white">
-                <tr>
-                  <th className="px-4 py-3.5">Restaurant</th>
-                  <th className="px-4 py-3.5">Owner Email</th>
-                  <th className="px-4 py-3.5">Total Orders</th>
-                  <th className="px-4 py-3.5">Income Paid (₹1/order)</th>
-                  <th className="px-4 py-3.5">Pending Payment</th>
-                  <th className="px-4 py-3.5">Status / Action</th>
-                </tr>
-              </thead>
-              <tbody>
-                {filteredTenants.map((t) => (
-                  <tr key={t.id} className="border-t border-[#EDF1F4]">
-                    <td className="px-4 py-3.5 font-bold text-[#24342a]">
-                      {t.restaurant_name}
-                      <div className="text-[10px] font-normal text-[#6f7b72]">
-                        {t.city || "India"} • {t.tenant_code}
-                      </div>
-                    </td>
-                    <td className="px-4 py-3.5 text-[#4a594e]">{t.email}</td>
-                    <td className="px-4 py-3.5 font-semibold">{t.total_orders}</td>
-                    <td className="px-4 py-3.5 font-bold text-[#176B50]">
-                      ₹{t.settled_income.toFixed(2)}
-                    </td>
-                    <td className="px-4 py-3.5 font-bold text-red-600">
-                      ₹{t.pending_payment.toFixed(2)}
-                    </td>
-                    <td className="px-4 py-3.5">
-                      {t.pending_payment > 0 ? (
-                        <button
-                          onClick={() => markTenantSettled(t)}
-                          className="px-3 py-1.5 rounded-lg bg-[#176B50] text-white text-[11px] font-semibold hover:bg-[#115E43]"
-                        >
-                          Mark Settled
-                        </button>
-                      ) : (
-                        <span className="px-2.5 py-1 rounded-full bg-[#edf6ef] text-[#176B50] text-[10px] font-bold">
-                          All Paid ✓
-                        </span>
-                      )}
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-
-            <div className="px-4 py-3 bg-[#f8f9f5] border-t border-[#e9ede6] flex flex-wrap items-center justify-between text-xs text-[#6f7b72]">
-              <span>
-                Active Local Workspace: <strong>{org.name}</strong> ({outlets.length} outlet, {orders.length} orders, Wallet due ₹{outstandingPlatformFee.toFixed(2)})
-              </span>
-              <span>
-                Total Platform Income: <strong className="text-[#176B50]">₹{totalCollectedIncome.toFixed(2)}</strong> • Total Pending: <strong className="text-red-600">₹{totalPendingPayments.toFixed(2)}</strong>
-              </span>
-            </div>
+          <div className="divide-y divide-[#EEF2EF] max-h-72 overflow-y-auto">
+            {data.live_activity.length === 0 ? (
+              <div className="p-6 text-center text-xs text-[#748078]">No activity recorded yet.</div>
+            ) : (
+              data.live_activity.map((ev) => (
+                <div key={ev.id} className="px-4 py-2.5 flex items-start justify-between gap-2 text-xs">
+                  <div className="min-w-0">
+                    <div className="font-medium text-[#17211D] truncate">{ev.title}</div>
+                    <div className="text-[11px] text-[#748078] truncate">{ev.subtitle}</div>
+                  </div>
+                  <span className="text-[10px] text-[#748078] whitespace-nowrap shrink-0">
+                    {new Date(ev.timestamp).toLocaleTimeString("en-IN", { hour: "2-digit", minute: "2-digit" })}
+                  </span>
+                </div>
+              ))
+            )}
           </div>
-        )}
-      </main>
+        </div>
+      </div>
+
+      {/* System Health Snapshot */}
+      <div className="rounded-xl bg-white border border-[#E7ECE8] p-4 flex flex-wrap items-center justify-between gap-4">
+        <div className="flex flex-wrap items-center gap-4 text-xs">
+          <div className="flex items-center gap-2">
+            <span className="text-[#748078]">Database:</span>
+            <StatusBadge status={data.health.database.status} />
+            <span className="text-[11px] text-[#748078]">{data.health.database.latency_ms}ms</span>
+          </div>
+          <div className="flex items-center gap-2">
+            <span className="text-[#748078]">SMS:</span>
+            <StatusBadge status={data.health.sms.status} label={data.health.sms.provider} />
+          </div>
+          <div className="flex items-center gap-2">
+            <span className="text-[#748078]">Email:</span>
+            <StatusBadge status={data.health.email.status} />
+          </div>
+          <div className="flex items-center gap-2">
+            <span className="text-[#748078]">Merchant UPIs:</span>
+            <span className="font-semibold text-[#17211D]">{data.health.payments.connected_merchants}</span>
+          </div>
+        </div>
+        <Link href="/admin/system-health" className="text-xs font-medium text-[#176B50] hover:underline">
+          Open System Health →
+        </Link>
+      </div>
     </div>
   );
 }

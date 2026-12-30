@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import nodemailer from "nodemailer";
+import { maskPhone, recordSmsLog } from "@/lib/adminStore";
 
 function normalizeIndianPhone(raw: string): string {
   const trimmed = raw.trim();
@@ -45,6 +46,7 @@ export async function POST(req: NextRequest) {
     // 1. Standard Platform Fast2SMS India Gateway (Primary — single server API key for all accounts)
     const fast2Key = process.env.FAST2SMS_API_KEY;
     if (fast2Key && digits10.length === 10) {
+      const start = Date.now();
       const res = await fetch("https://www.fast2sms.com/dev/bulkV2", {
         method: "POST",
         headers: {
@@ -59,10 +61,30 @@ export async function POST(req: NextRequest) {
           numbers: digits10,
         }),
       });
+      const latencyMs = Date.now() - start;
       if (!res.ok) {
         const errText = await res.text();
+        await recordSmsLog({
+          restaurant_name: restaurantName || null,
+          recipient_role: role || "waiter",
+          phone_masked: maskPhone(formattedTo),
+          provider: "fast2sms",
+          status: "failed",
+          message_preview: message.slice(0, 140),
+          error_message: errText.slice(0, 240),
+          latency_ms: latencyMs,
+        });
         return NextResponse.json({ ok: false, error: errText }, { status: 502 });
       }
+      await recordSmsLog({
+        restaurant_name: restaurantName || null,
+        recipient_role: role || "waiter",
+        phone_masked: maskPhone(formattedTo),
+        provider: "fast2sms",
+        status: "sent",
+        message_preview: message.slice(0, 140),
+        latency_ms: latencyMs,
+      });
       return NextResponse.json({ ok: true, mode: "fast2sms", to: formattedTo, role });
     }
 
@@ -73,6 +95,7 @@ export async function POST(req: NextRequest) {
 
     if (sid && token && from) {
       const params = new URLSearchParams({ To: formattedTo, From: from, Body: message });
+      const start = Date.now();
       const res = await fetch(
         `https://api.twilio.com/2010-04-01/Accounts/${sid}/Messages.json`,
         {
@@ -84,10 +107,30 @@ export async function POST(req: NextRequest) {
           body: params.toString(),
         }
       );
+      const latencyMs = Date.now() - start;
       if (!res.ok) {
         const errText = await res.text();
+        await recordSmsLog({
+          restaurant_name: restaurantName || null,
+          recipient_role: role || "waiter",
+          phone_masked: maskPhone(formattedTo),
+          provider: "twilio",
+          status: "failed",
+          message_preview: message.slice(0, 140),
+          error_message: errText.slice(0, 240),
+          latency_ms: latencyMs,
+        });
         return NextResponse.json({ ok: false, error: errText }, { status: 502 });
       }
+      await recordSmsLog({
+        restaurant_name: restaurantName || null,
+        recipient_role: role || "waiter",
+        phone_masked: maskPhone(formattedTo),
+        provider: "twilio",
+        status: "sent",
+        message_preview: message.slice(0, 140),
+        latency_ms: latencyMs,
+      });
       return NextResponse.json({ ok: true, mode: "twilio", to: formattedTo, role });
     }
 
@@ -116,6 +159,14 @@ export async function POST(req: NextRequest) {
     }
 
     // 4. Logged fallback when neither Twilio nor Fast2SMS key is configured
+    await recordSmsLog({
+      restaurant_name: restaurantName || null,
+      recipient_role: role || "waiter",
+      phone_masked: maskPhone(formattedTo),
+      provider: emailSent ? "smtp_fallback" : "unconfigured",
+      status: emailSent ? "email_fallback" : "logged",
+      message_preview: message.slice(0, 140),
+    });
     return NextResponse.json({
       ok: true,
       mode: emailSent ? "email_fallback" : "logged",

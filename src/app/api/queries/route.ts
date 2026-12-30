@@ -9,6 +9,7 @@ import {
   setCached,
   singleFlight,
 } from "@/lib/fastCache";
+import { requireAdminAuth } from "@/lib/adminAuth";
 
 export type QueryStatus = "open" | "in_progress" | "resolved";
 
@@ -128,7 +129,9 @@ function fromDbQueryRow(row: Record<string, unknown>): SupportQuery {
   };
 }
 
-export async function GET() {
+export async function GET(req: NextRequest) {
+  const auth = await requireAdminAuth(req, "support:read");
+  if (!auth.ok) return auth.response;
   const cached = getCached<SupportQuery[]>(QUERIES_CACHE_KEY);
   if (cached) {
     return NextResponse.json({ ok: true, queries: cached.value });
@@ -220,6 +223,8 @@ export async function POST(req: NextRequest) {
 }
 
 export async function PATCH(req: NextRequest) {
+  const auth = await requireAdminAuth(req, "support:manage");
+  if (!auth.ok) return auth.response;
   try {
     const { id, status, admin_reply } = (await req.json()) as {
       id?: string;
@@ -294,6 +299,8 @@ export async function PATCH(req: NextRequest) {
 }
 
 export async function DELETE(req: NextRequest) {
+  const auth = await requireAdminAuth(req, "support:manage");
+  if (!auth.ok) return auth.response;
   const id = req.nextUrl.searchParams.get("id");
   if (!id) {
     return NextResponse.json(
