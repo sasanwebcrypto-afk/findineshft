@@ -202,13 +202,20 @@ export async function POST(req: NextRequest) {
     }
     const all = readAllMenus();
     const prev = all[orgId];
+    const incomingTokens = Array.isArray(body?.qr_tokens)
+      ? (body.qr_tokens as string[]).filter(Boolean)
+      : [];
+    const mergedTokens = Array.from(
+      new Set([...(prev?.qr_tokens || []), ...incomingTokens])
+    );
+
     const snapshot: MenuSnapshot = {
       org_id: orgId,
       org_name: body?.org_name ? String(body.org_name).trim() : prev?.org_name,
       tenant_code: body?.tenant_code
         ? String(body.tenant_code).trim().toUpperCase()
         : prev?.tenant_code,
-      qr_tokens: Array.isArray(body?.qr_tokens) ? body.qr_tokens : prev?.qr_tokens,
+      qr_tokens: mergedTokens,
       categories: Array.isArray(body?.categories) ? body.categories : [],
       menuItems: Array.isArray(body?.menuItems) ? body.menuItems : [],
       addons: Array.isArray(body?.addons) ? body.addons : [],

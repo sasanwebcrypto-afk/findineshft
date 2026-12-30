@@ -1059,6 +1059,32 @@ export function DineosProvider({ children }: { children: React.ReactNode }) {
     });
   }, []);
 
+  const persistTenantStateNow = useCallback((next: DineosState) => {
+    if (typeof window === "undefined") return;
+    const code = next.org?.tenant_code;
+    if (!code || code === "FN-000000") return;
+    try {
+      localStorage.setItem(ACTIVE_TENANT_KEY, code);
+      localStorage.setItem(stateKeyFor(code), JSON.stringify(next));
+    } catch {
+      // ignore
+    }
+    fetch("/api/tenant-state", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ tenant_code: code, state: next }),
+      keepalive: true,
+    })
+      .then((r) => {
+        const et = r.headers.get("etag");
+        if (et) remoteEtagRef.current = et;
+        if (r.ok) {
+          savedVersionRef.current = Math.max(savedVersionRef.current, dirtyVersionRef.current);
+        }
+      })
+      .catch(() => {});
+  }, []);
+
   const addTable = useCallback((table_number: string, floor_name: string, capacity: number) => {
     setState((s) => {
       const rand = Math.random().toString(36).slice(2, 6);
@@ -1069,28 +1095,33 @@ export function DineosProvider({ children }: { children: React.ReactNode }) {
         tables: [
           ...s.tables,
           {
-            id: `tbl-${Date.now()}`,
+            id: `tbl-${Date.now()}-${rand}`,
             organization_id: s.org.id,
-            outlet_id: s.activeOutletId,
+            outlet_id: s.activeOutletId || s.outlets[0]?.id,
             table_number,
             floor_name,
             capacity,
             status: "available",
-            qr_token: `${code}-${s.activeOutletId}-${cleanTable}-${rand}`,
+            qr_token: `${code}-${s.activeOutletId || s.outlets[0]?.id}-${cleanTable}-${rand}`,
           },
         ],
       };
       syncMenuSnapshot(next);
+      persistTenantStateNow(next);
       return next;
     });
-  }, [syncMenuSnapshot]);
+  }, [syncMenuSnapshot, persistTenantStateNow]);
 
   const updateTableStatus = useCallback((id: string, status: TableStatus) => {
-    setState((s) => ({
-      ...s,
-      tables: s.tables.map((t) => (t.id === id ? { ...t, status } : t)),
-    }));
-  }, []);
+    setState((s) => {
+      const next: DineosState = {
+        ...s,
+        tables: s.tables.map((t) => (t.id === id ? { ...t, status } : t)),
+      };
+      persistTenantStateNow(next);
+      return next;
+    });
+  }, [persistTenantStateNow]);
 
   const createOrder = useCallback((input: CreateOrderInput): Order => {
     const snap = stateRef.current;
