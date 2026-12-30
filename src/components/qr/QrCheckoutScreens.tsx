@@ -143,7 +143,7 @@ export function CartScreen({
       <div className="p-6 text-center space-y-4 mt-10">
         <div
           className="text-xl font-bold text-[#27332B]"
-          style={{ fontFamily: "var(--font-playfair), serif" }}
+          style={{ fontFamily: "var(--font-inter), Inter, system-ui, sans-serif" }}
         >
           Your cart is empty
         </div>
@@ -166,7 +166,7 @@ export function CartScreen({
         <div>
           <h2
             className="text-xl font-bold"
-            style={{ fontFamily: "var(--font-playfair), serif" }}
+            style={{ fontFamily: "var(--font-inter), Inter, system-ui, sans-serif" }}
           >
             Your Order
           </h2>
@@ -424,7 +424,7 @@ export function OrderTypeScreen({
     <div className="p-4 space-y-4">
       <h2
         className="text-xl font-bold"
-        style={{ fontFamily: "var(--font-playfair), serif" }}
+        style={{ fontFamily: "var(--font-inter), Inter, system-ui, sans-serif" }}
       >
         Select Order Type
       </h2>
@@ -500,7 +500,7 @@ export function CustomerInfoScreen({
     <form onSubmit={handleSubmit} className="p-4 space-y-4">
       <h2
         className="text-xl font-bold"
-        style={{ fontFamily: "var(--font-playfair), serif" }}
+        style={{ fontFamily: "var(--font-inter), Inter, system-ui, sans-serif" }}
       >
         Order Details
       </h2>
@@ -579,7 +579,7 @@ export function CouponsScreen({
     <div className="p-4 space-y-4">
       <h2
         className="text-xl font-bold"
-        style={{ fontFamily: "var(--font-playfair), serif" }}
+        style={{ fontFamily: "var(--font-inter), Inter, system-ui, sans-serif" }}
       >
         Offers &amp; Coupons
       </h2>
@@ -781,7 +781,7 @@ export function PaymentScreen({
     <div className="p-4 space-y-4">
       <h2
         className="text-xl font-bold"
-        style={{ fontFamily: "var(--font-playfair), serif" }}
+        style={{ fontFamily: "var(--font-inter), Inter, system-ui, sans-serif" }}
       >
         Checkout &amp; Payment
       </h2>
@@ -948,7 +948,7 @@ export function ConfirmationScreen({
       <div>
         <h2
           className="text-2xl font-bold text-[#27332B]"
-          style={{ fontFamily: "var(--font-playfair), serif" }}
+          style={{ fontFamily: "var(--font-inter), Inter, system-ui, sans-serif" }}
         >
           Order is Done!
         </h2>

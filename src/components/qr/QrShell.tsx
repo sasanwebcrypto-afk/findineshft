@@ -50,7 +50,7 @@ export function QrShell({
   return (
     <div
       className="min-h-dvh w-full bg-[#F8F6F0] text-[#27332B] sm:max-w-md sm:mx-auto sm:shadow-2xl sm:border-x sm:border-[#EAE7DE] flex flex-col relative overflow-x-hidden"
-      style={{ fontFamily: "var(--font-dm-sans), sans-serif" }}
+      style={{ fontFamily: "var(--font-inter), Inter, system-ui, sans-serif" }}
     >
       {showChrome && (
         <header className="sticky top-0 z-30 bg-[#F8F6F0]/95 backdrop-blur border-b border-[#EAE7DE] px-4 py-3 flex items-center justify-between gap-2">
@@ -79,7 +79,7 @@ export function QrShell({
             <div className="min-w-0">
               <div
                 className="text-sm font-bold text-[#27332B] truncate"
-                style={{ fontFamily: "var(--font-playfair), serif" }}
+                style={{ fontFamily: "var(--font-inter), Inter, system-ui, sans-serif" }}
               >
                 {restaurantName}
               </div>

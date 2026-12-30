@@ -78,7 +78,7 @@ export function QrRegisterScreen({
         <div className="min-w-0">
           <div
             className="text-sm font-bold text-[#27332B] truncate"
-            style={{ fontFamily: "var(--font-playfair), serif" }}
+            style={{ fontFamily: "var(--font-inter), Inter, system-ui, sans-serif" }}
           >
             {org.name}
           </div>
@@ -95,7 +95,7 @@ export function QrRegisterScreen({
           </span>
           <h1
             className="text-2xl sm:text-3xl font-bold text-[#27332B] leading-tight"
-            style={{ fontFamily: "var(--font-playfair), serif" }}
+            style={{ fontFamily: "var(--font-inter), Inter, system-ui, sans-serif" }}
           >
             Register for Maximum Discount
           </h1>
@@ -206,7 +206,7 @@ export function WelcomeScreen({
             </span>
             <h1
               className="text-3xl font-bold leading-tight"
-              style={{ fontFamily: "var(--font-playfair), serif" }}
+              style={{ fontFamily: "var(--font-inter), Inter, system-ui, sans-serif" }}
             >
               {org.name}
             </h1>
@@ -340,7 +340,7 @@ export function HomeMenuScreen({
             <div>
               <h2
                 className="text-xl font-bold"
-                style={{ fontFamily: "var(--font-playfair), serif" }}
+                style={{ fontFamily: "var(--font-inter), Inter, system-ui, sans-serif" }}
               >
                 {outlet.name}
               </h2>
@@ -392,7 +392,7 @@ export function HomeMenuScreen({
           <div className="flex items-center justify-between">
             <h3
               className="text-base font-bold text-[#27332B] flex items-center gap-1.5"
-              style={{ fontFamily: "var(--font-playfair), serif" }}
+              style={{ fontFamily: "var(--font-inter), Inter, system-ui, sans-serif" }}
             >
               <Sparkles className="w-4 h-4 text-[#C49A5A]" /> Chef&apos;s Specials
             </h3>
@@ -439,7 +439,7 @@ export function HomeMenuScreen({
         <div className="flex items-center justify-between">
           <h3
             className="text-base font-bold text-[#27332B]"
-            style={{ fontFamily: "var(--font-playfair), serif" }}
+            style={{ fontFamily: "var(--font-inter), Inter, system-ui, sans-serif" }}
           >
             Curated Menu ({visibleItems.length})
           </h3>
@@ -460,7 +460,7 @@ export function HomeMenuScreen({
               <div className="flex items-center justify-between px-0.5">
                 <h4
                   className="text-sm font-bold text-[#214A35]"
-                  style={{ fontFamily: "var(--font-playfair), serif" }}
+                  style={{ fontFamily: "var(--font-inter), Inter, system-ui, sans-serif" }}
                 >
                   {section.name}
                 </h4>
@@ -561,7 +561,7 @@ export function HomeMenuScreen({
                             )}
                             <div
                               className="text-sm font-bold text-[#27332B] truncate"
-                              style={{ fontFamily: "var(--font-playfair), serif" }}
+                              style={{ fontFamily: "var(--font-inter), Inter, system-ui, sans-serif" }}
                             >
                               {item.name}
                             </div>
@@ -779,7 +779,7 @@ export function ProductDetailScreen({
         <div>
           <h1
             className="text-2xl font-bold text-[#27332B]"
-            style={{ fontFamily: "var(--font-playfair), serif" }}
+            style={{ fontFamily: "var(--font-inter), Inter, system-ui, sans-serif" }}
           >
             {item.name}
           </h1>

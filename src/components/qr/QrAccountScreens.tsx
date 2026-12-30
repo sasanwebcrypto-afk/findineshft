@@ -71,7 +71,7 @@ export function TrackingScreen({
         <div>
           <h2
             className="text-xl font-bold"
-            style={{ fontFamily: "var(--font-playfair), serif" }}
+            style={{ fontFamily: "var(--font-inter), Inter, system-ui, sans-serif" }}
           >
             Live Order Tracking
           </h2>
@@ -154,7 +154,7 @@ export function OrderHistoryScreen({
     <div className="p-4 space-y-4">
       <h2
         className="text-xl font-bold"
-        style={{ fontFamily: "var(--font-playfair), serif" }}
+        style={{ fontFamily: "var(--font-inter), Inter, system-ui, sans-serif" }}
       >
         My Orders
       </h2>
@@ -233,7 +233,7 @@ export function ProfileScreen({
     <div className="p-4 space-y-4">
       <h2
         className="text-xl font-bold"
-        style={{ fontFamily: "var(--font-playfair), serif" }}
+        style={{ fontFamily: "var(--font-inter), Inter, system-ui, sans-serif" }}
       >
         Your Profile
       </h2>
@@ -310,7 +310,7 @@ export function RewardsScreen({
     <div className="p-4 space-y-4">
       <h2
         className="text-xl font-bold"
-        style={{ fontFamily: "var(--font-playfair), serif" }}
+        style={{ fontFamily: "var(--font-inter), Inter, system-ui, sans-serif" }}
       >
         Loyalty &amp; Rewards
       </h2>
@@ -355,7 +355,7 @@ export function NotificationsScreen({
     <div className="p-4 space-y-3">
       <h2
         className="text-xl font-bold"
-        style={{ fontFamily: "var(--font-playfair), serif" }}
+        style={{ fontFamily: "var(--font-inter), Inter, system-ui, sans-serif" }}
       >
         Notifications
       </h2>
@@ -411,7 +411,7 @@ export function RestaurantInfoScreen({
     <div className="p-4 space-y-4">
       <h2
         className="text-xl font-bold"
-        style={{ fontFamily: "var(--font-playfair), serif" }}
+        style={{ fontFamily: "var(--font-inter), Inter, system-ui, sans-serif" }}
       >
         About {org.name}
       </h2>
@@ -467,7 +467,7 @@ export function ReviewsFeedbackScreen({
     <div className="p-4 space-y-4">
       <h2
         className="text-xl font-bold"
-        style={{ fontFamily: "var(--font-playfair), serif" }}
+        style={{ fontFamily: "var(--font-inter), Inter, system-ui, sans-serif" }}
       >
         Reviews &amp; Feedback
       </h2>
@@ -534,7 +534,7 @@ export function HelpSupportScreen() {
     <div className="p-4 space-y-4">
       <h2
         className="text-xl font-bold"
-        style={{ fontFamily: "var(--font-playfair), serif" }}
+        style={{ fontFamily: "var(--font-inter), Inter, system-ui, sans-serif" }}
       >
         Help &amp; Support
       </h2>

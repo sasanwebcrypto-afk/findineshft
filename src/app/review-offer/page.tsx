@@ -113,7 +113,7 @@ function ReviewOfferContent() {
           <p className="text-xs font-semibold text-[#214A35]">Hi {customerName},</p>
           <h1
             className="text-3xl font-bold text-[#27332B] leading-tight"
-            style={{ fontFamily: "var(--font-playfair), serif" }}
+            style={{ fontFamily: "var(--font-inter), Inter, system-ui, sans-serif" }}
           >
             {offer.headline}
           </h1>
