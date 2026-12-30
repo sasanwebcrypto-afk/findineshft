@@ -347,34 +347,43 @@ export default function ReviewsPage() {
 
   const handleConnectGoogle = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!formBusinessName.trim()) {
-      setFormError("Please enter your Google Business Profile name.");
-      return;
-    }
-    if (!formPlaceId.trim() && !formMapsUrl.trim()) {
-      setFormError("Please enter your Google Place ID or Google Maps URL.");
+    const cleanName = formBusinessName.trim() || org.name;
+    const rawUrl = formMapsUrl.trim();
+    if (!cleanName && !rawUrl) {
+      setFormError("Please enter your restaurant name or paste your Google Maps / Review link.");
       return;
     }
     setFormError("");
-    const cleanPlaceId = formPlaceId.trim();
+
+    // Automatically extract Place ID if pasted inside the Google link
+    let cleanPlaceId = formPlaceId.trim();
+    if (!cleanPlaceId && rawUrl) {
+      const m1 = rawUrl.match(/placeid=([A-Za-z0-9_-]+)/i);
+      const m2 = rawUrl.match(/(ChIJ[A-Za-z0-9_-]{10,})/);
+      if (m1?.[1]) cleanPlaceId = m1[1];
+      else if (m2?.[1]) cleanPlaceId = m2[1];
+    }
+
     const cleanMapsUrl =
-      formMapsUrl.trim() ||
-      `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(
-        formBusinessName.trim()
-      )}`;
+      rawUrl ||
+      `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(cleanName)}`;
     const reviewUrl = cleanPlaceId
       ? `https://search.google.com/local/writereview?placeid=${encodeURIComponent(
           cleanPlaceId
         )}`
+      : rawUrl.toLowerCase().includes("g.page") ||
+        rawUrl.toLowerCase().includes("writereview")
+      ? rawUrl
       : cleanMapsUrl;
+
     const profile: GoogleProfileConnection = {
-      businessName: formBusinessName.trim(),
+      businessName: cleanName,
       placeId: cleanPlaceId,
       mapsUrl: cleanMapsUrl,
       connectedAt: new Date().toISOString(),
     };
     updateOrg({
-      google_business_name: formBusinessName.trim(),
+      google_business_name: cleanName,
       google_place_id: cleanPlaceId || null,
       google_maps_url: cleanMapsUrl,
       google_review_url: reviewUrl,
@@ -873,9 +882,26 @@ export default function ReviewsPage() {
                 </div>
               )}
 
+              <div className="p-3 rounded-xl bg-[#eaf3ec] border border-[#dce9df] text-xs text-[#176B50] space-y-1.5">
+                <div className="font-bold">Easy 1-Step Setup</div>
+                <p className="text-[11px] leading-relaxed text-[#24342a]/80">
+                  Just paste your Google Maps / Review link below — or simply enter your restaurant name and we&apos;ll create the review link automatically.
+                </p>
+                <a
+                  href={`https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(
+                    formBusinessName.trim() || org.name
+                  )}`}
+                  target="_blank"
+                  rel="noreferrer"
+                  className="inline-flex items-center gap-1 text-[11px] font-bold text-[#176B50] underline"
+                >
+                  Find my restaurant on Google Maps <ExternalLink className="w-3 h-3" />
+                </a>
+              </div>
+
               <div>
                 <label className="block text-[10px] font-bold uppercase tracking-wider text-[#6f7b72] mb-1.5">
-                  Business Name on Google *
+                  Restaurant Name *
                 </label>
                 <input
                   value={formBusinessName}
@@ -887,27 +913,29 @@ export default function ReviewsPage() {
 
               <div>
                 <label className="block text-[10px] font-bold uppercase tracking-wider text-[#6f7b72] mb-1.5">
-                  Google Place ID
-                </label>
-                <input
-                  value={formPlaceId}
-                  onChange={(e) => setFormPlaceId(e.target.value)}
-                  placeholder="e.g. ChIJN1t_tDeuEmsRUsoyG83frY4"
-                  className="w-full rounded-lg bg-[#f8f9f5] border border-[#e9ede7] px-3 py-2 text-xs text-[#202a24]"
-                />
-              </div>
-
-              <div>
-                <label className="block text-[10px] font-bold uppercase tracking-wider text-[#6f7b72] mb-1.5">
-                  Google Maps Profile URL
+                  Paste Google Maps or Review Link (Recommended)
                 </label>
                 <input
                   value={formMapsUrl}
                   onChange={(e) => setFormMapsUrl(e.target.value)}
-                  placeholder="https://maps.google.com/?cid=..."
+                  placeholder="https://g.page/r/... or https://maps.app.goo.gl/..."
                   className="w-full rounded-lg bg-[#f8f9f5] border border-[#e9ede7] px-3 py-2 text-xs text-[#202a24]"
                 />
               </div>
+
+              <details className="text-xs">
+                <summary className="cursor-pointer text-[11px] font-semibold text-[#6f7b72] hover:text-[#24342a]">
+                  Advanced: Add Google Place ID (Optional)
+                </summary>
+                <div className="pt-2">
+                  <input
+                    value={formPlaceId}
+                    onChange={(e) => setFormPlaceId(e.target.value)}
+                    placeholder="Auto-detected from link, or paste ChIJ..."
+                    className="w-full rounded-lg bg-[#f8f9f5] border border-[#e9ede7] px-3 py-2 text-xs text-[#202a24]"
+                  />
+                </div>
+              </details>
 
               <div className="flex justify-end gap-2 pt-2">
                 <button
@@ -918,7 +946,7 @@ export default function ReviewsPage() {
                   Cancel
                 </button>
                 <button type="submit" className="dineos-btn dineos-btn-primary">
-                  Connect &amp; View Google Reviews
+                  Save &amp; Connect Google
                 </button>
               </div>
             </form>

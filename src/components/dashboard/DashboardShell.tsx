@@ -34,6 +34,7 @@ import {
   Lock,
 } from "lucide-react";
 import { useDineos } from "@/lib/store";
+import { getGoogleReviewWriteUrl, loadReviewGreedConfig } from "@/lib/reviewGreed";
 import { FindineLoader } from "@/components/FindineLoader";
 import "@/app/dashboard/dashboard.css";
 
@@ -63,6 +64,7 @@ export function DashboardShell({ children }: { children: React.ReactNode }) {
     orders,
     ledger,
     notifications,
+    pushNotification,
   } = useDineos();
 
   const [mobileNav, setMobileNav] = useState(false);
@@ -84,6 +86,7 @@ export function DashboardShell({ children }: { children: React.ReactNode }) {
   const switchWorkspaceRef = useRef(switchWorkspace);
   const lastBlockedCheckCodeRef = useRef("");
   const lastAdminSyncKeyRef = useRef("");
+  const sentReviewPhonesRef = useRef<Set<string>>(new Set());
 
   useEffect(() => {
     staffRef.current = staff;
@@ -215,6 +218,112 @@ export function DashboardShell({ children }: { children: React.ReactNode }) {
     }, 850);
     return () => clearTimeout(maxWait);
   }, [activePendingHref]);
+
+  // Global 15-minute Google Review Notification Scheduler (runs across ALL dashboard pages)
+  useEffect(() => {
+    if (!authChecked || !org.id || org.tenant_code === "FN-000000") return;
+
+    let cancelled = false;
+    const runCheck = () => {
+      const greed = loadReviewGreedConfig(org.id);
+      if (!greed.enabled) return;
+
+      fetch(
+        `/api/qr/customer-session?all=1&orgId=${encodeURIComponent(org.id)}`,
+        { cache: "no-store" }
+      )
+        .then((r) => (r.ok ? r.json().catch(() => null) : null))
+        .then(async (data) => {
+          if (cancelled || !Array.isArray(data?.customers)) return;
+          const now = Date.now();
+          const due = (
+            data.customers as {
+              name: string;
+              phone: string;
+              email?: string;
+              registeredAt: string;
+              reviewLinkSent?: boolean;
+              hasReviewed?: boolean;
+            }[]
+          ).filter((c) => {
+            if (!c?.phone || c.reviewLinkSent || c.hasReviewed) return false;
+            const norm = c.phone.replace(/\D/g, "").slice(-10);
+            if (!norm || sentReviewPhonesRef.current.has(norm)) return false;
+            const elapsed = now - new Date(c.registeredAt).getTime();
+            return Number.isFinite(elapsed) && elapsed >= 15 * 60 * 1000;
+          });
+
+          if (due.length === 0) return;
+          const c = due[0];
+          const norm = c.phone.replace(/\D/g, "").slice(-10);
+          sentReviewPhonesRef.current.add(norm);
+
+          const directGoogleReviewUrl = getGoogleReviewWriteUrl(org.id, org);
+          const origin = typeof window !== "undefined" ? window.location.origin : "";
+          const offerLink = `${origin}/review-offer?org=${encodeURIComponent(
+            org.id
+          )}&phone=${encodeURIComponent(c.phone)}&name=${encodeURIComponent(c.name)}`;
+
+          await fetch("/api/qr/customer-session", {
+            method: "PATCH",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ phone: c.phone, reviewLinkSent: true }),
+          }).catch(() => {});
+
+          fetch("/api/notifications/sms", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({
+              to: c.phone,
+              role: "customer",
+              restaurantName: org.name,
+              message: `Hi ${c.name}, thank you for visiting ${org.name}! ${greed.headline} Leave your Google review here: ${directGoogleReviewUrl} (or unlock reward at ${offerLink})`,
+            }),
+          }).catch(() => {});
+
+          if (c.email) {
+            fetch("/api/reviews/send-offer-email", {
+              method: "POST",
+              headers: { "Content-Type": "application/json" },
+              body: JSON.stringify({
+                toEmail: c.email,
+                customerName: c.name,
+                restaurantName: org.name,
+                headline: greed.headline,
+                description: greed.description,
+                discountLabel:
+                  greed.discount_type === "percent"
+                    ? `${greed.discount_value}% OFF`
+                    : `₹${greed.discount_value} OFF`,
+                couponCode: greed.coupon_code,
+                minOrderAmount: greed.min_order_amount,
+                offerUrl: offerLink,
+              }),
+            }).catch(() => {});
+          }
+
+          pushNotification({
+            title: `Google Review Request Sent • ${c.name}`,
+            message: `15-min review alert sent to ${c.phone}. Tap to open ${
+              org.google_business_name || org.name
+            }'s Google Business Profile review page.`,
+            target_role: "all",
+            phone: c.phone,
+            type: "review_request",
+            action_url: directGoogleReviewUrl,
+            action_label: "Open Google Review Page →",
+          });
+        })
+        .catch(() => {});
+    };
+
+    runCheck();
+    const timer = setInterval(runCheck, 30_000);
+    return () => {
+      cancelled = true;
+      clearInterval(timer);
+    };
+  }, [authChecked, org, pushNotification]);
 
   useEffect(() => {
     const routes = [
