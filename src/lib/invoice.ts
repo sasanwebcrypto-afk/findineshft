@@ -43,13 +43,6 @@ export function buildInvoiceHtml(order: Order, org: Organization, outlet: Outlet
 
   const gstTotal = Number(order.cgst_amount || 0) + Number(order.sgst_amount || 0) + Number(order.igst_amount || 0);
   const gstin = outlet.gstin || org.gstin || "";
-  const isPaid = order.payment_status === "paid";
-  const channelLabel =
-    order.source === "qr"
-      ? `QR Self-Order · ${order.table_number ? `Table ${order.table_number}` : "Takeaway"}`
-      : order.table_number
-      ? `Dine-In · Table ${order.table_number}`
-      : order.order_type.replace("_", " ").toUpperCase();
 
   const itemRows = order.items
     .map((it, idx) => {
@@ -269,28 +262,7 @@ export function buildInvoiceHtml(order: Order, org: Organization, outlet: Outlet
       </div>
       <div class="inv-meta">
         <span class="inv-tag">TAX INVOICE</span>
-        <div class="inv-no">${esc(invNo)}</div>
-        <div class="inv-date">Order #${esc(order.order_number)}</div>
         <div class="inv-date">${esc(dateStr)}</div>
-      </div>
-    </div>
-
-    <div class="info-grid">
-      <div>
-        <div class="info-label">Billed To</div>
-        <div class="info-val">${esc(order.customer_name || "Walk-in Guest")}</div>
-      </div>
-      <div>
-        <div class="info-label">Order Channel</div>
-        <div class="info-val">${esc(channelLabel)}</div>
-      </div>
-      <div>
-        <div class="info-label">Payment</div>
-        <div>
-          <span class="badge ${isPaid ? "badge-paid" : "badge-pending"}">
-            ${isPaid ? `PAID · ${esc((order.payment_method || "cash").toUpperCase())}` : "PAYMENT PENDING"}
-          </span>
-        </div>
       </div>
     </div>
 
@@ -492,56 +464,15 @@ export function downloadOrderInvoice(order: Order, org: Organization, outlet: Ou
   ctx.font = "bold 20px sans-serif";
   ctx.fillText("TAX INVOICE", W - 124, 135);
 
-  ctx.fillStyle = "#24342a";
-  ctx.font = "bold 28px sans-serif";
-  ctx.fillText(invNo, W - 104, 190);
-
   ctx.fillStyle = "#6f7b72";
   ctx.font = "21px sans-serif";
-  ctx.fillText(`Order #${order.order_number}`, W - 104, 224);
   const dt = new Date(order.created_at);
   const dateStr = Number.isNaN(dt.getTime()) ? "" : dt.toLocaleString("en-IN");
-  ctx.fillText(dateStr, W - 104, 254);
+  ctx.fillText(dateStr, W - 104, 186);
   ctx.textAlign = "left";
 
-  // Info strip
-  ctx.fillStyle = "#f8f9f5";
-  ctx.fillRect(58, 290, W - 116, 104);
-  ctx.strokeStyle = "#e9ede7";
-  ctx.beginPath();
-  ctx.moveTo(58, 290);
-  ctx.lineTo(W - 58, 290);
-  ctx.moveTo(58, 394);
-  ctx.lineTo(W - 58, 394);
-  ctx.stroke();
-
-  ctx.fillStyle = "#6f7b72";
-  ctx.font = "bold 17px sans-serif";
-  ctx.fillText("BILLED TO", 104, 326);
-  ctx.fillText("ORDER CHANNEL", 480, 326);
-  ctx.fillText("PAYMENT STATUS", 880, 326);
-
-  ctx.fillStyle = "#24342a";
-  ctx.font = "bold 23px sans-serif";
-  ctx.fillText((order.customer_name || "Walk-in Guest").slice(0, 26), 104, 362);
-  const channelLabel =
-    order.source === "qr"
-      ? `QR · ${order.table_number ? `Table ${order.table_number}` : "Takeaway"}`
-      : order.table_number
-      ? `Dine-In · Table ${order.table_number}`
-      : order.order_type.replace("_", " ").toUpperCase();
-  ctx.fillText(channelLabel, 480, 362);
-
-  const isPaid = order.payment_status === "paid";
-  ctx.fillStyle = isPaid ? "#2c7957" : "#b77a42";
-  ctx.fillText(
-    isPaid ? `PAID (${(order.payment_method || "cash").toUpperCase()})` : "PAYMENT PENDING",
-    880,
-    362
-  );
-
   // Table Header
-  let y = 456;
+  let y = 320;
   ctx.fillStyle = "#6f7b72";
   ctx.font = "bold 18px sans-serif";
   ctx.fillText("#", 104, y);

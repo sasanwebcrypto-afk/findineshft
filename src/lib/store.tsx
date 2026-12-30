@@ -121,6 +121,7 @@ interface DineosContextValue extends DineosState {
   updateTableStatus: (id: string, status: TableStatus) => void;
   // Orders, KDS & Billing
   createOrder: (input: CreateOrderInput) => Order;
+  updateOrder: (orderId: string, patch: Partial<Order>) => void;
   updateOrderStatus: (orderId: string, status: OrderStatus) => void;
   markOrderPaid: (orderId: string, method: PaymentMethod) => void;
   resumeHeldOrder: (orderId: string) => void;
@@ -1316,6 +1317,40 @@ export function DineosProvider({ children }: { children: React.ReactNode }) {
     }));
   }, []);
 
+  const updateOrder = useCallback((orderId: string, patch: Partial<Order>) => {
+    setState((s) => {
+      const now = new Date().toISOString();
+      const target = s.orders.find((o) => o.id === orderId);
+      if (!target) return s;
+
+      const updated: Order = {
+        ...target,
+        ...patch,
+        updated_at: now,
+      };
+
+      const nextKots = s.kots.map((k) => {
+        if (k.order_id !== orderId) return k;
+        return {
+          ...k,
+          table_number: updated.table_number ?? null,
+          items: updated.items.map((it) => ({
+            name: it.name,
+            quantity: it.quantity,
+            variant_name: it.variant_name,
+            special_instructions: it.special_instructions,
+          })),
+        };
+      });
+
+      return {
+        ...s,
+        orders: s.orders.map((o) => (o.id === orderId ? updated : o)),
+        kots: nextKots,
+      };
+    });
+  }, []);
+
   const resumeHeldOrder = useCallback((orderId: string) => {
     setState((s) => {
       const target = s.orders.find((o) => o.id === orderId);
@@ -1860,6 +1895,7 @@ export function DineosProvider({ children }: { children: React.ReactNode }) {
       addTable,
       updateTableStatus,
       createOrder,
+      updateOrder,
       updateOrderStatus,
       markOrderPaid,
       resumeHeldOrder,
@@ -1919,6 +1955,7 @@ export function DineosProvider({ children }: { children: React.ReactNode }) {
       addTable,
       updateTableStatus,
       createOrder,
+      updateOrder,
       updateOrderStatus,
       markOrderPaid,
       resumeHeldOrder,

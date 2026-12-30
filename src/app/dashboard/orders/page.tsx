@@ -11,6 +11,9 @@ import {
   QrCode,
   X,
   Receipt,
+  Pencil,
+  Plus,
+  Trash2,
 } from "lucide-react";
 import { QRCodeSVG } from "qrcode.react";
 import { useDineos } from "@/lib/store";
@@ -21,7 +24,14 @@ import {
   printOrderInvoice,
   downloadOrderInvoice,
 } from "@/lib/invoice";
-import type { Order, OrderStatus } from "@/types/dineos";
+import type {
+  Order,
+  OrderItem,
+  OrderStatus,
+  OrderType,
+  PaymentMethod,
+  PaymentStatus,
+} from "@/types/dineos";
 
 const TABS: { key: string; label: string }[] = [
   { key: "all", label: "All Orders" },
@@ -34,11 +44,94 @@ const TABS: { key: string; label: string }[] = [
 ];
 
 export default function OrdersPage() {
-  const { org, branchOrders: orders, activeOutlet, updateOrderStatus, markOrderPaid } = useDineos();
+  const {
+    org,
+    branchOrders: orders,
+    branchTables: tables,
+    branchMenuItems: menuItems,
+    activeOutlet,
+    updateOrder,
+    updateOrderStatus,
+    markOrderPaid,
+  } = useDineos();
   const [tab, setTab] = useState("all");
   const [search, setSearch] = useState("");
   const [upiOrder, setUpiOrder] = useState<Order | null>(null);
   const [invoiceOrder, setInvoiceOrder] = useState<Order | null>(null);
+  const [editingOrder, setEditingOrder] = useState<Order | null>(null);
+  const [editDraft, setEditDraft] = useState<{
+    customer_name: string;
+    order_type: OrderType;
+    table_number: string;
+    status: OrderStatus;
+    payment_status: PaymentStatus;
+    payment_method: PaymentMethod;
+    discount_amount: string;
+    special_instructions: string;
+    items: OrderItem[];
+  } | null>(null);
+  const [addMenuItemId, setAddMenuItemId] = useState("");
+
+  const openEditOrder = (order: Order) => {
+    setEditingOrder(order);
+    setEditDraft({
+      customer_name: order.customer_name || "",
+      order_type: order.order_type,
+      table_number: order.table_number || "",
+      status: order.status,
+      payment_status: order.payment_status,
+      payment_method: order.payment_method,
+      discount_amount: String(order.discount_amount || 0),
+      special_instructions: order.special_instructions || "",
+      items: order.items.map((it) => ({ ...it })),
+    });
+    setAddMenuItemId(menuItems[0]?.id || "");
+  };
+
+  const handleSaveEditOrder = (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!editingOrder || !editDraft) return;
+    const subtotal = Number(
+      editDraft.items
+        .reduce((s, it) => s + Number(it.unit_price || 0) * Number(it.quantity || 1), 0)
+        .toFixed(2)
+    );
+    const discount = Math.max(0, Math.min(subtotal, Number(editDraft.discount_amount || 0)));
+    const taxable = Math.max(0, subtotal - discount);
+    const cgst = activeOutlet.tax_inclusive
+      ? 0
+      : Number(((taxable * (activeOutlet.cgst_rate || 0)) / 100).toFixed(2));
+    const sgst = activeOutlet.tax_inclusive
+      ? 0
+      : Number(((taxable * (activeOutlet.sgst_rate || 0)) / 100).toFixed(2));
+    const total = Number((taxable + cgst + sgst).toFixed(2));
+
+    updateOrder(editingOrder.id, {
+      customer_name: editDraft.customer_name.trim() || null,
+      order_type: editDraft.order_type,
+      table_number:
+        editDraft.order_type === "dine_in" ? editDraft.table_number.trim() || null : null,
+      status: editDraft.status,
+      payment_status: editDraft.payment_status,
+      payment_method: editDraft.payment_method,
+      discount_amount: discount,
+      special_instructions: editDraft.special_instructions.trim() || undefined,
+      items: editDraft.items.map((it) => ({
+        ...it,
+        quantity: Math.max(1, Number(it.quantity || 1)),
+        unit_price: Math.max(0, Number(it.unit_price || 0)),
+        total_price: Number(
+          (Math.max(0, Number(it.unit_price || 0)) * Math.max(1, Number(it.quantity || 1))).toFixed(2)
+        ),
+      })),
+      subtotal,
+      cgst_amount: cgst,
+      sgst_amount: sgst,
+      total_amount: total,
+    });
+    setEditingOrder(null);
+    setEditDraft(null);
+  };
 
   const countForTab = (key: string) => {
     if (key === "all") return orders.length;
@@ -153,6 +246,17 @@ export default function OrdersPage() {
                 <div className="flex flex-wrap items-center justify-between gap-2">
                   <div className="flex flex-wrap items-center gap-2">
                     <span className="text-sm font-bold text-[#24342a]">{order.order_number}</span>
+                    <span
+                      className={`px-2 py-0.5 rounded-md text-[10px] font-bold uppercase tracking-wider ${
+                        order.table_number
+                          ? "bg-[#eaf3ec] text-[#246c4f] border border-[#dce9df]"
+                          : "bg-[#f8f9f5] text-[#59665c] border border-[#e9ede7]"
+                      }`}
+                    >
+                      {order.table_number
+                        ? `Table ${order.table_number}`
+                        : order.order_type.replace("_", " ")}
+                    </span>
                     <span className="text-xs text-[#6f7b72]">
                       <TimeAgo iso={order.created_at} />
                     </span>
@@ -263,7 +367,14 @@ export default function OrdersPage() {
                       </button>
                     )}
 
-                    {/* Dedicated Invoice Actions */}
+                    {/* Dedicated Edit + Invoice Actions */}
+                    <button
+                      type="button"
+                      onClick={() => openEditOrder(order)}
+                      className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-[#f8f9f5] border border-[#e9ede7] text-xs font-bold text-[#24342a] hover:bg-[#e9ede7] transition"
+                    >
+                      <Pencil className="w-3.5 h-3.5" /> Edit
+                    </button>
                     <button
                       type="button"
                       onClick={() => setInvoiceOrder(order)}
@@ -345,47 +456,9 @@ export default function OrdersPage() {
                       <X className="w-4 h-4" />
                     </button>
                   </div>
-                  <div className="text-sm font-extrabold text-[#24342a] mt-2">
-                    {getInvoiceNumber(invoiceOrder)}
-                  </div>
-                  <div className="text-[11px] text-[#6f7b72]">
-                    Order #{invoiceOrder.order_number}
-                  </div>
-                  <div className="text-[11px] text-[#6f7b72]">
+                  <div className="text-[11px] text-[#6f7b72] mt-2">
                     {new Date(invoiceOrder.created_at).toLocaleString("en-IN")}
                   </div>
-                </div>
-              </div>
-
-              {/* Customer & Payment Strip */}
-              <div className="grid grid-cols-3 gap-3 p-3.5 rounded-xl bg-[#f8f9f5] border border-[#e9ede7] text-xs">
-                <div>
-                  <div className="text-[10px] font-bold uppercase text-[#6f7b72]">Billed To</div>
-                  <div className="font-bold text-[#24342a] mt-0.5">
-                    {invoiceOrder.customer_name || "Walk-in Guest"}
-                  </div>
-                </div>
-                <div>
-                  <div className="text-[10px] font-bold uppercase text-[#6f7b72]">Channel</div>
-                  <div className="font-bold text-[#24342a] mt-0.5">
-                    {invoiceOrder.table_number
-                      ? `Table ${invoiceOrder.table_number}`
-                      : invoiceOrder.order_type.replace("_", " ").toUpperCase()}
-                  </div>
-                </div>
-                <div>
-                  <div className="text-[10px] font-bold uppercase text-[#6f7b72]">Payment</div>
-                  <span
-                    className={`inline-block mt-0.5 px-2 py-0.5 rounded-full text-[10px] font-bold uppercase ${
-                      invoiceOrder.payment_status === "paid"
-                        ? "bg-[#edf6ef] text-[#2c7957]"
-                        : "bg-[#fff4e9] text-[#b77a42]"
-                    }`}
-                  >
-                    {invoiceOrder.payment_status === "paid"
-                      ? `PAID · ${(invoiceOrder.payment_method || "cash").toUpperCase()}`
-                      : "PENDING"}
-                  </span>
                 </div>
               </div>
 
@@ -483,6 +556,316 @@ export default function OrdersPage() {
               </div>
             </div>
           </div>
+        </div>
+      )}
+
+      {/* Edit Order Modal (Edit Everything) */}
+      {editingOrder && editDraft && (
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center bg-black/45 backdrop-blur-sm p-4 overflow-y-auto"
+          onClick={() => {
+            setEditingOrder(null);
+            setEditDraft(null);
+          }}
+        >
+          <form
+            onSubmit={handleSaveEditOrder}
+            onClick={(e) => e.stopPropagation()}
+            className="w-full max-w-2xl rounded-2xl bg-white border border-[#e9ede7] p-6 space-y-4 shadow-2xl my-auto max-h-[90vh] overflow-y-auto"
+          >
+            <div className="flex items-center justify-between pb-3 border-b border-[#e9ede7]">
+              <div>
+                <h2 className="text-base font-bold text-[#24342a]">
+                  Edit Order · {editingOrder.order_number}
+                </h2>
+                <p className="text-[11px] text-[#6f7b72]">
+                  Modify table, guest, status, payment, discount, instructions, and items.
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => {
+                  setEditingOrder(null);
+                  setEditDraft(null);
+                }}
+                className="text-[#6f7b72] hover:text-[#24342a]"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs">
+              <div>
+                <label className="block text-[10px] font-bold uppercase text-[#6f7b72] mb-1">
+                  Order Type
+                </label>
+                <select
+                  value={editDraft.order_type}
+                  onChange={(e) =>
+                    setEditDraft({ ...editDraft, order_type: e.target.value as OrderType })
+                  }
+                  className="w-full rounded-lg bg-[#f8f9f5] border border-[#e9ede7] px-3 py-2"
+                >
+                  <option value="dine_in">Dine-In</option>
+                  <option value="takeaway">Takeaway</option>
+                  <option value="delivery">Delivery</option>
+                </select>
+              </div>
+
+              <div>
+                <label className="block text-[10px] font-bold uppercase text-[#6f7b72] mb-1">
+                  Table Number
+                </label>
+                <input
+                  list="orders-table-options"
+                  value={editDraft.table_number}
+                  onChange={(e) =>
+                    setEditDraft({ ...editDraft, table_number: e.target.value })
+                  }
+                  placeholder="e.g. 1, web1"
+                  disabled={editDraft.order_type !== "dine_in"}
+                  className="w-full rounded-lg bg-[#f8f9f5] border border-[#e9ede7] px-3 py-2 disabled:opacity-50"
+                />
+                <datalist id="orders-table-options">
+                  {tables.map((t) => (
+                    <option key={t.id} value={t.table_number} />
+                  ))}
+                </datalist>
+              </div>
+
+              <div>
+                <label className="block text-[10px] font-bold uppercase text-[#6f7b72] mb-1">
+                  Customer / Guest Name
+                </label>
+                <input
+                  value={editDraft.customer_name}
+                  onChange={(e) =>
+                    setEditDraft({ ...editDraft, customer_name: e.target.value })
+                  }
+                  placeholder="Walk-in Guest"
+                  className="w-full rounded-lg bg-[#f8f9f5] border border-[#e9ede7] px-3 py-2"
+                />
+              </div>
+
+              <div>
+                <label className="block text-[10px] font-bold uppercase text-[#6f7b72] mb-1">
+                  Order Status
+                </label>
+                <select
+                  value={editDraft.status}
+                  onChange={(e) =>
+                    setEditDraft({ ...editDraft, status: e.target.value as OrderStatus })
+                  }
+                  className="w-full rounded-lg bg-[#f8f9f5] border border-[#e9ede7] px-3 py-2"
+                >
+                  <option value="new">New</option>
+                  <option value="accepted">Accepted</option>
+                  <option value="preparing">Preparing</option>
+                  <option value="ready">Ready</option>
+                  <option value="served">Served</option>
+                  <option value="completed">Completed</option>
+                  <option value="cancelled">Cancelled</option>
+                  <option value="refunded">Refunded</option>
+                </select>
+              </div>
+
+              <div>
+                <label className="block text-[10px] font-bold uppercase text-[#6f7b72] mb-1">
+                  Payment Status
+                </label>
+                <select
+                  value={editDraft.payment_status}
+                  onChange={(e) =>
+                    setEditDraft({
+                      ...editDraft,
+                      payment_status: e.target.value as PaymentStatus,
+                    })
+                  }
+                  className="w-full rounded-lg bg-[#f8f9f5] border border-[#e9ede7] px-3 py-2"
+                >
+                  <option value="unpaid">Unpaid / Pending</option>
+                  <option value="paid">Paid</option>
+                  <option value="partial">Partial</option>
+                  <option value="refunded">Refunded</option>
+                </select>
+              </div>
+
+              <div>
+                <label className="block text-[10px] font-bold uppercase text-[#6f7b72] mb-1">
+                  Payment Method
+                </label>
+                <select
+                  value={editDraft.payment_method}
+                  onChange={(e) =>
+                    setEditDraft({
+                      ...editDraft,
+                      payment_method: e.target.value as PaymentMethod,
+                    })
+                  }
+                  className="w-full rounded-lg bg-[#f8f9f5] border border-[#e9ede7] px-3 py-2"
+                >
+                  <option value="cash">Cash</option>
+                  <option value="upi">UPI</option>
+                  <option value="card">Card</option>
+                  <option value="other">Other</option>
+                </select>
+              </div>
+
+              <div>
+                <label className="block text-[10px] font-bold uppercase text-[#6f7b72] mb-1">
+                  Discount (₹)
+                </label>
+                <input
+                  type="number"
+                  min={0}
+                  step="0.01"
+                  value={editDraft.discount_amount}
+                  onChange={(e) =>
+                    setEditDraft({ ...editDraft, discount_amount: e.target.value })
+                  }
+                  className="w-full rounded-lg bg-[#f8f9f5] border border-[#e9ede7] px-3 py-2"
+                />
+              </div>
+
+              <div className="sm:col-span-2">
+                <label className="block text-[10px] font-bold uppercase text-[#6f7b72] mb-1">
+                  Special Instructions
+                </label>
+                <textarea
+                  rows={2}
+                  value={editDraft.special_instructions}
+                  onChange={(e) =>
+                    setEditDraft({ ...editDraft, special_instructions: e.target.value })
+                  }
+                  placeholder="Order instructions..."
+                  className="w-full rounded-lg bg-[#f8f9f5] border border-[#e9ede7] px-3 py-2"
+                />
+              </div>
+            </div>
+
+            {/* Editable Items List */}
+            <div className="space-y-2 pt-2 border-t border-[#e9ede7]">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <span className="text-[11px] font-bold uppercase text-[#6f7b72]">
+                  Order Items ({editDraft.items.length})
+                </span>
+                {menuItems.length > 0 && (
+                  <div className="flex items-center gap-1.5">
+                    <select
+                      value={addMenuItemId}
+                      onChange={(e) => setAddMenuItemId(e.target.value)}
+                      className="rounded-lg bg-[#f8f9f5] border border-[#e9ede7] px-2.5 py-1 text-xs"
+                    >
+                      {menuItems.map((m) => (
+                        <option key={m.id} value={m.id}>
+                          {m.name} ({formatINR(m.price)})
+                        </option>
+                      ))}
+                    </select>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        const found = menuItems.find((m) => m.id === addMenuItemId);
+                        if (!found) return;
+                        setEditDraft({
+                          ...editDraft,
+                          items: [
+                            ...editDraft.items,
+                            {
+                              id: `ei-${Date.now()}`,
+                              order_id: editingOrder.id,
+                              menu_item_id: found.id,
+                              name: found.name,
+                              quantity: 1,
+                              unit_price: found.price,
+                              kot_status: "pending",
+                              total_price: found.price,
+                            },
+                          ],
+                        });
+                      }}
+                      className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-[#eaf3ec] text-[#246c4f] text-xs font-bold"
+                    >
+                      <Plus className="w-3 h-3" /> Add Item
+                    </button>
+                  </div>
+                )}
+              </div>
+
+              <div className="space-y-2">
+                {editDraft.items.map((it, idx) => (
+                  <div
+                    key={it.id}
+                    className="grid grid-cols-12 gap-2 items-center p-2 rounded-xl bg-[#f8f9f5] border border-[#e9ede7] text-xs"
+                  >
+                    <input
+                      value={it.name}
+                      onChange={(e) => {
+                        const next = [...editDraft.items];
+                        next[idx] = { ...it, name: e.target.value };
+                        setEditDraft({ ...editDraft, items: next });
+                      }}
+                      className="col-span-5 rounded-lg bg-white border border-[#e9ede7] px-2 py-1.5"
+                    />
+                    <input
+                      type="number"
+                      min={1}
+                      value={it.quantity}
+                      onChange={(e) => {
+                        const q = Math.max(1, Number(e.target.value || 1));
+                        const next = [...editDraft.items];
+                        next[idx] = { ...it, quantity: q, total_price: q * it.unit_price };
+                        setEditDraft({ ...editDraft, items: next });
+                      }}
+                      className="col-span-2 rounded-lg bg-white border border-[#e9ede7] px-2 py-1.5 text-center"
+                    />
+                    <input
+                      type="number"
+                      min={0}
+                      step="0.01"
+                      value={it.unit_price}
+                      onChange={(e) => {
+                        const p = Math.max(0, Number(e.target.value || 0));
+                        const next = [...editDraft.items];
+                        next[idx] = { ...it, unit_price: p, total_price: p * it.quantity };
+                        setEditDraft({ ...editDraft, items: next });
+                      }}
+                      className="col-span-3 rounded-lg bg-white border border-[#e9ede7] px-2 py-1.5 text-right"
+                    />
+                    <button
+                      type="button"
+                      onClick={() =>
+                        setEditDraft({
+                          ...editDraft,
+                          items: editDraft.items.filter((_, i) => i !== idx),
+                        })
+                      }
+                      className="col-span-2 flex items-center justify-center py-1.5 rounded-lg text-red-600 hover:bg-red-50"
+                      aria-label="Remove item"
+                    >
+                      <Trash2 className="w-3.5 h-3.5" />
+                    </button>
+                  </div>
+                ))}
+              </div>
+            </div>
+
+            <div className="flex justify-end gap-2 pt-3 border-t border-[#e9ede7]">
+              <button
+                type="button"
+                onClick={() => {
+                  setEditingOrder(null);
+                  setEditDraft(null);
+                }}
+                className="dineos-btn dineos-btn-secondary"
+              >
+                Cancel
+              </button>
+              <button type="submit" className="dineos-btn dineos-btn-primary">
+                Save Changes
+              </button>
+            </div>
+          </form>
         </div>
       )}
 
