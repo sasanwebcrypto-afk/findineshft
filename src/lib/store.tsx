@@ -76,7 +76,86 @@ interface DineosState {
   reviews: Review[];
   notificationRecipients: NotificationRecipient[];
   notifications: AppNotification[];
+  deletedIds?: {
+    categories?: string[];
+    menuItems?: string[];
+    ingredients?: string[];
+    staff?: string[];
+  };
   billingCycleStart?: string;
+}
+
+function mergeByIdClient<T extends { id?: string }>(
+  remoteArr: T[] | undefined,
+  localArr: T[] | undefined,
+  deleted?: string[]
+): T[] {
+  const deletedSet = new Set(deleted || []);
+  const map = new Map<string, T>();
+  if (Array.isArray(remoteArr)) {
+    for (const item of remoteArr) {
+      if (item?.id && !deletedSet.has(item.id)) map.set(item.id, item);
+    }
+  }
+  if (Array.isArray(localArr)) {
+    for (const item of localArr) {
+      if (!item?.id || deletedSet.has(item.id)) continue;
+      const prev = map.get(item.id);
+      map.set(item.id, prev ? { ...prev, ...item } : item);
+    }
+  }
+  return Array.from(map.values());
+}
+
+function mergeClientAndRemoteState(local: DineosState, remote: DineosState): DineosState {
+  const delCat = Array.from(
+    new Set([...(remote.deletedIds?.categories || []), ...(local.deletedIds?.categories || [])])
+  ).slice(-300);
+  const delMenu = Array.from(
+    new Set([...(remote.deletedIds?.menuItems || []), ...(local.deletedIds?.menuItems || [])])
+  ).slice(-300);
+  const delIng = Array.from(
+    new Set([...(remote.deletedIds?.ingredients || []), ...(local.deletedIds?.ingredients || [])])
+  ).slice(-300);
+  const delStaff = Array.from(
+    new Set([...(remote.deletedIds?.staff || []), ...(local.deletedIds?.staff || [])])
+  ).slice(-300);
+
+  const nextOutlets = mergeByIdClient(remote.outlets, local.outlets);
+  const keepActiveOutlet = nextOutlets.some((o) => o.id === local.activeOutletId)
+    ? local.activeOutletId
+    : nextOutlets.some((o) => o.id === remote.activeOutletId)
+    ? remote.activeOutletId
+    : nextOutlets[0]?.id || local.activeOutletId;
+
+  return {
+    ...remote,
+    org: remote.org?.id ? remote.org : local.org,
+    outlets: nextOutlets.length > 0 ? nextOutlets : local.outlets,
+    activeOutletId: keepActiveOutlet,
+    categories: mergeByIdClient(remote.categories, local.categories, delCat),
+    addons: mergeByIdClient(remote.addons, local.addons),
+    menuItems: mergeByIdClient(remote.menuItems, local.menuItems, delMenu),
+    ingredients: mergeByIdClient(remote.ingredients, local.ingredients, delIng),
+    recipes: mergeByIdClient(remote.recipes, local.recipes),
+    suppliers: mergeByIdClient(remote.suppliers, local.suppliers),
+    purchaseOrders: mergeByIdClient(remote.purchaseOrders, local.purchaseOrders),
+    coupons: mergeByIdClient(remote.coupons, local.coupons),
+    staff: mergeByIdClient(remote.staff, local.staff, delStaff),
+    tables: mergeByIdClient(remote.tables, local.tables),
+    customers: mergeByIdClient(remote.customers, local.customers),
+    reviews: mergeByIdClient(remote.reviews, local.reviews),
+    notificationRecipients: mergeByIdClient(
+      remote.notificationRecipients,
+      local.notificationRecipients
+    ),
+    deletedIds: {
+      categories: delCat,
+      menuItems: delMenu,
+      ingredients: delIng,
+      staff: delStaff,
+    },
+  };
 }
 
 interface DineosContextValue extends DineosState {
@@ -361,6 +440,8 @@ export function DineosProvider({ children }: { children: React.ReactNode }) {
   const stateRef = useRef<DineosState>(state);
   const lastRemoteStateRef = useRef<DineosState | null>(null);
   const remoteEtagRef = useRef<string>("");
+  const dirtyVersionRef = useRef<number>(0);
+  const savedVersionRef = useRef<number>(0);
   const [hydrated, setHydrated] = useState(false);
 
   useEffect(() => {
@@ -413,8 +494,15 @@ export function DineosProvider({ children }: { children: React.ReactNode }) {
         .then((d) => {
           if (!cancelled && d?.found && d?.state?.org?.id) {
             const remoteState = d.state as DineosState;
-            lastRemoteStateRef.current = remoteState;
-            setState(remoteState);
+            setState((prev) => {
+              const merged =
+                prev.org?.tenant_code === remoteState.org?.tenant_code &&
+                prev.org?.tenant_code !== "FN-000000"
+                  ? mergeClientAndRemoteState(prev, remoteState)
+                  : remoteState;
+              lastRemoteStateRef.current = merged;
+              return merged;
+            });
           }
         })
         .catch(() => {});
@@ -474,19 +562,41 @@ export function DineosProvider({ children }: { children: React.ReactNode }) {
       // ignore
     }
     if (isRemoteSynced) return;
-    const timer = setTimeout(() => {
+    dirtyVersionRef.current += 1;
+    const myVersion = dirtyVersionRef.current;
+
+    const flushSave = (keepalive = false) => {
+      const payload = stateRef.current;
+      if (!payload?.org?.tenant_code || payload.org.tenant_code === "FN-000000") return;
       fetch("/api/tenant-state", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ tenant_code: code, state }),
+        body: JSON.stringify({ tenant_code: payload.org.tenant_code, state: payload }),
+        keepalive,
       })
         .then((r) => {
           const et = r.headers.get("etag");
           if (et) remoteEtagRef.current = et;
+          if (r.ok && myVersion > savedVersionRef.current) {
+            savedVersionRef.current = myVersion;
+          }
         })
         .catch(() => {});
-    }, 450);
-    return () => clearTimeout(timer);
+    };
+
+    const timer = setTimeout(() => flushSave(false), 120);
+    const onUnload = () => {
+      if (dirtyVersionRef.current > savedVersionRef.current) {
+        flushSave(true);
+      }
+    };
+    window.addEventListener("pagehide", onUnload);
+    window.addEventListener("beforeunload", onUnload);
+    return () => {
+      clearTimeout(timer);
+      window.removeEventListener("pagehide", onUnload);
+      window.removeEventListener("beforeunload", onUnload);
+    };
   }, [state, hydrated]);
 
   // Cross-device real-time sync poll (runs on /dashboard and /mobile; /qr/* manages its own single poll)
@@ -504,6 +614,8 @@ export function DineosProvider({ children }: { children: React.ReactNode }) {
       const p = window.location.pathname;
       if (!p.startsWith("/dashboard") && !p.startsWith("/mobile")) return;
       if (inFlight) return;
+      // Do not overwrite unsaved local edits with a stale server poll response
+      if (dirtyVersionRef.current > savedVersionRef.current) return;
 
       inFlight = true;
       fetch(`/api/tenant-state?tenant_code=${encodeURIComponent(code)}`, {
@@ -521,42 +633,10 @@ export function DineosProvider({ children }: { children: React.ReactNode }) {
         })
         .then((d) => {
           if (cancelled || !d?.found || !d?.state?.org?.id) return;
+          if (dirtyVersionRef.current > savedVersionRef.current) return;
           const remote = d.state as DineosState;
           setState((prev) => {
-            const nextOutlets =
-              Array.isArray(remote.outlets) && remote.outlets.length > 0
-                ? remote.outlets
-                : prev.outlets;
-            const keepActiveOutlet = nextOutlets.some(
-              (o) => o.id === prev.activeOutletId
-            )
-              ? prev.activeOutletId
-              : nextOutlets[0]?.id || prev.activeOutletId;
-
-            const syncedState: DineosState = {
-              ...prev,
-              org: remote.org || prev.org,
-              outlets: nextOutlets,
-              activeOutletId: keepActiveOutlet,
-              categories: remote.categories ?? prev.categories,
-              addons: remote.addons ?? prev.addons,
-              menuItems: remote.menuItems ?? prev.menuItems,
-              ingredients: remote.ingredients ?? prev.ingredients,
-              recipes: remote.recipes ?? prev.recipes,
-              suppliers: remote.suppliers ?? prev.suppliers,
-              purchaseOrders: remote.purchaseOrders ?? prev.purchaseOrders,
-              coupons: remote.coupons ?? prev.coupons,
-              staff: remote.staff ?? prev.staff,
-              notificationRecipients:
-                remote.notificationRecipients ?? prev.notificationRecipients,
-              orders: remote.orders || prev.orders,
-              kots: remote.kots || prev.kots,
-              notifications: remote.notifications || prev.notifications,
-              tables: remote.tables || prev.tables,
-              ledger: remote.ledger || prev.ledger,
-              customers: remote.customers || prev.customers,
-              reviews: remote.reviews || prev.reviews,
-            };
+            const syncedState = mergeClientAndRemoteState(prev, remote);
             lastRemoteStateRef.current = syncedState;
             return syncedState;
           });
@@ -743,6 +823,10 @@ export function DineosProvider({ children }: { children: React.ReactNode }) {
       const next: DineosState = {
         ...s,
         categories: s.categories.filter((c) => c.id !== id),
+        deletedIds: {
+          ...s.deletedIds,
+          categories: Array.from(new Set([...(s.deletedIds?.categories || []), id])).slice(-300),
+        },
       };
       syncMenuSnapshot(next);
       return next;
@@ -784,6 +868,10 @@ export function DineosProvider({ children }: { children: React.ReactNode }) {
       const next: DineosState = {
         ...s,
         menuItems: s.menuItems.filter((m) => m.id !== id),
+        deletedIds: {
+          ...s.deletedIds,
+          menuItems: Array.from(new Set([...(s.deletedIds?.menuItems || []), id])).slice(-300),
+        },
       };
       syncMenuSnapshot(next);
       return next;
@@ -837,6 +925,10 @@ export function DineosProvider({ children }: { children: React.ReactNode }) {
       ...s,
       ingredients: s.ingredients.filter((i) => i.id !== id),
       recipes: s.recipes.filter((r) => r.ingredient_id !== id),
+      deletedIds: {
+        ...s.deletedIds,
+        ingredients: Array.from(new Set([...(s.deletedIds?.ingredients || []), id])).slice(-300),
+      },
     }));
   }, []);
 
@@ -1576,6 +1668,10 @@ export function DineosProvider({ children }: { children: React.ReactNode }) {
     setState((s) => ({
       ...s,
       staff: s.staff.filter((m) => m.id !== id),
+      deletedIds: {
+        ...s.deletedIds,
+        staff: Array.from(new Set([...(s.deletedIds?.staff || []), id])).slice(-300),
+      },
     }));
   }, []);
 

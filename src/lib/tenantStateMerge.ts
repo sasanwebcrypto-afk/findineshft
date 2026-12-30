@@ -329,16 +329,59 @@ export function mergeTenantStateForDashboardWrite(
       : baseTables;
 
   // Union customers & reviews by id so concurrent QR customer registrations/reviews never vanish
-  const mergeById = (srv: unknown, cli: unknown): LooseEntity[] => {
+  const deletedMap =
+    (clientState.deletedIds && typeof clientState.deletedIds === "object"
+      ? (clientState.deletedIds as Record<string, string[]>)
+      : null) ||
+    (serverState.deletedIds && typeof serverState.deletedIds === "object"
+      ? (serverState.deletedIds as Record<string, string[]>)
+      : null) ||
+    {};
+
+  const serverDeletedMap =
+    serverState.deletedIds && typeof serverState.deletedIds === "object"
+      ? (serverState.deletedIds as Record<string, string[]>)
+      : {};
+  const clientDeletedMap =
+    clientState.deletedIds && typeof clientState.deletedIds === "object"
+      ? (clientState.deletedIds as Record<string, string[]>)
+      : {};
+
+  const mergeDeletedKey = (key: string): string[] => {
+    const set = new Set<string>([
+      ...(Array.isArray(serverDeletedMap[key]) ? serverDeletedMap[key] : []),
+      ...(Array.isArray(clientDeletedMap[key]) ? clientDeletedMap[key] : []),
+    ]);
+    return Array.from(set).slice(-300);
+  };
+
+  const mergedDeletedIds: Record<string, string[]> = {
+    categories: mergeDeletedKey("categories"),
+    menuItems: mergeDeletedKey("menuItems"),
+    ingredients: mergeDeletedKey("ingredients"),
+    staff: mergeDeletedKey("staff"),
+  };
+
+  const mergeById = (srv: unknown, cli: unknown, deleteKey?: string): LooseEntity[] => {
+    const deletedSet = new Set<string>(
+      deleteKey
+        ? [
+            ...(Array.isArray(deletedMap[deleteKey]) ? deletedMap[deleteKey] : []),
+            ...(Array.isArray(mergedDeletedIds[deleteKey]) ? mergedDeletedIds[deleteKey] : []),
+          ]
+        : []
+    );
     const map = new Map<string, LooseEntity>();
     if (Array.isArray(srv)) {
       for (const item of srv as LooseEntity[]) {
-        if (item?.id) map.set(item.id, item);
+        if (item?.id && !deletedSet.has(String(item.id))) {
+          map.set(item.id, item);
+        }
       }
     }
     if (Array.isArray(cli)) {
       for (const item of cli as LooseEntity[]) {
-        if (!item?.id) continue;
+        if (!item?.id || deletedSet.has(String(item.id))) continue;
         const prev = map.get(item.id);
         map.set(item.id, prev ? { ...prev, ...item } : item);
       }
@@ -346,13 +389,46 @@ export function mergeTenantStateForDashboardWrite(
     return Array.from(map.values());
   };
 
+  // Merge tables by id as well so tables added on another device are never lost
+  const tableMap = new Map<string, LooseTable>();
+  if (Array.isArray(serverState.tables)) {
+    for (const t of serverState.tables as LooseTable[]) {
+      if (t?.id) tableMap.set(t.id, t);
+    }
+  }
+  for (const t of mergedTables) {
+    if (!t?.id) continue;
+    const prev = tableMap.get(t.id);
+    tableMap.set(t.id, prev ? { ...prev, ...t } : t);
+  }
+  const finalTables = Array.from(tableMap.values()).map((t) =>
+    t?.id && newServerOccupiedTableIds.has(String(t.id))
+      ? { ...t, status: "occupied" }
+      : t
+  );
+
   return {
     ...clientState,
+    deletedIds: mergedDeletedIds,
+    outlets: mergeById(serverState.outlets, clientState.outlets),
+    categories: mergeById(serverState.categories, clientState.categories, "categories"),
+    addons: mergeById(serverState.addons, clientState.addons),
+    menuItems: mergeById(serverState.menuItems, clientState.menuItems, "menuItems"),
+    ingredients: mergeById(serverState.ingredients, clientState.ingredients, "ingredients"),
+    recipes: mergeById(serverState.recipes, clientState.recipes),
+    suppliers: mergeById(serverState.suppliers, clientState.suppliers),
+    purchaseOrders: mergeById(serverState.purchaseOrders, clientState.purchaseOrders),
+    coupons: mergeById(serverState.coupons, clientState.coupons),
+    staff: mergeById(serverState.staff, clientState.staff, "staff"),
+    notificationRecipients: mergeById(
+      serverState.notificationRecipients,
+      clientState.notificationRecipients
+    ),
     orders: mergedOrders,
     kots: mergedKots,
     ledger: mergedLedger,
     notifications: mergedNotifs,
-    tables: mergedTables,
+    tables: finalTables,
     customers: mergeById(serverState.customers, clientState.customers),
     reviews: mergeById(serverState.reviews, clientState.reviews),
   };
