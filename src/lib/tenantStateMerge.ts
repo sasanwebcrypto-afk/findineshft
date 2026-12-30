@@ -225,16 +225,35 @@ export function mergeTenantStateForDashboardWrite(
   const clientOrders = Array.isArray(clientState.orders)
     ? (clientState.orders as LooseOrder[])
     : [];
+  const srvDelObj =
+    serverState.deletedIds && typeof serverState.deletedIds === "object"
+      ? (serverState.deletedIds as Record<string, string[]>)
+      : {};
+  const cliDelObj =
+    clientState.deletedIds && typeof clientState.deletedIds === "object"
+      ? (clientState.deletedIds as Record<string, string[]>)
+      : {};
+  const deletedOrdersSet = new Set<string>([
+    ...(Array.isArray(srvDelObj.orders) ? srvDelObj.orders : []),
+    ...(Array.isArray(cliDelObj.orders) ? cliDelObj.orders : []),
+  ]);
+  const activeOrgId =
+    (clientState.org as { id?: string } | undefined)?.id ||
+    (serverState.org as { id?: string } | undefined)?.id ||
+    "";
 
   const clientOrderIds = new Set(
     clientOrders.map((o) => String(o?.id || "")).filter(Boolean)
   );
   const orderMap = new Map<string, LooseOrder>();
   for (const o of serverOrders) {
-    if (o?.id) orderMap.set(o.id, o);
+    if (!o?.id || deletedOrdersSet.has(String(o.id))) continue;
+    if (activeOrgId && o.organization_id && o.organization_id !== activeOrgId) continue;
+    orderMap.set(o.id, o);
   }
   for (const o of clientOrders) {
-    if (!o?.id) continue;
+    if (!o?.id || deletedOrdersSet.has(String(o.id))) continue;
+    if (activeOrgId && o.organization_id && o.organization_id !== activeOrgId) continue;
     const prev = orderMap.get(o.id);
     orderMap.set(o.id, prev ? mergeOrderPair(prev, o) : o);
   }
@@ -360,6 +379,7 @@ export function mergeTenantStateForDashboardWrite(
     menuItems: mergeDeletedKey("menuItems"),
     ingredients: mergeDeletedKey("ingredients"),
     staff: mergeDeletedKey("staff"),
+    orders: mergeDeletedKey("orders"),
   };
 
   const mergeById = (srv: unknown, cli: unknown, deleteKey?: string): LooseEntity[] => {

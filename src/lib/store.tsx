@@ -81,6 +81,7 @@ interface DineosState {
     menuItems?: string[];
     ingredients?: string[];
     staff?: string[];
+    orders?: string[];
   };
   billingCycleStart?: string;
 }
@@ -120,6 +121,14 @@ function mergeClientAndRemoteState(local: DineosState, remote: DineosState): Din
   const delStaff = Array.from(
     new Set([...(remote.deletedIds?.staff || []), ...(local.deletedIds?.staff || [])])
   ).slice(-300);
+  const delOrders = Array.from(
+    new Set([...(remote.deletedIds?.orders || []), ...(local.deletedIds?.orders || [])])
+  ).slice(-500);
+  const activeOrgId = remote.org?.id || local.org?.id;
+
+  const nextOrders = mergeByIdClient(remote.orders, local.orders, delOrders).filter(
+    (o) => !activeOrgId || !o.organization_id || o.organization_id === activeOrgId
+  );
 
   const nextOutlets = mergeByIdClient(remote.outlets, local.outlets);
   const keepActiveOutlet = nextOutlets.some((o) => o.id === local.activeOutletId)
@@ -149,11 +158,13 @@ function mergeClientAndRemoteState(local: DineosState, remote: DineosState): Din
       remote.notificationRecipients,
       local.notificationRecipients
     ),
+    orders: nextOrders,
     deletedIds: {
       categories: delCat,
       menuItems: delMenu,
       ingredients: delIng,
       staff: delStaff,
+      orders: delOrders,
     },
   };
 }
@@ -201,6 +212,7 @@ interface DineosContextValue extends DineosState {
   // Orders, KDS & Billing
   createOrder: (input: CreateOrderInput) => Order;
   updateOrder: (orderId: string, patch: Partial<Order>) => void;
+  deleteOrder: (orderId: string) => void;
   updateOrderStatus: (orderId: string, status: OrderStatus) => void;
   markOrderPaid: (orderId: string, method: PaymentMethod) => void;
   resumeHeldOrder: (orderId: string) => void;
@@ -1140,10 +1152,17 @@ export function DineosProvider({ children }: { children: React.ReactNode }) {
     const effectiveOrgId = input.organization_id || snap.org.id;
     const effectiveOutletId = input.outlet_id || baseOutlet.id;
 
+    const maxExistingNum = snap.orders.reduce((max, o) => {
+      const m = String(o.order_number || "").match(/^(?:ORD|QR)-(\d+)$/i);
+      if (!m) return max;
+      const n = Number(m[1]);
+      return Number.isFinite(n) ? Math.max(max, n) : max;
+    }, 0);
+    const nextSeq = maxExistingNum + 1;
     const orderNum =
       input.source === "qr"
-        ? `QR-${String(ts).slice(-4)}${Math.floor(10 + Math.random() * 89)}`
-        : `ORD-${1003 + snap.orders.length}`;
+        ? `QR-${String(nextSeq).padStart(4, "0")}`
+        : `ORD-${String(nextSeq).padStart(4, "0")}`;
     const invoiceNum = `INV-${new Date().toISOString().slice(0, 10).replace(/-/g, "")}-${
       orderNum.replace(/[^A-Za-z0-9]/g, "")
     }`;
@@ -1202,7 +1221,7 @@ export function DineosProvider({ children }: { children: React.ReactNode }) {
             order_id: orderId,
             order_number: orderNum,
             table_number: input.table_number || null,
-            kot_number: `KOT-${101 + s.kots.length}`,
+            kot_number: `KOT-${String(s.kots.length + 1).padStart(3, "0")}`,
             station: "Main Kitchen",
             items: createdOrder.items.map((i) => ({
               name: i.name,
@@ -1473,6 +1492,23 @@ export function DineosProvider({ children }: { children: React.ReactNode }) {
       };
     });
   }, []);
+
+  const deleteOrder = useCallback((orderId: string) => {
+    setState((s) => {
+      const next: DineosState = {
+        ...s,
+        orders: s.orders.filter((o) => o.id !== orderId),
+        kots: s.kots.filter((k) => k.order_id !== orderId),
+        ledger: s.ledger.filter((l) => l.order_id !== orderId),
+        deletedIds: {
+          ...s.deletedIds,
+          orders: Array.from(new Set([...(s.deletedIds?.orders || []), orderId])).slice(-500),
+        },
+      };
+      persistTenantStateNow(next);
+      return next;
+    });
+  }, [persistTenantStateNow]);
 
   const resumeHeldOrder = useCallback((orderId: string) => {
     setState((s) => {
@@ -1961,10 +1997,13 @@ export function DineosProvider({ children }: { children: React.ReactNode }) {
 
   const branchOrders = useMemo(
     () =>
-      state.orders.filter((o) =>
-        o.outlet_id ? o.outlet_id === activeOutlet.id : isPrimaryBranch
-      ),
-    [state.orders, activeOutlet.id, isPrimaryBranch]
+      state.orders.filter((o) => {
+        if (o.organization_id && state.org.id && o.organization_id !== state.org.id) {
+          return false;
+        }
+        return o.outlet_id ? o.outlet_id === activeOutlet.id : isPrimaryBranch;
+      }),
+    [state.orders, state.org.id, activeOutlet.id, isPrimaryBranch]
   );
 
   const branchKots = useMemo(
@@ -2023,6 +2062,7 @@ export function DineosProvider({ children }: { children: React.ReactNode }) {
       updateTableStatus,
       createOrder,
       updateOrder,
+      deleteOrder,
       updateOrderStatus,
       markOrderPaid,
       resumeHeldOrder,
@@ -2083,6 +2123,7 @@ export function DineosProvider({ children }: { children: React.ReactNode }) {
       updateTableStatus,
       createOrder,
       updateOrder,
+      deleteOrder,
       updateOrderStatus,
       markOrderPaid,
       resumeHeldOrder,

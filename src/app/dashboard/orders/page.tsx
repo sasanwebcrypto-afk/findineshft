@@ -47,6 +47,7 @@ export default function OrdersPage() {
     branchMenuItems: menuItems,
     activeOutlet,
     updateOrder,
+    deleteOrder,
     updateOrderStatus,
     markOrderPaid,
   } = useDineos();
@@ -383,6 +384,18 @@ export default function OrdersPage() {
                         <XCircle className="w-3.5 h-3.5" /> Cancel
                       </button>
                     )}
+                    <button
+                      type="button"
+                      onClick={() => {
+                        if (window.confirm(`Delete order ${order.order_number} permanently?`)) {
+                          deleteOrder(order.id);
+                        }
+                      }}
+                      className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-white border border-red-200 text-xs text-red-600 hover:bg-red-50 transition"
+                      title="Delete order permanently"
+                    >
+                      <Trash2 className="w-3.5 h-3.5" /> Delete
+                    </button>
                   </div>
                 </div>
               </div>
