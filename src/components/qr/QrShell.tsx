@@ -4,7 +4,6 @@ import React from "react";
 import {
   Home,
   ReceiptText,
-  Bell,
   Search,
   ShoppingBag,
   ArrowRight,
@@ -15,13 +14,13 @@ import type { QrScreen } from "./QrTypes";
 
 interface QrShellProps {
   restaurantName: string;
+  logoUrl?: string | null;
   tableNumber: string;
   screen: QrScreen;
   onNavigate: (s: QrScreen) => void;
   onCancel?: () => void;
   cartCount: number;
   cartSubtotal: number;
-  unreadNotifs: number;
   children: React.ReactNode;
 }
 
@@ -33,12 +32,12 @@ const MAIN_TABS: { key: QrScreen; label: string; icon: React.ComponentType<{ cla
 
 export function QrShell({
   restaurantName,
+  logoUrl,
   tableNumber,
   screen,
   onNavigate,
   cartCount,
   cartSubtotal,
-  unreadNotifs,
   children,
 }: QrShellProps) {
   const showChrome = screen !== "welcome" && screen !== "register";
@@ -65,8 +64,16 @@ export function QrShell({
                 <ChevronLeft className="w-4 h-4" />
               </button>
             ) : (
-              <div className="w-8 h-8 rounded-xl bg-[#214A35] text-[#F8F6F0] font-bold text-sm flex items-center justify-center shrink-0">
-                {restaurantName.charAt(0).toUpperCase()}
+              <div className="w-8 h-8 rounded-xl bg-[#214A35] text-[#F8F6F0] font-bold text-sm flex items-center justify-center shrink-0 overflow-hidden">
+                {logoUrl ? (
+                  <img
+                    src={logoUrl}
+                    alt={restaurantName}
+                    className="w-full h-full object-cover"
+                  />
+                ) : (
+                  restaurantName.charAt(0).toUpperCase()
+                )}
               </div>
             )}
             <div className="min-w-0">
@@ -89,16 +96,6 @@ export function QrShell({
               aria-label="Search menu"
             >
               <Search className="w-3.5 h-3.5" />
-            </button>
-            <button
-              onClick={() => onNavigate("notifications")}
-              className="relative w-8 h-8 rounded-full bg-white border border-[#EAE7DE] flex items-center justify-center text-[#27332B]"
-              aria-label="Notifications"
-            >
-              <Bell className="w-3.5 h-3.5" />
-              {unreadNotifs > 0 && (
-                <span className="absolute -top-0.5 -right-0.5 w-2.5 h-2.5 rounded-full bg-[#C49A5A] border border-[#F8F6F0]" />
-              )}
             </button>
           </div>
         </header>

@@ -68,8 +68,12 @@ export function QrRegisterScreen({
   return (
     <div className="min-h-dvh w-full flex flex-col justify-between bg-[#F8F6F0]">
       <header className="sticky top-0 z-20 bg-[#F8F6F0]/95 backdrop-blur border-b border-[#EAE7DE] px-4 py-3 flex items-center gap-2.5">
-        <div className="w-8 h-8 rounded-xl bg-[#214A35] text-[#F8F6F0] font-bold text-sm flex items-center justify-center shrink-0">
-          {org.name.charAt(0).toUpperCase()}
+        <div className="w-8 h-8 rounded-xl bg-[#214A35] text-[#F8F6F0] font-bold text-sm flex items-center justify-center shrink-0 overflow-hidden">
+          {org.logo_url ? (
+            <img src={org.logo_url} alt={org.name} className="w-full h-full object-cover" />
+          ) : (
+            org.name.charAt(0).toUpperCase()
+          )}
         </div>
         <div className="min-w-0">
           <div
@@ -187,8 +191,12 @@ export function WelcomeScreen({
           />
           <div className="absolute inset-0 bg-gradient-to-t from-[#214A35] via-[#214A35]/40 to-transparent" />
           <div className="absolute top-3.5 left-4 flex items-center gap-2 bg-[#F8F6F0]/95 backdrop-blur px-3 py-1.5 rounded-full shadow-sm">
-            <div className="w-5 h-5 rounded-full bg-[#214A35] text-white text-[10px] font-bold flex items-center justify-center">
-              {org.name.charAt(0).toUpperCase()}
+            <div className="w-5 h-5 rounded-full bg-[#214A35] text-white text-[10px] font-bold flex items-center justify-center overflow-hidden">
+              {org.logo_url ? (
+                <img src={org.logo_url} alt={org.name} className="w-full h-full object-cover" />
+              ) : (
+                org.name.charAt(0).toUpperCase()
+              )}
             </div>
             <span className="text-xs font-bold text-[#27332B]">{org.name}</span>
           </div>
@@ -276,6 +284,7 @@ export function HomeMenuScreen({
   onNavigate: (s: QrScreen) => void;
 }) {
   const [selectedCat, setSelectedCat] = useState("all");
+  const [expandedImageByCat, setExpandedImageByCat] = useState<Record<string, string>>({});
 
   const visibleItems = menuItems.filter((m) => {
     if (!m.is_available) return false;
@@ -284,6 +293,29 @@ export function HomeMenuScreen({
   });
 
   const featured = menuItems.filter((m) => m.is_available && m.is_featured);
+
+  // Group visible items by category so each category initially expands ONLY its first item's image.
+  const groupedSections: { id: string; name: string; items: MenuItem[] }[] = [];
+  if (selectedCat === "all") {
+    for (const c of categories) {
+      const catItems = visibleItems.filter((m) => m.category_id === c.id);
+      if (catItems.length > 0) {
+        groupedSections.push({ id: c.id, name: c.name, items: catItems });
+      }
+    }
+    const knownCatIds = new Set(categories.map((c) => c.id));
+    const uncategorized = visibleItems.filter((m) => !knownCatIds.has(m.category_id));
+    if (uncategorized.length > 0) {
+      groupedSections.push({ id: "other", name: "More Items", items: uncategorized });
+    }
+  } else {
+    const activeCatObj = categories.find((c) => c.id === selectedCat);
+    groupedSections.push({
+      id: selectedCat,
+      name: activeCatObj?.name || "Menu",
+      items: visibleItems,
+    });
+  }
 
   return (
     <div className="p-4 space-y-5">
@@ -402,100 +434,179 @@ export function HomeMenuScreen({
         </div>
       )}
 
-      {/* Full Menu Cards */}
-      <div className="space-y-3">
-        <h3
-          className="text-base font-bold text-[#27332B]"
-          style={{ fontFamily: "var(--font-playfair), serif" }}
-        >
-          Curated Menu ({visibleItems.length})
-        </h3>
-        {visibleItems.map((item) => {
-          const isFav = favorites.includes(item.id);
+      {/* Full Menu Cards — Accordion Image per Category (1st item image open by default) */}
+      <div className="space-y-5">
+        <div className="flex items-center justify-between">
+          <h3
+            className="text-base font-bold text-[#27332B]"
+            style={{ fontFamily: "var(--font-playfair), serif" }}
+          >
+            Curated Menu ({visibleItems.length})
+          </h3>
+          <span className="text-[10px] font-semibold text-[#27332B]/55">
+            Tap an item to view photo
+          </span>
+        </div>
+
+        {groupedSections.map((section) => {
+          const activeItemId =
+            expandedImageByCat[section.id] &&
+            section.items.some((i) => i.id === expandedImageByCat[section.id])
+              ? expandedImageByCat[section.id]
+              : section.items[0]?.id;
+
           return (
-            <div
-              key={item.id}
-              className="rounded-2xl bg-white border border-[#EAE7DE] overflow-hidden shadow-sm flex flex-col"
-            >
-              <div
-                onClick={() => onSelectProduct(item)}
-                className="h-44 w-full bg-[#E8EFE5] relative cursor-pointer"
-              >
-                {item.image_url ? (
-                  <img
-                    src={item.image_url}
-                    alt={item.name}
-                    className="w-full h-full object-cover"
-                  />
-                ) : (
-                  <div className="w-full h-full flex items-center justify-center text-xs text-[#27332B]/50">
-                    No Image
-                  </div>
-                )}
-                <span
-                  className={`absolute top-3 left-3 w-4 h-4 rounded border bg-white/95 flex items-center justify-center ${
-                    item.veg_type === "veg" ? "border-[#214A35]" : "border-red-600"
-                  }`}
+            <div key={section.id} className="space-y-2.5">
+              <div className="flex items-center justify-between px-0.5">
+                <h4
+                  className="text-sm font-bold text-[#214A35]"
+                  style={{ fontFamily: "var(--font-playfair), serif" }}
                 >
-                  <span
-                    className={`w-2 h-2 rounded-full ${
-                      item.veg_type === "veg" ? "bg-[#214A35]" : "bg-red-600"
-                    }`}
-                  />
+                  {section.name}
+                </h4>
+                <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-[#E8EFE5] text-[#214A35]">
+                  {section.items.length}
                 </span>
-                {item.is_featured && (
-                  <span className="absolute bottom-3 left-3 px-2.5 py-0.5 rounded-full bg-[#C49A5A] text-white text-[10px] font-bold">
-                    Chef&apos;s Special
-                  </span>
-                )}
-                <button
-                  onClick={(e) => {
-                    e.stopPropagation();
-                    onToggleFavorite(item.id);
-                  }}
-                  className="absolute top-3 right-3 w-8 h-8 rounded-full bg-white/90 flex items-center justify-center shadow"
-                  aria-label="Favorite"
-                >
-                  <Heart
-                    className={`w-4 h-4 ${
-                      isFav ? "fill-red-500 text-red-500" : "text-[#27332B]/60"
-                    }`}
-                  />
-                </button>
               </div>
 
-              <div className="p-4 flex items-end justify-between gap-3">
-                <div
-                  onClick={() => onSelectProduct(item)}
-                  className="min-w-0 cursor-pointer"
-                >
-                  <div
-                    className="text-base font-bold text-[#27332B]"
-                    style={{ fontFamily: "var(--font-playfair), serif" }}
-                  >
-                    {item.name}
-                  </div>
-                  {item.description && (
-                    <p className="text-xs text-[#27332B]/65 mt-1 line-clamp-2">
-                      {item.description}
-                    </p>
-                  )}
-                  <div className="text-sm font-bold text-[#214A35] mt-2">
-                    {formatINR(item.price)}
-                  </div>
-                </div>
-
-                <button
-                  onClick={() =>
+              <div className="space-y-2.5">
+                {section.items.map((item) => {
+                  const isFav = favorites.includes(item.id);
+                  const isImageOpen = activeItemId === item.id;
+                  const hasCustomizations = Boolean(
                     (item.variants && item.variants.length > 0) ||
-                    (item.addon_ids && item.addon_ids.length > 0)
-                      ? onSelectProduct(item)
-                      : onQuickAdd(item)
-                  }
-                  className="px-4 py-2 rounded-xl bg-[#214A35] text-white text-xs font-bold shrink-0 hover:bg-[#193A29] transition"
-                >
-                  + Add
-                </button>
+                      (item.addon_ids && item.addon_ids.length > 0)
+                  );
+
+                  return (
+                    <div
+                      key={item.id}
+                      onClick={() =>
+                        setExpandedImageByCat((prev) => ({
+                          ...prev,
+                          [section.id]: item.id,
+                        }))
+                      }
+                      className={`rounded-2xl bg-white border overflow-hidden shadow-sm flex flex-col cursor-pointer transition-all ${
+                        isImageOpen ? "border-[#214A35]/35" : "border-[#EAE7DE]"
+                      }`}
+                    >
+                      {isImageOpen && (
+                        <div
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            onSelectProduct(item);
+                          }}
+                          className="h-44 w-full bg-[#E8EFE5] relative"
+                        >
+                          {item.image_url ? (
+                            <img
+                              src={item.image_url}
+                              alt={item.name}
+                              className="w-full h-full object-cover"
+                            />
+                          ) : (
+                            <div className="w-full h-full flex items-center justify-center text-xs text-[#27332B]/50">
+                              No Image
+                            </div>
+                          )}
+                          <span
+                            className={`absolute top-3 left-3 w-4 h-4 rounded border bg-white/95 flex items-center justify-center ${
+                              item.veg_type === "veg" ? "border-[#214A35]" : "border-red-600"
+                            }`}
+                          >
+                            <span
+                              className={`w-2 h-2 rounded-full ${
+                                item.veg_type === "veg" ? "bg-[#214A35]" : "bg-red-600"
+                              }`}
+                            />
+                          </span>
+                          {item.is_featured && (
+                            <span className="absolute bottom-3 left-3 px-2.5 py-0.5 rounded-full bg-[#C49A5A] text-white text-[10px] font-bold">
+                              Chef&apos;s Special
+                            </span>
+                          )}
+                          <button
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              onToggleFavorite(item.id);
+                            }}
+                            className="absolute top-3 right-3 w-8 h-8 rounded-full bg-white/90 flex items-center justify-center shadow"
+                            aria-label="Favorite"
+                          >
+                            <Heart
+                              className={`w-4 h-4 ${
+                                isFav ? "fill-red-500 text-red-500" : "text-[#27332B]/60"
+                              }`}
+                            />
+                          </button>
+                        </div>
+                      )}
+
+                      <div className="p-3.5 flex items-center justify-between gap-3">
+                        <div className="min-w-0 flex-1">
+                          <div className="flex items-center gap-1.5">
+                            {!isImageOpen && (
+                              <span
+                                className={`w-3.5 h-3.5 rounded border bg-white shrink-0 flex items-center justify-center ${
+                                  item.veg_type === "veg" ? "border-[#214A35]" : "border-red-600"
+                                }`}
+                              >
+                                <span
+                                  className={`w-1.5 h-1.5 rounded-full ${
+                                    item.veg_type === "veg" ? "bg-[#214A35]" : "bg-red-600"
+                                  }`}
+                                />
+                              </span>
+                            )}
+                            <div
+                              className="text-sm font-bold text-[#27332B] truncate"
+                              style={{ fontFamily: "var(--font-playfair), serif" }}
+                            >
+                              {item.name}
+                            </div>
+                          </div>
+                          {item.description && (
+                            <p className="text-xs text-[#27332B]/65 mt-0.5 line-clamp-2">
+                              {item.description}
+                            </p>
+                          )}
+                          <div className="flex items-center gap-2.5 mt-1.5">
+                            <span className="text-sm font-bold text-[#214A35]">
+                              {formatINR(item.price)}
+                            </span>
+                            {hasCustomizations && (
+                              <button
+                                type="button"
+                                onClick={(e) => {
+                                  e.stopPropagation();
+                                  onSelectProduct(item);
+                                }}
+                                className="text-[10px] font-semibold text-[#C49A5A] underline"
+                              >
+                                Customize
+                              </button>
+                            )}
+                          </div>
+                        </div>
+
+                        <button
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            if (hasCustomizations) {
+                              onSelectProduct(item);
+                            } else {
+                              onQuickAdd(item);
+                            }
+                          }}
+                          className="px-4 py-2 rounded-xl bg-[#214A35] text-white text-xs font-bold shrink-0 hover:bg-[#193A29] transition"
+                        >
+                          + Add
+                        </button>
+                      </div>
+                    </div>
+                  );
+                })}
               </div>
             </div>
           );

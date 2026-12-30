@@ -6,7 +6,7 @@ import { useDineos } from "@/lib/store";
 import { TimeAgo } from "@/components/TimeAgo";
 
 export default function KdsPage() {
-  const { branchKots: kots, updateKotStatus } = useDineos();
+  const { branchKots: kots, updateKotStatus, markAllKotsReady } = useDineos();
   const [tab, setTab] = useState<"active" | "ready">("active");
 
   const activeKots = kots.filter((k) => k.status !== "ready");
@@ -40,12 +40,22 @@ export default function KdsPage() {
           </button>
         </div>
 
-        <button
-          onClick={() => window.print()}
-          className="dineos-btn dineos-btn-secondary"
-        >
-          <Printer className="w-3.5 h-3.5" /> Print Active KOTs
-        </button>
+        <div className="flex items-center gap-2">
+          {activeKots.length > 0 && (
+            <button
+              onClick={markAllKotsReady}
+              className="dineos-btn dineos-btn-primary"
+            >
+              <Check className="w-3.5 h-3.5" /> Mark All Ready ({activeKots.length})
+            </button>
+          )}
+          <button
+            onClick={() => window.print()}
+            className="dineos-btn dineos-btn-secondary"
+          >
+            <Printer className="w-3.5 h-3.5" /> Print Active KOTs
+          </button>
+        </div>
       </div>
 
       {/* Tickets Grid */}

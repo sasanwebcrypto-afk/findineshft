@@ -547,8 +547,16 @@ export function DashboardShell({ children }: { children: React.ReactNode }) {
 
         <div className="sidebar-bottom">
           <div className="profile-row">
-            <div className="profile-avatar">
-              {(org.name || "D").charAt(0).toUpperCase()}
+            <div className="profile-avatar overflow-hidden">
+              {org.logo_url ? (
+                <img
+                  src={org.logo_url}
+                  alt={org.name}
+                  className="w-full h-full object-cover"
+                />
+              ) : (
+                (org.name || "D").charAt(0).toUpperCase()
+              )}
             </div>
             <div className="profile-copy">
               <strong>{org.name}</strong>

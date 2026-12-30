@@ -10,12 +10,17 @@ import {
   CheckCircle2,
   ArrowRight,
   Lock,
+  Download,
+  Clock,
+  ChefHat,
+  BellRing,
   CreditCard,
   Smartphone,
   Banknote,
   ShieldCheck,
 } from "lucide-react";
 import { formatINR } from "@/lib/utils";
+import { downloadOrderInvoice } from "@/lib/invoice";
 import type { ReviewGreedConfig } from "@/lib/reviewGreed";
 import type {
   Coupon,
@@ -32,31 +37,42 @@ export function CartScreen({
   org,
   outlet,
   tableNumber,
+  orderType,
+  orderNotes,
   cart,
   coupons,
   appliedCoupon,
   menuItems,
+  onSelectOrderType,
+  onChangeOrderNotes,
   onUpdateQty,
   onRemove,
   onEditItem,
   onQuickAdd,
   onApplyCoupon,
+  onPlaceOrder,
   onNavigate,
 }: {
   org: Organization;
   outlet: Outlet;
   tableNumber: string;
+  orderType: OrderType;
+  orderNotes: string;
   cart: QrCartItem[];
   coupons: Coupon[];
   appliedCoupon: string | null;
   menuItems: MenuItem[];
+  onSelectOrderType: (t: OrderType) => void;
+  onChangeOrderNotes: (notes: string) => void;
   onUpdateQty: (key: string, delta: number) => void;
   onRemove: (key: string) => void;
   onEditItem: (line: QrCartItem) => void;
   onQuickAdd: (item: MenuItem) => void;
   onApplyCoupon: (code: string | null) => void;
+  onPlaceOrder: () => void;
   onNavigate: (s: QrScreen) => void;
 }) {
+  const [placing, setPlacing] = useState(false);
   const subtotal = cart.reduce((s, c) => s + c.unit_price * c.quantity, 0);
   const cpn = coupons.find((c) => c.code === appliedCoupon && c.is_active);
   const discount =
@@ -74,6 +90,53 @@ export function CartScreen({
   const upsells = menuItems
     .filter((m) => m.is_available && !cart.some((c) => c.menu_item_id === m.id))
     .slice(0, 3);
+
+  const handleDownloadBill = () => {
+    const now = new Date().toISOString();
+    const cgst = outlet.tax_inclusive
+      ? 0
+      : Number(((taxable * outlet.cgst_rate) / 100).toFixed(2));
+    const sgst = outlet.tax_inclusive
+      ? 0
+      : Number(((taxable * outlet.sgst_rate) / 100).toFixed(2));
+    const draftOrder: Order = {
+      id: `bill-preview-${tableNumber}`,
+      organization_id: org.id,
+      outlet_id: outlet.id,
+      order_number: `BILL-${tableNumber}`,
+      source: "qr",
+      order_type: orderType,
+      table_number: orderType === "dine_in" ? tableNumber : null,
+      customer_name: orderType === "dine_in" ? `Table ${tableNumber}` : "Takeaway Guest",
+      status: "new",
+      subtotal,
+      discount_amount: discount,
+      coupon_code: appliedCoupon,
+      cgst_amount: cgst,
+      sgst_amount: sgst,
+      igst_amount: 0,
+      total_amount: total,
+      payment_status: "unpaid",
+      payment_method: "cash",
+      special_instructions: orderNotes || undefined,
+      items: cart.map((c, idx) => ({
+        id: `ci-${idx}`,
+        order_id: "preview",
+        menu_item_id: c.menu_item_id,
+        name: c.name,
+        quantity: c.quantity,
+        unit_price: c.unit_price,
+        variant_name: c.variant_name,
+        addons: c.addons,
+        special_instructions: c.special_instructions,
+        kot_status: "pending",
+        total_price: c.unit_price * c.quantity,
+      })),
+      created_at: now,
+      updated_at: now,
+    };
+    downloadOrderInvoice(draftOrder, org, outlet);
+  };
 
   if (cart.length === 0) {
     return (
@@ -242,8 +305,71 @@ export function CartScreen({
         )}
       </div>
 
-      {/* Summary */}
+      {/* Dine-In / Takeaway Selector Directly on Cart */}
+      <div className="rounded-2xl bg-white border border-[#EAE7DE] p-3.5 space-y-3">
+        <div className="text-[10px] font-bold uppercase tracking-wider text-[#27332B]/60">
+          Order Type
+        </div>
+        <div className="grid grid-cols-2 gap-2">
+          <button
+            type="button"
+            onClick={() => onSelectOrderType("dine_in")}
+            className={`py-2.5 px-3 rounded-xl text-xs font-bold border flex items-center justify-center gap-1.5 transition ${
+              orderType === "dine_in"
+                ? "bg-[#214A35] border-[#214A35] text-white"
+                : "bg-[#F8F6F0] border-[#EAE7DE] text-[#27332B]"
+            }`}
+          >
+            <Lock className="w-3 h-3" /> Dine In • T{tableNumber}
+          </button>
+          <button
+            type="button"
+            onClick={() => onSelectOrderType("takeaway")}
+            className={`py-2.5 px-3 rounded-xl text-xs font-bold border flex items-center justify-center gap-1.5 transition ${
+              orderType === "takeaway"
+                ? "bg-[#214A35] border-[#214A35] text-white"
+                : "bg-[#F8F6F0] border-[#EAE7DE] text-[#27332B]"
+            }`}
+          >
+            Takeaway
+          </button>
+        </div>
+
+        {orderType === "dine_in" && (
+          <div className="px-3 py-2 rounded-xl bg-[#E8EFE5] text-xs font-bold text-[#214A35] flex items-center justify-between">
+            <span>Table Number</span>
+            <span>Table {tableNumber}</span>
+          </div>
+        )}
+
+        <div>
+          <label className="block text-[10px] font-bold uppercase tracking-wider text-[#27332B]/60 mb-1">
+            Order Instructions (Optional)
+          </label>
+          <textarea
+            rows={2}
+            value={orderNotes}
+            onChange={(e) => onChangeOrderNotes(e.target.value)}
+            placeholder="e.g. Less spicy, serve together, extra napkins..."
+            className="w-full rounded-xl bg-[#F8F6F0] border border-[#EAE7DE] px-3 py-2 text-xs text-[#27332B]"
+          />
+        </div>
+      </div>
+
+      {/* Bill Summary + Download Bill */}
       <div className="rounded-2xl bg-white border border-[#EAE7DE] p-4 space-y-2 text-xs">
+        <div className="flex items-center justify-between pb-1.5 border-b border-[#EAE7DE]">
+          <span className="text-[11px] font-bold uppercase tracking-wider text-[#27332B]/70">
+            Bill Summary
+          </span>
+          <button
+            type="button"
+            onClick={handleDownloadBill}
+            className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-[#E8EFE5] text-[#214A35] text-[11px] font-bold hover:bg-[#dce8d7] transition"
+          >
+            <Download className="w-3 h-3" /> Download Bill
+          </button>
+        </div>
         <div className="flex justify-between text-[#27332B]/70">
           <span>Item Subtotal</span>
           <span>{formatINR(subtotal)}</span>
@@ -259,17 +385,26 @@ export function CartScreen({
           <span>{formatINR(gst)}</span>
         </div>
         <div className="flex justify-between text-sm font-bold pt-2 border-t border-[#EAE7DE]">
-          <span>Final Payable</span>
+          <span>Total Bill</span>
           <span className="text-[#214A35]">{formatINR(total)}</span>
         </div>
       </div>
 
-      <button
-        onClick={() => onNavigate("checkout_type")}
-        className="w-full py-3.5 rounded-2xl bg-[#214A35] text-white text-xs font-bold flex items-center justify-center gap-2 shadow-lg"
-      >
-        PROCEED TO CHECKOUT <ArrowRight className="w-4 h-4 text-[#C49A5A]" />
-      </button>
+      <div className="grid grid-cols-1 gap-2">
+        <button
+          type="button"
+          disabled={placing}
+          onClick={() => {
+            setPlacing(true);
+            onPlaceOrder();
+            setTimeout(() => setPlacing(false), 400);
+          }}
+          className="w-full py-3.5 rounded-2xl bg-[#214A35] text-white text-xs font-bold flex items-center justify-center gap-2 shadow-lg disabled:opacity-60"
+        >
+          {placing ? "SENDING TO KITCHEN..." : `PLACE ORDER • ${formatINR(total)}`}{" "}
+          <ArrowRight className="w-4 h-4 text-[#C49A5A]" />
+        </button>
+      </div>
     </div>
   );
 }
@@ -353,22 +488,11 @@ export function CustomerInfoScreen({
   onSaveCustomer: (c: QrCustomerProfile) => void;
   onNext: () => void;
 }) {
-  const [form, setForm] = useState(customer);
-  const [error, setError] = useState("");
+  const [notes, setNotes] = useState(customer.order_notes || "");
 
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
-    if (!form.name.trim()) {
-      setError("Please enter your name.");
-      return;
-    }
-    const digits = form.phone.replace(/\D/g, "");
-    if (digits.length < 10) {
-      setError("Please enter a valid 10-digit mobile number.");
-      return;
-    }
-    setError("");
-    onSaveCustomer(form);
+    onSaveCustomer({ ...customer, order_notes: notes });
     onNext();
   };
 
@@ -378,59 +502,40 @@ export function CustomerInfoScreen({
         className="text-xl font-bold"
         style={{ fontFamily: "var(--font-playfair), serif" }}
       >
-        Guest Details
+        Order Details
       </h2>
       <p className="text-xs text-[#27332B]/65">
-        Quick guest checkout — no account required.
+        Confirm your table number and add any special kitchen instructions.
       </p>
 
-      {error && (
-        <div className="p-3 rounded-xl bg-red-50 border border-red-200 text-xs text-red-700 font-semibold">
-          {error}
-        </div>
-      )}
-
       <div className="space-y-3 rounded-2xl bg-white border border-[#EAE7DE] p-4">
-        <input
-          value={form.name}
-          onChange={(e) => setForm({ ...form, name: e.target.value })}
-          placeholder="Your Name *"
-          className="w-full rounded-xl bg-[#F8F6F0] border border-[#EAE7DE] px-3.5 py-2.5 text-xs"
-        />
-        <input
-          type="tel"
-          value={form.phone}
-          onChange={(e) => setForm({ ...form, phone: e.target.value })}
-          placeholder="Mobile Number (10 digits) *"
-          className="w-full rounded-xl bg-[#F8F6F0] border border-[#EAE7DE] px-3.5 py-2.5 text-xs"
-        />
-        <input
-          type="email"
-          value={form.email}
-          onChange={(e) => setForm({ ...form, email: e.target.value })}
-          placeholder="Email (optional, for digital receipt)"
-          className="w-full rounded-xl bg-[#F8F6F0] border border-[#EAE7DE] px-3.5 py-2.5 text-xs"
-        />
-        {orderType === "dine_in" && (
-          <div className="px-3.5 py-2.5 rounded-xl bg-[#E8EFE5] text-xs font-bold text-[#214A35] flex items-center justify-between">
-            <span>Locked Table</span>
-            <span>Table {tableNumber}</span>
-          </div>
-        )}
-        <textarea
-          rows={2}
-          value={form.order_notes}
-          onChange={(e) => setForm({ ...form, order_notes: e.target.value })}
-          placeholder="Special order instructions (optional)"
-          className="w-full rounded-xl bg-[#F8F6F0] border border-[#EAE7DE] px-3.5 py-2.5 text-xs"
-        />
+        <div className="px-3.5 py-3 rounded-xl bg-[#E8EFE5] text-xs font-bold text-[#214A35] flex items-center justify-between">
+          <span className="flex items-center gap-1.5">
+            <Lock className="w-3.5 h-3.5" />
+            {orderType === "dine_in" ? "Table Number" : "Order Mode"}
+          </span>
+          <span>{orderType === "dine_in" ? `Table ${tableNumber}` : "Takeaway"}</span>
+        </div>
+
+        <div>
+          <label className="block text-[10px] font-bold uppercase tracking-wider text-[#27332B]/60 mb-1.5">
+            Order Instructions (Optional)
+          </label>
+          <textarea
+            rows={3}
+            value={notes}
+            onChange={(e) => setNotes(e.target.value)}
+            placeholder="Special order instructions for the kitchen (e.g. less spicy, no onions)..."
+            className="w-full rounded-xl bg-[#F8F6F0] border border-[#EAE7DE] px-3.5 py-2.5 text-xs text-[#27332B]"
+          />
+        </div>
       </div>
 
       <button
         type="submit"
-        className="w-full py-3.5 rounded-2xl bg-[#214A35] text-white text-xs font-bold flex items-center justify-center gap-2"
+        className="w-full py-3.5 rounded-2xl bg-[#214A35] text-white text-xs font-bold flex items-center justify-center gap-2 shadow-lg"
       >
-        Continue to Payment <ArrowRight className="w-4 h-4" />
+        Place Order <ArrowRight className="w-4 h-4 text-[#C49A5A]" />
       </button>
     </form>
   );
@@ -809,16 +914,34 @@ export function PaymentScreen({
 export function ConfirmationScreen({
   order,
   restaurantName,
+  onDownloadBill,
   onTrack,
   onBackHome,
 }: {
   order: Order;
   restaurantName: string;
+  onDownloadBill?: () => void;
   onTrack: () => void;
   onBackHome: () => void;
 }) {
+  const steps = [
+    { key: "placed", label: "Order Sent to Kitchen (KOT)", icon: Clock },
+    { key: "preparing", label: "Chef Preparing Your Order", icon: ChefHat },
+    { key: "ready", label: "Ready — Waiter Notified", icon: BellRing },
+    { key: "completed", label: "Served & Completed", icon: CheckCircle2 },
+  ];
+
+  const activeIdx =
+    order.status === "completed" || order.status === "served"
+      ? 3
+      : order.status === "ready"
+      ? 2
+      : order.status === "preparing" || order.status === "accepted"
+      ? 1
+      : 0;
+
   return (
-    <div className="p-6 text-center space-y-5 mt-6">
+    <div className="p-5 text-center space-y-5 mt-4">
       <div className="w-16 h-16 rounded-full bg-[#E8EFE5] text-[#214A35] flex items-center justify-center mx-auto">
         <CheckCircle2 className="w-9 h-9" />
       </div>
@@ -827,11 +950,55 @@ export function ConfirmationScreen({
           className="text-2xl font-bold text-[#27332B]"
           style={{ fontFamily: "var(--font-playfair), serif" }}
         >
-          Order Confirmed
+          Order is Done!
         </h2>
         <p className="text-xs text-[#27332B]/70 mt-1">
-          Sent directly to {restaurantName}&apos;s kitchen display.
+          Sent directly to {restaurantName}&apos;s kitchen display (KOT). Our waiter will be notified as soon as it&apos;s ready.
         </p>
+      </div>
+
+      {/* Live Order Status Tracker */}
+      <div className="rounded-2xl bg-white border border-[#EAE7DE] p-4 space-y-3 text-left">
+        <div className="flex items-center justify-between">
+          <span className="text-[11px] font-bold uppercase tracking-wider text-[#214A35]">
+            Live Order Status
+          </span>
+          <span className="px-2.5 py-0.5 rounded-full bg-[#E8EFE5] text-[#214A35] text-[10px] font-bold uppercase">
+            {order.status === "new" ? "Sent to KOT" : order.status}
+          </span>
+        </div>
+
+        <div className="space-y-2.5">
+          {steps.map((st, idx) => {
+            const Icon = st.icon;
+            const done = idx <= activeIdx;
+            const current = idx === activeIdx;
+            return (
+              <div key={st.key} className="flex items-center gap-3">
+                <div
+                  className={`w-7 h-7 rounded-full flex items-center justify-center shrink-0 ${
+                    done
+                      ? "bg-[#214A35] text-white"
+                      : "bg-[#F8F6F0] border border-[#EAE7DE] text-[#27332B]/35"
+                  }`}
+                >
+                  <Icon className="w-3.5 h-3.5" />
+                </div>
+                <div
+                  className={`text-xs ${
+                    current
+                      ? "font-bold text-[#214A35]"
+                      : done
+                      ? "font-semibold text-[#27332B]"
+                      : "text-[#27332B]/45"
+                  }`}
+                >
+                  {st.label}
+                </div>
+              </div>
+            );
+          })}
+        </div>
       </div>
 
       <div className="rounded-2xl bg-white border border-[#EAE7DE] p-4 space-y-2 text-xs text-left">
@@ -852,7 +1019,7 @@ export function ConfirmationScreen({
           <strong>12–15 mins</strong>
         </div>
         <div className="flex justify-between pt-2 border-t border-[#EAE7DE]">
-          <span className="text-[#27332B]/60">Total</span>
+          <span className="text-[#27332B]/60">Total Bill</span>
           <strong className="text-[#214A35]">{formatINR(order.total_amount)}</strong>
         </div>
       </div>
@@ -864,6 +1031,14 @@ export function ConfirmationScreen({
         >
           Track Live Order Status
         </button>
+        {onDownloadBill && (
+          <button
+            onClick={onDownloadBill}
+            className="w-full py-3 rounded-2xl bg-[#E8EFE5] text-[#214A35] text-xs font-bold inline-flex items-center justify-center gap-1.5"
+          >
+            <Download className="w-3.5 h-3.5" /> Download Bill
+          </button>
+        )}
         <button
           onClick={onBackHome}
           className="w-full py-3 rounded-2xl bg-white border border-[#EAE7DE] text-xs font-bold"

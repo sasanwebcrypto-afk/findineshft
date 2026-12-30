@@ -4,6 +4,7 @@ import React, { useEffect, useMemo, useRef, useState } from "react";
 import { useParams, useRouter } from "next/navigation";
 import { AnimatePresence, motion } from "framer-motion";
 import { useDineos } from "@/lib/store";
+import { downloadOrderInvoice } from "@/lib/invoice";
 import {
   DEFAULT_REVIEW_GREED,
   loadReviewGreedConfig,
@@ -32,7 +33,6 @@ import {
   OrderTypeScreen,
   CustomerInfoScreen,
   CouponsScreen,
-  PaymentScreen,
   ConfirmationScreen,
 } from "@/components/qr/QrCheckoutScreens";
 import {
@@ -70,7 +70,6 @@ export default function QrOrderingPage() {
     reviews,
     notifications,
     createOrder,
-    markOrderPaid,
     addCustomer,
   } = useDineos();
 
@@ -431,13 +430,6 @@ export default function QrOrderingPage() {
         ? Math.min((cartSubtotal * cpn.discount_value) / 100, cpn.max_discount || 9999)
         : cpn.discount_value
       : 0;
-  const taxable = Math.max(0, cartSubtotal - discount);
-  const gst = effectiveOutlet.tax_inclusive
-    ? 0
-    : Number(
-        ((taxable * (effectiveOutlet.cgst_rate + effectiveOutlet.sgst_rate)) / 100).toFixed(2)
-      );
-  const finalTotal = Number((taxable + gst).toFixed(2));
 
   const handleAddOrUpdateCart = (line: QrCartItem) => {
     setCart((prev) => {
@@ -470,7 +462,7 @@ export default function QrOrderingPage() {
     });
   };
 
-  const handlePlaceOrder = (method: PaymentMethod) => {
+  const handlePlaceOrder = (method: PaymentMethod = "cash") => {
     if (cart.length === 0) return;
     const ord = createOrder({
       source: "qr",
@@ -482,11 +474,14 @@ export default function QrOrderingPage() {
       tax_inclusive: effectiveOutlet.tax_inclusive,
       table_id: orderType === "dine_in" ? table.id : null,
       table_number: orderType === "dine_in" ? table.table_number : null,
-      customer_name: customer.name.trim() || "QR Table Guest",
+      customer_name:
+        orderType === "dine_in"
+          ? `Table ${table.table_number}`
+          : customer.name.trim() || "Takeaway Guest",
       discount_amount: discount,
       coupon_code: appliedCoupon,
       payment_method: method,
-      mark_paid: method === "upi",
+      mark_paid: false,
       special_instructions: customer.order_notes || undefined,
       items: cart.map((c) => ({
         menu_item_id: c.menu_item_id,
@@ -500,9 +495,6 @@ export default function QrOrderingPage() {
         total_price: c.unit_price * c.quantity,
       })),
     });
-    if (method === "upi") {
-      markOrderPaid(ord.id, method);
-    }
     // Immediately push live order + KOT to restaurant's KDS via server
     fetch("/api/orders/live", {
       method: "POST",
@@ -592,13 +584,13 @@ export default function QrOrderingPage() {
   return (
     <QrShell
       restaurantName={effectiveOrg.name}
+      logoUrl={effectiveOrg.logo_url}
       tableNumber={table.table_number}
       screen={screen}
       onNavigate={setScreen}
       onCancel={handleCancel}
       cartCount={cartCount}
       cartSubtotal={cartSubtotal}
-      unreadNotifs={effectiveNotifications.filter((n) => !n.is_read).length}
     >
       <AnimatePresence mode="wait">
         <motion.div
@@ -712,10 +704,18 @@ export default function QrOrderingPage() {
               org={effectiveOrg}
               outlet={effectiveOutlet}
               tableNumber={table.table_number}
+              orderType={orderType}
+              orderNotes={customer.order_notes}
               cart={cart}
               coupons={effectiveCoupons}
               appliedCoupon={appliedCoupon}
               menuItems={effectiveMenuItems}
+              onSelectOrderType={(t) =>
+                setOrderType(t === "delivery" ? "takeaway" : t)
+              }
+              onChangeOrderNotes={(notes) =>
+                setCustomer((prev) => ({ ...prev, order_notes: notes }))
+              }
               onUpdateQty={(key, delta) =>
                 setCart((prev) =>
                   prev
@@ -736,6 +736,7 @@ export default function QrOrderingPage() {
               }}
               onQuickAdd={handleQuickAdd}
               onApplyCoupon={setAppliedCoupon}
+              onPlaceOrder={() => handlePlaceOrder("cash")}
               onNavigate={setScreen}
             />
           )}
@@ -747,7 +748,7 @@ export default function QrOrderingPage() {
               onSelectOrderType={(t) =>
                 setOrderType(t === "delivery" ? "takeaway" : t)
               }
-              onNext={() => setScreen("checkout_customer")}
+              onNext={() => setScreen("cart")}
             />
           )}
 
@@ -757,7 +758,7 @@ export default function QrOrderingPage() {
               tableNumber={table.table_number}
               orderType={orderType}
               onSaveCustomer={setCustomer}
-              onNext={() => setScreen("payment")}
+              onNext={() => handlePlaceOrder("cash")}
             />
           )}
 
@@ -772,22 +773,13 @@ export default function QrOrderingPage() {
             />
           )}
 
-          {screen === "payment" && (
-            <PaymentScreen
-              total={finalTotal}
-              orgId={effectiveOrg.id}
-              tenantCode={tokenTenantCode || effectiveOrg.tenant_code}
-              qrToken={rawToken}
-              customerName={customer.name}
-              customerPhone={customer.phone}
-              onPlaceOrder={handlePlaceOrder}
-            />
-          )}
-
           {screen === "confirmation" && confirmedOrder && (
             <ConfirmationScreen
               order={confirmedOrder}
               restaurantName={effectiveOrg.name}
+              onDownloadBill={() =>
+                downloadOrderInvoice(confirmedOrder, effectiveOrg, effectiveOutlet)
+              }
               onTrack={() => setScreen("tracking")}
               onBackHome={() => setScreen("home")}
             />

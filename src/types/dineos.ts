@@ -20,6 +20,7 @@ export interface Organization {
   name: string;
   slug: string;
   tenant_code: string;
+  logo_url?: string | null;
   owner_id?: string | null;
   business_category: string;
   gstin?: string | null;

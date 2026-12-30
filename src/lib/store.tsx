@@ -125,6 +125,7 @@ interface DineosContextValue extends DineosState {
   markOrderPaid: (orderId: string, method: PaymentMethod) => void;
   resumeHeldOrder: (orderId: string) => void;
   updateKotStatus: (kotId: string, status: "new" | "preparing" | "ready") => void;
+  markAllKotsReady: () => void;
   settlePlatformFees: () => void;
   // CRM, Coupons, Staff, Reviews
   addCustomer: (c: Omit<Customer, "id" | "organization_id" | "loyalty_points" | "total_spent" | "visit_count" | "created_at">) => Customer;
@@ -147,6 +148,7 @@ interface DineosContextValue extends DineosState {
     email?: string;
     phone?: string;
     city?: string;
+    logo_url?: string | null;
     isNew?: boolean;
   }) => Promise<void>;
   resetDemoData: () => void;
@@ -270,6 +272,7 @@ export function createEmptyWorkspaceState(info?: {
   email?: string;
   phone?: string;
   city?: string;
+  logo_url?: string | null;
 }): DineosState {
   const num = Math.floor(100000 + Math.random() * 900000);
   const tenantCode = (info?.tenant_code || `FN-${num}`).toUpperCase();
@@ -285,6 +288,7 @@ export function createEmptyWorkspaceState(info?: {
       name,
       slug,
       tenant_code: tenantCode,
+      logo_url: info?.logo_url || null,
       email: info?.email?.trim().toLowerCase() || "",
       phone: info?.phone?.trim() || "",
       onboarding_step: 1,
@@ -1397,6 +1401,70 @@ export function DineosProvider({ children }: { children: React.ReactNode }) {
     });
   }, []);
 
+  const markAllKotsReady = useCallback(() => {
+    setState((s) => {
+      const now = new Date().toISOString();
+      const activeOutletId = s.activeOutletId || s.outlets[0]?.id;
+      const primaryOutletId = s.outlets[0]?.id;
+      const isPrimary = !primaryOutletId || activeOutletId === primaryOutletId;
+
+      const toReady = s.kots.filter((k) => {
+        if (k.status === "ready") return false;
+        return k.outlet_id ? k.outlet_id === activeOutletId : isPrimary;
+      });
+      if (toReady.length === 0) return s;
+
+      const readyKotIds = new Set(toReady.map((k) => k.id));
+      const readyOrderIds = new Set(toReady.map((k) => k.order_id));
+      const nextKots = s.kots.map((k) =>
+        readyKotIds.has(k.id) ? { ...k, status: "ready" as const } : k
+      );
+      const nextOrders = s.orders.map((o) =>
+        readyOrderIds.has(o.id) ? { ...o, status: "ready" as OrderStatus, updated_at: now } : o
+      );
+
+      const waiters = collectWaiterRecipients(s);
+      const waiterAlerts: AppNotification[] = [];
+      for (const kot of toReady) {
+        const msg = `ORDER READY: ${kot.order_number} (${
+          kot.table_number ? `Table ${kot.table_number}` : "Takeaway"
+        }) is ready to serve!`;
+        if (waiters.length === 0) {
+          waiterAlerts.push({
+            id: `notif-kot-all-${kot.id}-${Date.now()}`,
+            title: "Order Ready to Serve",
+            message: msg,
+            target_role: "waiter",
+            type: "order_ready",
+            is_read: false,
+            created_at: now,
+          });
+        } else {
+          for (const w of waiters) {
+            dispatchSmsApi(w.phone, msg, "waiter", w.email, s.org.name);
+            waiterAlerts.push({
+              id: `notif-kot-all-${kot.id}-${w.id}-${Date.now()}`,
+              title: "Waiter SMS • Order Ready",
+              message: `To ${w.name} (${w.phone}): ${msg}`,
+              target_role: "waiter",
+              phone: w.phone,
+              type: "order_ready",
+              is_read: false,
+              created_at: now,
+            });
+          }
+        }
+      }
+
+      return {
+        ...s,
+        kots: nextKots,
+        orders: nextOrders,
+        notifications: [...waiterAlerts, ...s.notifications],
+      };
+    });
+  }, []);
+
   const settlePlatformFees = useCallback(() => {
     const now = new Date().toISOString();
     setState((s) => ({
@@ -1796,6 +1864,7 @@ export function DineosProvider({ children }: { children: React.ReactNode }) {
       markOrderPaid,
       resumeHeldOrder,
       updateKotStatus,
+      markAllKotsReady,
       settlePlatformFees,
       addCustomer,
       addCoupon,
@@ -1854,6 +1923,7 @@ export function DineosProvider({ children }: { children: React.ReactNode }) {
       markOrderPaid,
       resumeHeldOrder,
       updateKotStatus,
+      markAllKotsReady,
       settlePlatformFees,
       addCustomer,
       addCoupon,

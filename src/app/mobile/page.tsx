@@ -839,20 +839,29 @@ export default function MobileAppPage() {
     <div className="min-h-screen bg-[#f5f6f2] text-[#202a24] max-w-md mx-auto flex flex-col relative">
       {/* Top Mobile App Bar */}
       <header className="sticky top-0 z-30 bg-white border-b border-[#e9ede6] px-4 py-3 flex items-center justify-between">
-        <div>
-          <div className="flex items-center gap-2">
-            <span className="text-sm font-bold text-[#24342a]">{org.name}</span>
-            <span
-              className={`px-2 py-0.5 rounded-full text-[10px] font-bold uppercase ${session.role === "owner"
-                ? "bg-[#eaf3ec] text-[#176B50]"
-                : "bg-amber-50 text-amber-700"
-                }`}
-            >
-              {session.role}
-            </span>
-          </div>
-          <div className="text-[10px] text-[#6f7b72] flex items-center gap-1">
-            <Smartphone className="w-3 h-3 text-[#176B50]" /> SMS Active: {session.phone}
+        <div className="flex items-center gap-2.5 min-w-0">
+          {org.logo_url && (
+            <img
+              src={org.logo_url}
+              alt={org.name}
+              className="w-8 h-8 rounded-xl object-cover border border-[#e9ede6] shrink-0"
+            />
+          )}
+          <div className="min-w-0">
+            <div className="flex items-center gap-2">
+              <span className="text-sm font-bold text-[#24342a] truncate">{org.name}</span>
+              <span
+                className={`px-2 py-0.5 rounded-full text-[10px] font-bold uppercase shrink-0 ${session.role === "owner"
+                  ? "bg-[#eaf3ec] text-[#176B50]"
+                  : "bg-amber-50 text-amber-700"
+                  }`}
+              >
+                {session.role}
+              </span>
+            </div>
+            <div className="text-[10px] text-[#6f7b72] flex items-center gap-1">
+              <Smartphone className="w-3 h-3 text-[#176B50]" /> SMS Active: {session.phone}
+            </div>
           </div>
         </div>
 

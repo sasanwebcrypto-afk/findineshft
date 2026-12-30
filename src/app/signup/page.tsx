@@ -4,7 +4,7 @@ import React, { useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { motion } from "framer-motion";
-import { ArrowRight, ArrowLeft, MailCheck, RefreshCw } from "lucide-react";
+import { ArrowRight, ArrowLeft, MailCheck, RefreshCw, Upload, X } from "lucide-react";
 import { PublicHeader } from "@/components/marketing/PublicChrome";
 import { useDineos } from "@/lib/store";
 import { PasswordInput } from "@/components/PasswordInput";
@@ -20,6 +20,7 @@ export default function SignupPage() {
   const [restName, setRestName] = useState("");
   const [city, setCity] = useState("");
   const [phone, setPhone] = useState("");
+  const [logoUrl, setLogoUrl] = useState<string | null>(null);
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [otp, setOtp] = useState("");
@@ -27,6 +28,41 @@ export default function SignupPage() {
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
   const [resending, setResending] = useState(false);
+
+  const handleLogoUpload = (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    if (!file.type.startsWith("image/")) {
+      setError("Please upload a valid image file (PNG, JPG, or WebP) for your logo.");
+      return;
+    }
+    const reader = new FileReader();
+    reader.onload = () => {
+      const img = new Image();
+      img.onload = () => {
+        const MAX_DIM = 240;
+        let { width, height } = img;
+        if (width > MAX_DIM || height > MAX_DIM) {
+          const ratio = Math.min(MAX_DIM / width, MAX_DIM / height);
+          width = Math.max(1, Math.round(width * ratio));
+          height = Math.max(1, Math.round(height * ratio));
+        }
+        const canvas = document.createElement("canvas");
+        canvas.width = width;
+        canvas.height = height;
+        const ctx = canvas.getContext("2d");
+        if (!ctx) {
+          setLogoUrl(typeof reader.result === "string" ? reader.result : null);
+          return;
+        }
+        ctx.drawImage(img, 0, 0, width, height);
+        setLogoUrl(canvas.toDataURL("image/png"));
+        setError(null);
+      };
+      img.src = typeof reader.result === "string" ? reader.result : "";
+    };
+    reader.readAsDataURL(file);
+  };
 
   const sendCode = async () => {
     const res = await fetch("/api/auth/send-verification", {
@@ -117,6 +153,7 @@ export default function SignupPage() {
         email: acct.email || email.trim(),
         phone: acct.phone || phone.trim(),
         city: acct.city || city.trim(),
+        logo_url: logoUrl,
         isNew: true,
       });
 
@@ -182,6 +219,50 @@ export default function SignupPage() {
               )}
 
               <form onSubmit={handleStep1} className="space-y-3">
+                <div className="rounded-xl bg-[#EDF1F4]/40 border border-dashed border-[#C7D3DF] p-3 flex items-center justify-between gap-3">
+                  <div className="flex items-center gap-3 min-w-0">
+                    {logoUrl ? (
+                      <img
+                        src={logoUrl}
+                        alt="Restaurant logo preview"
+                        className="w-11 h-11 rounded-xl object-cover border border-[#DDE5ED] bg-white shrink-0"
+                      />
+                    ) : (
+                      <div className="w-11 h-11 rounded-xl bg-white border border-[#DDE5ED] flex items-center justify-center text-[#4D585F] shrink-0">
+                        <Upload className="w-4 h-4" />
+                      </div>
+                    )}
+                    <div className="min-w-0">
+                      <div className="text-xs font-semibold text-[#1D1D1D]">
+                        Restaurant Logo (Optional)
+                      </div>
+                      <div className="text-[11px] text-[#4D585F] truncate">
+                        Shown in your dashboard &amp; mobile QR ordering app
+                      </div>
+                    </div>
+                  </div>
+                  <div className="flex items-center gap-1.5 shrink-0">
+                    <label className="px-3 py-1.5 rounded-lg bg-white border border-[#DDE5ED] text-[11px] font-semibold text-[#1D1D1D] cursor-pointer hover:bg-[#F7F9FB]">
+                      {logoUrl ? "Change" : "Upload"}
+                      <input
+                        type="file"
+                        accept="image/*"
+                        onChange={handleLogoUpload}
+                        className="hidden"
+                      />
+                    </label>
+                    {logoUrl && (
+                      <button
+                        type="button"
+                        onClick={() => setLogoUrl(null)}
+                        className="p-1.5 rounded-lg bg-white border border-[#DDE5ED] text-[#4D585F] hover:text-red-600"
+                        aria-label="Remove logo"
+                      >
+                        <X className="w-3.5 h-3.5" />
+                      </button>
+                    )}
+                  </div>
+                </div>
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                   <input
                     required
