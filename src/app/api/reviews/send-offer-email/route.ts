@@ -1,14 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { sendResendEmail } from "@/lib/authStore";
 
-function slugifyRestaurant(name: string): string {
-  const slug = name
-    .toLowerCase()
-    .replace(/[^a-z0-9]+/g, "")
-    .slice(0, 24);
-  return slug || "restaurant";
-}
-
 export async function POST(req: NextRequest) {
   try {
     const {
@@ -42,8 +34,7 @@ export async function POST(req: NextRequest) {
     }
 
     const restName = (restaurantName || "Findine Restaurant").trim();
-    const restSlug = slugifyRestaurant(restName);
-    const dynamicFrom = `${restName} <hello@${restSlug}.findine.indevs.in>`;
+    const dynamicFrom = `${restName} <findine.cafe@gmail.com>`;
 
     const result = await sendResendEmail({
       to: cleanTo,
@@ -74,7 +65,7 @@ export async function POST(req: NextRequest) {
             </a>
           </div>
           <p style="font-size:11px;color:#6f7b72;text-align:center;margin-top:20px;">
-            Sent from ${restSlug}.findine.indevs.in via Findine
+            Sent from findine.cafe@gmail.com via Findine
           </p>
         </div>
       `,
