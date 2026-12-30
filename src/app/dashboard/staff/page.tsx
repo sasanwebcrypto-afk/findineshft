@@ -255,14 +255,14 @@ export default function StaffPage() {
           required
           value={email}
           onChange={(e) => setEmail(e.target.value)}
-          placeholder="staff@email.com *"
+          placeholder="Email *"
           className="rounded-lg bg-[#f8f9f5] border border-[#e9ede7] px-3 py-2 text-xs text-[#202a24]"
         />
         <input
           type="tel"
           value={phone}
           onChange={(e) => setPhone(e.target.value)}
-          placeholder="Mobile No. (SMS alerts)"
+          placeholder="Mobile Number"
           className="rounded-lg bg-[#f8f9f5] border border-[#e9ede7] px-3 py-2 text-xs text-[#202a24]"
         />
         <PasswordInput
@@ -270,7 +270,7 @@ export default function StaffPage() {
           minLength={4}
           value={password}
           onChange={(e) => setPassword(e.target.value)}
-          placeholder="Assign Password *"
+          placeholder="Password *"
           className="rounded-lg bg-[#f8f9f5] border border-[#e9ede7] px-3 py-2 text-xs text-[#202a24]"
         />
         <select
@@ -385,7 +385,7 @@ export default function StaffPage() {
                     minLength={4}
                     value={newMemberPass}
                     onChange={(e) => setNewMemberPass(e.target.value)}
-                    placeholder="Enter new login password (min 4 chars)"
+                    placeholder="New Password"
                     className="flex-1 min-w-[200px] rounded-lg bg-white border border-[#e3e7df] px-3 py-1.5 text-xs"
                   />
                   <button

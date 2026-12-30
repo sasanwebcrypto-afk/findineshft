@@ -259,7 +259,7 @@ export default function OnboardingPage() {
                 <input
                   value={gstin}
                   onChange={(e) => setGstin(e.target.value)}
-                  placeholder="27AABCR1234F1Z5"
+                  placeholder="GSTIN"
                   className="w-full rounded-lg bg-[#f8f9f5] border border-[#e9ede7] px-3 py-2 text-sm text-[#202a24]"
                 />
               </div>
@@ -293,7 +293,7 @@ export default function OnboardingPage() {
               <input
                 value={menuCatName}
                 onChange={(e) => setMenuCatName(e.target.value)}
-                placeholder="e.g. Signature Mocktails"
+                placeholder="Category Name"
                 className="w-full rounded-lg bg-[#f8f9f5] border border-[#e9ede7] px-3.5 py-2.5 text-sm text-[#202a24]"
               />
             </div>
@@ -307,7 +307,7 @@ export default function OnboardingPage() {
                 <input
                   value={prodName}
                   onChange={(e) => setProdName(e.target.value)}
-                  placeholder="e.g. Iced Matcha Latte"
+                  placeholder="Dish Name"
                   className="w-full rounded-lg bg-[#f8f9f5] border border-[#e9ede7] px-3 py-2 text-sm text-[#202a24]"
                 />
               </div>
@@ -331,7 +331,7 @@ export default function OnboardingPage() {
               <input
                 value={ingName}
                 onChange={(e) => setIngName(e.target.value)}
-                placeholder="e.g. Uji Matcha Powder"
+                placeholder="Ingredient Name"
                 className="w-full rounded-lg bg-[#f8f9f5] border border-[#e9ede7] px-3.5 py-2.5 text-sm text-[#202a24]"
               />
             </div>
@@ -344,7 +344,7 @@ export default function OnboardingPage() {
               <input
                 value={staffEmail}
                 onChange={(e) => setStaffEmail(e.target.value)}
-                placeholder="cashier@restaurant.in"
+                placeholder="Email"
                 className="w-full rounded-lg bg-[#f8f9f5] border border-[#e9ede7] px-3.5 py-2.5 text-sm text-[#202a24]"
               />
             </div>
@@ -369,7 +369,7 @@ export default function OnboardingPage() {
               <input
                 value={tableNum}
                 onChange={(e) => setTableNum(e.target.value)}
-                placeholder="e.g. T7"
+                placeholder="Table Number"
                 className="w-full rounded-lg bg-[#f8f9f5] border border-[#e9ede7] px-3.5 py-2.5 text-sm text-[#202a24]"
               />
             </div>

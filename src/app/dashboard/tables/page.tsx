@@ -120,7 +120,7 @@ export default function TablesPage() {
           <input
             value={tableNum}
             onChange={(e) => setTableNum(e.target.value)}
-            placeholder="Table # (e.g. T7)"
+            placeholder="Table Number"
             className="rounded-lg bg-[#f8f9f5] border border-[#e9ede7] px-3 py-2 text-xs text-[#202a24] w-32"
           />
           <input

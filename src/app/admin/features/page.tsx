@@ -97,7 +97,7 @@ export default function FeatureUsagePage() {
           <DataTable
             rows={features}
             columns={columns}
-            searchPlaceholder="Search feature..."
+            searchPlaceholder="Search features"
             searchFilter={(f, q) => f.label.toLowerCase().includes(q) || f.category.toLowerCase().includes(q)}
           />
         </>

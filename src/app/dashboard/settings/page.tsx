@@ -160,7 +160,7 @@ function SettingsForm({
             <input
               value={phone}
               onChange={(e) => setPhone(e.target.value)}
-              placeholder="+91 ..."
+              placeholder="Phone Number"
               className="w-full rounded-lg bg-[#f8f9f5] border border-[#e9ede7] px-3 py-2 text-xs text-[#202a24]"
             />
           </div>
@@ -248,7 +248,7 @@ function SettingsForm({
             <input
               value={upiId}
               onChange={(e) => setUpiId(e.target.value)}
-              placeholder="merchant@okicici"
+              placeholder="Merchant UPI ID"
               className="w-full rounded-lg bg-[#f8f9f5] border border-[#e9ede7] px-3 py-2 text-xs text-[#202a24]"
             />
           </div>
@@ -296,7 +296,7 @@ function SettingsForm({
             <input
               value={googlePlaceId}
               onChange={(e) => setGooglePlaceId(e.target.value)}
-              placeholder="ChIJ..."
+              placeholder="Google Place ID"
               className="w-full rounded-lg bg-[#f8f9f5] border border-[#e9ede7] px-3 py-2 text-xs text-[#202a24]"
             />
           </div>
@@ -307,7 +307,7 @@ function SettingsForm({
             <input
               value={googleMapsUrl}
               onChange={(e) => setGoogleMapsUrl(e.target.value)}
-              placeholder="https://maps.google.com/?cid=..."
+              placeholder="Google Maps Link"
               className="w-full rounded-lg bg-[#f8f9f5] border border-[#e9ede7] px-3 py-2 text-xs text-[#202a24]"
             />
           </div>

@@ -118,7 +118,7 @@ export function QrRegisterScreen({
             <input
               value={name}
               onChange={(e) => setName(e.target.value)}
-              placeholder="e.g. Aarav Mehta"
+              placeholder="Full Name"
               className="w-full rounded-xl bg-[#F8F6F0] border border-[#EAE7DE] px-3.5 py-2.5 text-base text-[#27332B]"
             />
           </div>
@@ -131,7 +131,7 @@ export function QrRegisterScreen({
               type="tel"
               value={phone}
               onChange={(e) => setPhone(e.target.value)}
-              placeholder="10-digit mobile number"
+              placeholder="Mobile Number"
               className="w-full rounded-xl bg-[#F8F6F0] border border-[#EAE7DE] px-3.5 py-2.5 text-base text-[#27332B]"
             />
           </div>
@@ -144,7 +144,7 @@ export function QrRegisterScreen({
               type="email"
               value={email}
               onChange={(e) => setEmail(e.target.value)}
-              placeholder="e.g. aarav@example.com"
+              placeholder="Email"
               className="w-full rounded-xl bg-[#F8F6F0] border border-[#EAE7DE] px-3.5 py-2.5 text-base text-[#27332B]"
             />
           </div>
@@ -646,7 +646,7 @@ export function SearchScreen({
           value={query}
           onChange={(e) => setQuery(e.target.value)}
           onBlur={() => query.trim() && onSaveSearch(query.trim())}
-          placeholder="Search espresso, sourdough, desserts..."
+          placeholder="Search menu"
           className="w-full pl-10 pr-9 py-3 rounded-2xl bg-white border border-[#EAE7DE] text-sm focus:outline-none focus:border-[#214A35]"
         />
         {query && (
@@ -851,7 +851,7 @@ export function ProductDetailScreen({
           <input
             value={note}
             onChange={(e) => setNote(e.target.value)}
-            placeholder="e.g. Less ice, extra hot, no onion..."
+            placeholder="Special Instructions"
             className="w-full rounded-xl bg-[#F8F6F0] border border-[#EAE7DE] px-3 py-2.5 text-xs"
           />
         </div>

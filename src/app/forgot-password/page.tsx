@@ -188,7 +188,7 @@ function ForgotPasswordContent() {
               required
               value={email}
               onChange={(e) => setEmail(e.target.value)}
-              placeholder="owner@restaurant.in"
+              placeholder="Email"
               className="w-full rounded-xl bg-[#EDF1F4]/50 border border-[#DDE5ED] px-4 py-2.5 text-sm"
             />
             <button

@@ -458,7 +458,7 @@ export default function MobileAppPage() {
                 type="email"
                 value={email}
                 onChange={(e) => setEmail(e.target.value)}
-                placeholder="owner@restaurant.in or waiter email"
+                placeholder="Email"
                 className="w-full rounded-xl bg-[#f8f9f5] border border-[#e3e7df] px-3.5 py-2.5 text-sm"
               />
             </div>
@@ -483,7 +483,7 @@ export default function MobileAppPage() {
                 type="tel"
                 value={phone}
                 onChange={(e) => setPhone(e.target.value)}
-                placeholder="10-digit mobile number"
+                placeholder="Mobile Number"
                 className="w-full rounded-xl bg-[#f8f9f5] border border-[#e3e7df] px-3.5 py-2.5 text-sm"
               />
             </div>

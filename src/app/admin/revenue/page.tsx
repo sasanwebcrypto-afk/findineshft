@@ -199,7 +199,7 @@ export default function RevenueBillingPage() {
           rows={data.ledger}
           columns={ledgerCols}
           exportUrl="/api/admin/export?type=billing"
-          searchPlaceholder="Search restaurant, order, ledger ID..."
+          searchPlaceholder="Search ledger"
           searchFilter={(l, q) =>
             l.restaurant_name.toLowerCase().includes(q) ||
             l.order_number.toLowerCase().includes(q) ||
@@ -273,7 +273,7 @@ export default function RevenueBillingPage() {
         <form onSubmit={submitAdjustment} className="space-y-3 text-xs">
           <div>
             <label className="block text-[10.5px] font-semibold uppercase text-[#748078] mb-1">Tenant Code *</label>
-            <input required value={adjForm.tenant_code} onChange={(e) => setAdjForm((p) => ({ ...p, tenant_code: e.target.value.toUpperCase() }))} placeholder="e.g. FN-123456" className="w-full h-9 px-3 rounded-lg bg-[#F7F9F8] border border-[#E7ECE8]" />
+            <input required value={adjForm.tenant_code} onChange={(e) => setAdjForm((p) => ({ ...p, tenant_code: e.target.value.toUpperCase() }))} placeholder="Tenant Code" className="w-full h-9 px-3 rounded-lg bg-[#F7F9F8] border border-[#E7ECE8]" />
           </div>
           <div className="grid grid-cols-2 gap-3">
             <div>

@@ -234,13 +234,13 @@ export default function CustomersPage() {
           required
           value={phone}
           onChange={(e) => setPhone(e.target.value)}
-          placeholder="Phone (+91...) *"
+          placeholder="Phone *"
           className="rounded-lg bg-[#f8f9f5] border border-[#e9ede7] px-3 py-2 text-xs text-[#202a24]"
         />
         <input
           value={email}
           onChange={(e) => setEmail(e.target.value)}
-          placeholder="Email (optional)"
+          placeholder="Email"
           className="rounded-lg bg-[#f8f9f5] border border-[#e9ede7] px-3 py-2 text-xs text-[#202a24]"
         />
         <button type="submit" className="dineos-btn dineos-btn-primary justify-center">
@@ -255,7 +255,7 @@ export default function CustomersPage() {
             <input
               value={search}
               onChange={(e) => setSearch(e.target.value)}
-              placeholder="Search name, phone, or email..."
+              placeholder="Search customers"
               className="w-full pl-8 pr-3 py-1.5 rounded-lg bg-[#f8f9f5] border border-[#e9ede7] text-xs text-[#202a24]"
             />
           </div>

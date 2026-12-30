@@ -108,14 +108,14 @@ export default function NotificationsPage() {
             <input
               value={name}
               onChange={(e) => setName(e.target.value)}
-              placeholder="Name (e.g. Kabir)"
+              placeholder="Name"
               className="rounded-lg bg-[#f8f9f5] border border-[#e9ede7] px-3 py-2 text-xs text-[#202a24]"
             />
             <input
               required
               value={phone}
               onChange={(e) => setPhone(e.target.value)}
-              placeholder="Phone (+91 98...)"
+              placeholder="Phone Number"
               className="rounded-lg bg-[#f8f9f5] border border-[#e9ede7] px-3 py-2 text-xs text-[#202a24]"
             />
             <select

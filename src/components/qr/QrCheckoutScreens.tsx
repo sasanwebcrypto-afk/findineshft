@@ -350,7 +350,7 @@ export function CartScreen({
             rows={2}
             value={orderNotes}
             onChange={(e) => onChangeOrderNotes(e.target.value)}
-            placeholder="e.g. Less spicy, serve together, extra napkins..."
+            placeholder="Order Instructions"
             className="w-full rounded-xl bg-[#F8F6F0] border border-[#EAE7DE] px-3 py-2 text-xs text-[#27332B]"
           />
         </div>
@@ -525,7 +525,7 @@ export function CustomerInfoScreen({
             rows={3}
             value={notes}
             onChange={(e) => setNotes(e.target.value)}
-            placeholder="Special order instructions for the kitchen (e.g. less spicy, no onions)..."
+            placeholder="Order Instructions"
             className="w-full rounded-xl bg-[#F8F6F0] border border-[#EAE7DE] px-3.5 py-2.5 text-xs text-[#27332B]"
           />
         </div>
@@ -588,7 +588,7 @@ export function CouponsScreen({
         <input
           value={manual}
           onChange={(e) => setManual(e.target.value)}
-          placeholder="Enter promo code"
+          placeholder="Promo Code"
           className="flex-1 rounded-xl bg-white border border-[#EAE7DE] px-3.5 py-2.5 text-xs uppercase"
         />
         <button
@@ -839,7 +839,7 @@ export function PaymentScreen({
             <input
               value={utr}
               onChange={(e) => setUtr(e.target.value)}
-              placeholder="e.g. 435612980123"
+              placeholder="UTR Reference"
               className="w-full rounded-xl bg-[#F8F6F0] border border-[#EAE7DE] px-3.5 py-2.5 text-base text-[#27332B] font-mono"
             />
           </div>

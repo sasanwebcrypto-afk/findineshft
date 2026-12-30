@@ -488,7 +488,7 @@ export function ReviewsFeedbackScreen({
           rows={3}
           value={comment}
           onChange={(e) => setComment(e.target.value)}
-          placeholder="Share your dining experience..."
+          placeholder="Feedback"
           className="w-full rounded-xl bg-[#F8F6F0] border border-[#EAE7DE] p-3 text-xs"
         />
         <button

@@ -323,7 +323,7 @@ export default function RestaurantsPage() {
           rows={rows}
           columns={columns}
           exportUrl="/api/admin/export?type=restaurants"
-          searchPlaceholder="Search name, owner, email, ID..."
+          searchPlaceholder="Search restaurants"
           searchFilter={(r, q) =>
             r.restaurant_name.toLowerCase().includes(q) ||
             r.owner_name.toLowerCase().includes(q) ||

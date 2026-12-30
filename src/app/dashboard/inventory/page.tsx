@@ -139,7 +139,7 @@ export default function InventoryPage() {
               unit: (i.unit as "g" | "ml" | "pcs" | "kg") || "g",
               source: "catalog" as const,
             }))}
-            placeholder="Type 1st letter (e.g. C -> Cheese, B -> Bread)"
+            placeholder="Raw Material Name"
             className="w-full rounded-lg bg-[#f8f9f5] border border-[#e9ede7] px-3 py-2 text-xs text-[#202a24] focus:outline-none focus:border-[#246c4f]"
           />
         </div>
@@ -152,7 +152,7 @@ export default function InventoryPage() {
             step="any"
             value={stock}
             onChange={(e) => setStock(e.target.value)}
-            placeholder="1000"
+            placeholder="Stock Quantity"
             className="w-full rounded-lg bg-[#f8f9f5] border border-[#e9ede7] px-3 py-2 text-xs text-[#202a24]"
           />
         </div>
@@ -189,7 +189,7 @@ export default function InventoryPage() {
             step="any"
             value={costPerUnit}
             onChange={(e) => setCostPerUnit(e.target.value)}
-            placeholder="1"
+            placeholder="Cost per Unit"
             className="w-full rounded-lg bg-[#f8f9f5] border border-[#e9ede7] px-3 py-2 text-xs text-[#202a24]"
           />
         </div>
@@ -209,7 +209,7 @@ export default function InventoryPage() {
             <input
               value={search}
               onChange={(e) => setSearch(e.target.value)}
-              placeholder="Search raw material by name..."
+              placeholder="Search raw materials"
               className="w-full pl-8 pr-3 py-1.5 rounded-lg bg-[#f8f9f5] border border-[#e9ede7] text-xs text-[#202a24]"
             />
           </div>

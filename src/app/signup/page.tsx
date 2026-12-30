@@ -271,7 +271,7 @@ export default function SignupPage() {
                   <input
                     value={city}
                     onChange={(e) => setCity(e.target.value)}
-                    placeholder="City (e.g. Mumbai)"
+                    placeholder="City"
                     className="w-full rounded-xl bg-[#EDF1F4]/50 border border-[#DDE5ED] px-4 py-2.5 text-sm"
                   />
                   <input
@@ -295,7 +295,7 @@ export default function SignupPage() {
                   minLength={6}
                   value={password}
                   onChange={(e) => setPassword(e.target.value)}
-                  placeholder="Create Password (min 6 chars) *"
+                  placeholder="Create Password *"
                   className="w-full rounded-xl bg-[#EDF1F4]/50 border border-[#DDE5ED] px-4 py-2.5 text-sm"
                 />
                 <button
@@ -353,7 +353,7 @@ export default function SignupPage() {
                     maxLength={6}
                     value={otp}
                     onChange={(e) => setOtp(e.target.value.replace(/\D/g, ""))}
-                    placeholder="Enter 6-digit code"
+                    placeholder="Verification Code"
                     className="w-full rounded-xl bg-[#EDF1F4]/50 border border-[#DDE5ED] px-4 py-3 text-center text-lg font-bold tracking-[0.4em] font-mono"
                   />
                 </div>

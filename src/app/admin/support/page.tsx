@@ -131,7 +131,7 @@ export default function SupportTicketsPage() {
         <DataTable
           rows={tickets}
           columns={columns}
-          searchPlaceholder="Search ticket #, subject, email..."
+          searchPlaceholder="Search tickets"
           searchFilter={(t, q) => t.ticket_number.toLowerCase().includes(q) || t.subject.toLowerCase().includes(q) || t.contact_name.toLowerCase().includes(q)}
           toolbarExtra={
             <select value={statusFilter} onChange={(e) => setStatusFilter(e.target.value)} className="h-8 px-2.5 rounded-lg bg-[#F7F9F8] border border-[#E7ECE8] text-xs">
@@ -188,7 +188,7 @@ export default function SupportTicketsPage() {
               ))}
               {can("support:manage") && (
                 <div className="flex gap-2">
-                  <input value={replyText} onChange={(e) => setReplyText(e.target.value)} placeholder="Write customer reply..." className="flex-1 h-8 px-3 rounded-lg bg-[#F7F9F8] border border-[#E7ECE8]" />
+                  <input value={replyText} onChange={(e) => setReplyText(e.target.value)} placeholder="Reply" className="flex-1 h-8 px-3 rounded-lg bg-[#F7F9F8] border border-[#E7ECE8]" />
                   <button type="button" onClick={() => replyText.trim() && updateTicket({ reply: replyText }, "Reply sent")} className="px-3 h-8 rounded-lg bg-[#176B50] text-white font-semibold">Reply</button>
                 </div>
               )}
@@ -204,7 +204,7 @@ export default function SupportTicketsPage() {
               ))}
               {can("support:manage") && (
                 <div className="flex gap-2">
-                  <input value={noteText} onChange={(e) => setNoteText(e.target.value)} placeholder="Add internal note..." className="flex-1 h-8 px-3 rounded-lg bg-[#F7F9F8] border border-[#E7ECE8]" />
+                  <input value={noteText} onChange={(e) => setNoteText(e.target.value)} placeholder="Internal Note" className="flex-1 h-8 px-3 rounded-lg bg-[#F7F9F8] border border-[#E7ECE8]" />
                   <button type="button" onClick={() => noteText.trim() && updateTicket({ internal_note: noteText }, "Note saved")} className="px-3 h-8 rounded-lg border border-[#E7ECE8] bg-white font-semibold">Add Note</button>
                 </div>
               )}
@@ -227,7 +227,7 @@ export default function SupportTicketsPage() {
             <option value="high">High Priority</option>
             <option value="critical">Critical Priority</option>
           </select>
-          <textarea rows={3} placeholder="Description..." value={createForm.description} onChange={(e) => setCreateForm((p) => ({ ...p, description: e.target.value }))} className="w-full px-3 py-2 rounded-lg bg-[#F7F9F8] border border-[#E7ECE8]" />
+          <textarea rows={3} placeholder="Description" value={createForm.description} onChange={(e) => setCreateForm((p) => ({ ...p, description: e.target.value }))} className="w-full px-3 py-2 rounded-lg bg-[#F7F9F8] border border-[#E7ECE8]" />
           <div className="flex justify-end gap-2">
             <button type="button" onClick={() => setCreateOpen(false)} className="px-3.5 py-1.5 rounded-lg border border-[#E7ECE8]">Cancel</button>
             <button type="submit" className="px-4 py-1.5 rounded-lg bg-[#176B50] text-white font-semibold">Create</button>

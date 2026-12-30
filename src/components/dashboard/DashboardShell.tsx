@@ -730,7 +730,7 @@ export function DashboardShell({ children }: { children: React.ReactNode }) {
               <Search size={15} />
               <input
                 readOnly
-                placeholder="Search orders, modules..."
+                placeholder="Search"
                 onClick={() => setSearchOpen(true)}
               />
               <kbd>⌘ K</kbd>
@@ -994,7 +994,7 @@ export function DashboardShell({ children }: { children: React.ReactNode }) {
                 autoFocus
                 value={searchQuery}
                 onChange={(e) => setSearchQuery(e.target.value)}
-                placeholder="Jump to POS, Orders, KDS, Inventory, Menu..."
+                placeholder="Search modules"
                 className="flex-1 bg-transparent text-sm text-[#202a24] focus:outline-none"
               />
               <button

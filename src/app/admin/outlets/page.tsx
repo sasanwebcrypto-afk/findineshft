@@ -124,7 +124,7 @@ export default function OutletsPage() {
           rows={outlets}
           columns={columns}
           exportUrl="/api/admin/export?type=outlets"
-          searchPlaceholder="Search outlet, restaurant, city..."
+          searchPlaceholder="Search outlets"
           searchFilter={(o, q) =>
             o.name.toLowerCase().includes(q) ||
             o.restaurant_name.toLowerCase().includes(q) ||

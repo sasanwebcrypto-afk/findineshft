@@ -49,7 +49,7 @@ export default function CouponsPage() {
             <input
               value={code}
               onChange={(e) => setCode(e.target.value)}
-              placeholder="COUPON CODE * (e.g. SAVE15)"
+              placeholder="Coupon Code *"
               className="rounded-lg bg-[#f8f9f5] border border-[#e9ede7] px-3 py-2 text-xs text-[#202a24] uppercase"
             />
             <select

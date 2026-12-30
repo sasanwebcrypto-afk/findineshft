@@ -240,7 +240,7 @@ export default function PosTerminalPage() {
             <input
               value={search}
               onChange={(e) => setSearch(e.target.value)}
-              placeholder="Search dishes, coffee, SKUs..."
+              placeholder="Search menu"
               className="w-full pl-9 pr-3 py-2 rounded-lg bg-[#f8f9f5] border border-[#e9ede7] text-xs text-[#202a24] focus:outline-none focus:border-[#246c4f]"
             />
           </div>
@@ -449,7 +449,7 @@ export default function PosTerminalPage() {
             <input
               value={couponInput}
               onChange={(e) => setCouponInput(e.target.value)}
-              placeholder="Coupon (WELCOME10 / BREW50)"
+              placeholder="Coupon Code"
               className="flex-1 rounded-lg bg-[#f8f9f5] border border-[#e9ede7] px-2.5 py-1.5 text-xs text-[#202a24] uppercase"
             />
             <button
@@ -657,7 +657,7 @@ export default function PosTerminalPage() {
             <input
               value={itemNote}
               onChange={(e) => setItemNote(e.target.value)}
-              placeholder="Special kitchen instructions (e.g. extra hot)"
+              placeholder="Kitchen Instructions"
               className="w-full rounded-xl bg-[#f8f9f5] border border-[#e9ede7] px-3 py-2 text-xs text-[#202a24]"
             />
 

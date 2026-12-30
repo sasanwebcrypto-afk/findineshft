@@ -388,13 +388,13 @@ export default function MenuManagementPage() {
                   description: c.description,
                   source: "catalog" as const,
                 }))}
-                placeholder="Type 1st letter (e.g. Fast Food, Starters...)"
+                placeholder="Category Name"
                 className="w-full rounded-lg bg-[#f8f9f5] border border-[#e9ede7] px-3 py-2 text-xs text-[#202a24] focus:outline-none focus:border-[#246c4f]"
               />
               <input
                 value={catDescription}
                 onChange={(e) => setCatDescription(e.target.value)}
-                placeholder="Category description (optional)"
+                placeholder="Category Description"
                 className="w-full rounded-lg bg-[#f8f9f5] border border-[#e9ede7] px-3 py-2 text-xs text-[#202a24] focus:outline-none focus:border-[#246c4f]"
               />
               <button
@@ -429,7 +429,7 @@ export default function MenuManagementPage() {
                       kitchen_station: m.kitchen_station,
                       source: "catalog" as const,
                     }))}
-                    placeholder="Dish Name * (type 1st letter e.g. S -> Sandwich)"
+                    placeholder="Dish Name *"
                     className="w-full rounded-lg bg-[#f8f9f5] border border-[#e9ede7] px-3 py-2 text-xs text-[#202a24] focus:outline-none focus:border-[#246c4f]"
                   />
                 </div>
@@ -463,7 +463,7 @@ export default function MenuManagementPage() {
                   rows={2}
                   value={itemDescription}
                   onChange={(e) => setItemDescription(e.target.value)}
-                  placeholder="Dish description (shown on Menu, Order Counter & Mobile QR menu)..."
+                  placeholder="Dish Description"
                   className="w-full rounded-lg bg-[#f8f9f5] border border-[#e9ede7] px-3 py-2 text-xs text-[#202a24] focus:outline-none focus:border-[#246c4f]"
                 />
               </div>
@@ -865,7 +865,7 @@ export default function MenuManagementPage() {
             <input
               value={addonName}
               onChange={(e) => setAddonName(e.target.value)}
-              placeholder="Add-on Name (e.g. Extra Cheese)"
+              placeholder="Add-on Name"
               className="w-full rounded-lg bg-[#f8f9f5] border border-[#e9ede7] px-3 py-2 text-xs text-[#202a24]"
             />
             <input
@@ -936,7 +936,7 @@ export default function MenuManagementPage() {
                     unit: (i.unit as "g" | "ml" | "pcs" | "kg") || "g",
                     source: "catalog" as const,
                   }))}
-                  placeholder="Type 1st letter (e.g. Cheese, Bread)"
+                  placeholder="Ingredient Name"
                   className="w-full rounded-lg bg-[#f8f9f5] border border-[#e9ede7] px-3 py-2 text-xs text-[#202a24]"
                 />
               </div>
@@ -1009,7 +1009,7 @@ export default function MenuManagementPage() {
                 rows={2}
                 value={recipeNotes}
                 onChange={(e) => setRecipeNotes(e.target.value)}
-                placeholder="Preparation steps or plating notes..."
+                placeholder="Preparation Notes"
                 className="w-full rounded-lg bg-[#f8f9f5] border border-[#e9ede7] px-3 py-2 text-xs text-[#202a24]"
               />
             </div>
@@ -1130,7 +1130,7 @@ export default function MenuManagementPage() {
                 rows={2}
                 value={editDescription}
                 onChange={(e) => setEditDescription(e.target.value)}
-                placeholder="Describe taste, ingredients, and serving..."
+                placeholder="Dish Description"
                 className="w-full rounded-lg bg-[#f8f9f5] border border-[#e9ede7] px-3 py-2 text-xs text-[#202a24]"
               />
             </div>
@@ -1206,7 +1206,7 @@ export default function MenuManagementPage() {
                       unit: (i.unit as "g" | "ml" | "pcs" | "kg") || "g",
                       source: "catalog" as const,
                     }))}
-                    placeholder="Add ingredient..."
+                    placeholder="Ingredient Name"
                     className="w-full rounded-lg bg-white border border-[#e9ede7] px-2.5 py-1.5 text-xs"
                   />
                 </div>

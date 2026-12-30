@@ -199,7 +199,7 @@ export default function OrdersPage() {
           <input
             value={search}
             onChange={(e) => setSearch(e.target.value)}
-            placeholder="Search order #, INV #, table, guest..."
+            placeholder="Search orders"
             className="w-full pl-8 pr-3 py-2 rounded-lg bg-white border border-[#e9ede7] text-xs text-[#24342a] focus:outline-none focus:border-[#246c4f]"
           />
         </div>
@@ -648,7 +648,7 @@ export default function OrdersPage() {
                   onChange={(e) =>
                     setEditDraft({ ...editDraft, special_instructions: e.target.value })
                   }
-                  placeholder="Order instructions..."
+                  placeholder="Order Instructions"
                   className="w-full rounded-lg bg-[#f8f9f5] border border-[#e9ede7] px-3 py-2"
                 />
               </div>

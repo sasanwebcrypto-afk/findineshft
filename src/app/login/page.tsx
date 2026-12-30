@@ -130,7 +130,7 @@ function LoginForm() {
                   // ignore
                 }
               }}
-              placeholder="owner@restaurant.in"
+              placeholder="Email"
               className="w-full rounded-xl bg-[#EDF1F4]/50 border border-[#DDE5ED] px-4 py-2.5 text-sm"
             />
             <PasswordInput

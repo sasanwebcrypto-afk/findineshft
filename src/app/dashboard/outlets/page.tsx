@@ -116,21 +116,21 @@ export default function BranchesPage() {
             required
             value={name}
             onChange={(e) => setName(e.target.value)}
-            placeholder="Branch Name (e.g. Koramangala Branch) *"
+            placeholder="Branch Name *"
             className="rounded-lg bg-[#f8f9f5] border border-[#e9ede7] px-3 py-2 text-xs text-[#202a24]"
           />
           <input
             required
             value={city}
             onChange={(e) => setCity(e.target.value)}
-            placeholder="City (e.g. Bengaluru) *"
+            placeholder="City *"
             className="rounded-lg bg-[#f8f9f5] border border-[#e9ede7] px-3 py-2 text-xs text-[#202a24]"
           />
           <input
             required
             value={address}
             onChange={(e) => setAddress(e.target.value)}
-            placeholder="Full Branch Address *"
+            placeholder="Branch Address *"
             className="rounded-lg bg-[#f8f9f5] border border-[#e9ede7] px-3 py-2 text-xs text-[#202a24]"
           />
           <input
@@ -142,7 +142,7 @@ export default function BranchesPage() {
           <input
             value={gstin}
             onChange={(e) => setGstin(e.target.value)}
-            placeholder="Branch GSTIN (optional)"
+            placeholder="Branch GSTIN"
             className="rounded-lg bg-[#f8f9f5] border border-[#e9ede7] px-3 py-2 text-xs text-[#202a24]"
           />
           <div className="grid grid-cols-3 gap-2">

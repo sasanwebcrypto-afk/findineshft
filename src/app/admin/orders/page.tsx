@@ -142,7 +142,7 @@ export default function AdminOrdersPage() {
           rows={orders}
           columns={columns}
           exportUrl="/api/admin/export?type=orders"
-          searchPlaceholder="Search order #, restaurant, customer..."
+          searchPlaceholder="Search orders"
           searchFilter={(o, q) =>
             o.order_number.toLowerCase().includes(q) ||
             o.restaurant_name.toLowerCase().includes(q) ||

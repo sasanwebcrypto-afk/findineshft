@@ -106,7 +106,7 @@ export default function PaymentsMonitoringPage() {
           columns={columns}
           emptyTitle="No UPI transactions yet"
           emptyDescription={`${summary.connected_merchants_count} merchant UPI integration(s) active.`}
-          searchPlaceholder="Search order ref, merchant, UTR..."
+          searchPlaceholder="Search payments"
           searchFilter={(t, q) =>
             t.order_ref.toLowerCase().includes(q) ||
             t.merchant_name.toLowerCase().includes(q) ||

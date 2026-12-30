@@ -418,7 +418,7 @@ export function AdminShell({ children }: { children: React.ReactNode }) {
                 autoFocus
                 value={searchQuery}
                 onChange={(e) => setSearchQuery(e.target.value)}
-                placeholder="Search admin modules (e.g. Revenue, Restaurants, Audit)..."
+                placeholder="Search admin modules"
                 className="flex-1 text-sm text-[#17211D] focus:outline-none"
               />
               <button

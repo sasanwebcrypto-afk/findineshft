@@ -104,7 +104,7 @@ export default function CustomersAnalyticsPage() {
         <DataTable
           rows={rows}
           columns={columns}
-          searchPlaceholder="Search customer or restaurant..."
+          searchPlaceholder="Search customers"
           searchFilter={(c, q) =>
             c.name.toLowerCase().includes(q) || c.restaurant_name.toLowerCase().includes(q)
           }

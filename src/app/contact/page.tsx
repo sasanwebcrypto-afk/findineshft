@@ -137,7 +137,7 @@ export default function ContactPage() {
               type="tel"
               value={phone}
               onChange={(e) => setPhone(e.target.value)}
-              placeholder="Phone Number (optional)"
+              placeholder="Phone Number"
               className="w-full rounded-xl bg-white border border-[#DDE5ED] px-4 py-3 text-sm"
             />
             <input

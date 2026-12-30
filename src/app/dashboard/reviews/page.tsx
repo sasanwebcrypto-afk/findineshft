@@ -500,7 +500,7 @@ export default function ReviewsPage() {
               onChange={(e) =>
                 setGreedConfig((p) => ({ ...p, headline: e.target.value }))
               }
-              placeholder="e.g. Get 20% OFF on your next order!"
+              placeholder="Offer Headline"
               className="w-full rounded-lg bg-white border border-[#e3e7df] px-3 py-2 text-xs text-[#202a24]"
             />
           </div>
@@ -517,7 +517,7 @@ export default function ReviewsPage() {
                   coupon_code: e.target.value.toUpperCase(),
                 }))
               }
-              placeholder="REVIEW20"
+              placeholder="Coupon Code"
               className="w-full rounded-lg bg-white border border-[#e3e7df] px-3 py-2 text-xs font-mono uppercase text-[#202a24]"
             />
           </div>
@@ -531,7 +531,7 @@ export default function ReviewsPage() {
               onChange={(e) =>
                 setGreedConfig((p) => ({ ...p, description: e.target.value }))
               }
-              placeholder="Leave us a quick Google review and unlock an instant discount..."
+              placeholder="Offer Description"
               className="w-full rounded-lg bg-white border border-[#e3e7df] px-3 py-2 text-xs text-[#202a24]"
             />
           </div>
@@ -755,7 +755,7 @@ export default function ReviewsPage() {
                   onChange={(e) =>
                     setReplyText((p) => ({ ...p, [rev.id]: e.target.value }))
                   }
-                  placeholder="Write a reply..."
+                  placeholder="Reply"
                   className="flex-1 rounded-lg bg-[#f8f9f5] border border-[#e9ede7] px-3 py-1.5 text-xs text-[#202a24]"
                 />
                 <button
@@ -829,7 +829,7 @@ export default function ReviewsPage() {
                 <input
                   value={formBusinessName}
                   onChange={(e) => setFormBusinessName(e.target.value)}
-                  placeholder="e.g. Roast & Ember Bistro"
+                  placeholder="Google Business Name"
                   className="w-full rounded-lg bg-[#f8f9f5] border border-[#e9ede7] px-3 py-2 text-xs text-[#202a24]"
                 />
               </div>
@@ -841,7 +841,7 @@ export default function ReviewsPage() {
                 <input
                   value={formMapsUrl}
                   onChange={(e) => setFormMapsUrl(e.target.value)}
-                  placeholder="https://g.page/r/... or https://maps.app.goo.gl/..."
+                  placeholder="Google Review Link"
                   className="w-full rounded-lg bg-[#f8f9f5] border border-[#e9ede7] px-3 py-2 text-xs text-[#202a24]"
                 />
               </div>
@@ -854,7 +854,7 @@ export default function ReviewsPage() {
                   <input
                     value={formPlaceId}
                     onChange={(e) => setFormPlaceId(e.target.value)}
-                    placeholder="Auto-detected from link, or paste ChIJ..."
+                    placeholder="Google Place ID"
                     className="w-full rounded-lg bg-[#f8f9f5] border border-[#e9ede7] px-3 py-2 text-xs text-[#202a24]"
                   />
                 </div>

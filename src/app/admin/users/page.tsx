@@ -156,7 +156,7 @@ export default function AdminUsersPage() {
         <form onSubmit={create} className="space-y-3 text-xs">
           <input required placeholder="Full Name *" value={form.name} onChange={(e) => setForm((p) => ({ ...p, name: e.target.value }))} className="w-full h-9 px-3 rounded-lg bg-[#F7F9F8] border border-[#E7ECE8]" />
           <input required type="email" placeholder="Admin Email *" value={form.email} onChange={(e) => setForm((p) => ({ ...p, email: e.target.value }))} className="w-full h-9 px-3 rounded-lg bg-[#F7F9F8] border border-[#E7ECE8]" />
-          <PasswordInput required minLength={8} placeholder="Password (min 8 chars) *" value={form.password} onChange={(e) => setForm((p) => ({ ...p, password: e.target.value }))} className="w-full h-9 px-3 rounded-lg bg-[#F7F9F8] border border-[#E7ECE8]" />
+          <PasswordInput required minLength={8} placeholder="Password *" value={form.password} onChange={(e) => setForm((p) => ({ ...p, password: e.target.value }))} className="w-full h-9 px-3 rounded-lg bg-[#F7F9F8] border border-[#E7ECE8]" />
           <select value={form.role} onChange={(e) => setForm((p) => ({ ...p, role: e.target.value as AdminRole }))} className="w-full h-9 px-3 rounded-lg bg-[#F7F9F8] border border-[#E7ECE8]">
             {(Object.keys(ROLE_LABELS) as AdminRole[]).map((rk) => (
               <option key={rk} value={rk}>{ROLE_LABELS[rk]}</option>

@@ -69,7 +69,7 @@ export default function AuditLogsPage() {
         <DataTable
           rows={logs}
           exportUrl="/api/admin/export?type=audit"
-          searchPlaceholder="Search admin, action, entity, ID..."
+          searchPlaceholder="Search audit logs"
           searchFilter={(l, q) =>
             l.admin_email.toLowerCase().includes(q) ||
             l.action.toLowerCase().includes(q) ||
