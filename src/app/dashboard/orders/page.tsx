@@ -28,9 +28,6 @@ import type {
   Order,
   OrderItem,
   OrderStatus,
-  OrderType,
-  PaymentMethod,
-  PaymentStatus,
 } from "@/types/dineos";
 
 const TABS: { key: string; label: string }[] = [
@@ -47,7 +44,6 @@ export default function OrdersPage() {
   const {
     org,
     branchOrders: orders,
-    branchTables: tables,
     branchMenuItems: menuItems,
     activeOutlet,
     updateOrder,
@@ -60,13 +56,9 @@ export default function OrdersPage() {
   const [invoiceOrder, setInvoiceOrder] = useState<Order | null>(null);
   const [editingOrder, setEditingOrder] = useState<Order | null>(null);
   const [editDraft, setEditDraft] = useState<{
-    customer_name: string;
-    order_type: OrderType;
-    table_number: string;
-    status: OrderStatus;
-    payment_status: PaymentStatus;
-    payment_method: PaymentMethod;
     discount_amount: string;
+    cgst_amount: string;
+    sgst_amount: string;
     special_instructions: string;
     items: OrderItem[];
   } | null>(null);
@@ -75,13 +67,9 @@ export default function OrdersPage() {
   const openEditOrder = (order: Order) => {
     setEditingOrder(order);
     setEditDraft({
-      customer_name: order.customer_name || "",
-      order_type: order.order_type,
-      table_number: order.table_number || "",
-      status: order.status,
-      payment_status: order.payment_status,
-      payment_method: order.payment_method,
       discount_amount: String(order.discount_amount || 0),
+      cgst_amount: String(order.cgst_amount || 0),
+      sgst_amount: String(order.sgst_amount || 0),
       special_instructions: order.special_instructions || "",
       items: order.items.map((it) => ({ ...it })),
     });
@@ -98,22 +86,11 @@ export default function OrdersPage() {
     );
     const discount = Math.max(0, Math.min(subtotal, Number(editDraft.discount_amount || 0)));
     const taxable = Math.max(0, subtotal - discount);
-    const cgst = activeOutlet.tax_inclusive
-      ? 0
-      : Number(((taxable * (activeOutlet.cgst_rate || 0)) / 100).toFixed(2));
-    const sgst = activeOutlet.tax_inclusive
-      ? 0
-      : Number(((taxable * (activeOutlet.sgst_rate || 0)) / 100).toFixed(2));
+    const cgst = Math.max(0, Number(Number(editDraft.cgst_amount || 0).toFixed(2)));
+    const sgst = Math.max(0, Number(Number(editDraft.sgst_amount || 0).toFixed(2)));
     const total = Number((taxable + cgst + sgst).toFixed(2));
 
     updateOrder(editingOrder.id, {
-      customer_name: editDraft.customer_name.trim() || null,
-      order_type: editDraft.order_type,
-      table_number:
-        editDraft.order_type === "dine_in" ? editDraft.table_number.trim() || null : null,
-      status: editDraft.status,
-      payment_status: editDraft.payment_status,
-      payment_method: editDraft.payment_method,
       discount_amount: discount,
       special_instructions: editDraft.special_instructions.trim() || undefined,
       items: editDraft.items.map((it) => ({
@@ -579,7 +556,7 @@ export default function OrdersPage() {
                   Edit Order · {editingOrder.order_number}
                 </h2>
                 <p className="text-[11px] text-[#6f7b72]">
-                  Modify table, guest, status, payment, discount, instructions, and items.
+                  Edit discount, CGST, SGST, special instructions, and order items.
                 </p>
               </div>
               <button
@@ -594,123 +571,7 @@ export default function OrdersPage() {
               </button>
             </div>
 
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs">
-              <div>
-                <label className="block text-[10px] font-bold uppercase text-[#6f7b72] mb-1">
-                  Order Type
-                </label>
-                <select
-                  value={editDraft.order_type}
-                  onChange={(e) =>
-                    setEditDraft({ ...editDraft, order_type: e.target.value as OrderType })
-                  }
-                  className="w-full rounded-lg bg-[#f8f9f5] border border-[#e9ede7] px-3 py-2"
-                >
-                  <option value="dine_in">Dine-In</option>
-                  <option value="takeaway">Takeaway</option>
-                  <option value="delivery">Delivery</option>
-                </select>
-              </div>
-
-              <div>
-                <label className="block text-[10px] font-bold uppercase text-[#6f7b72] mb-1">
-                  Table Number
-                </label>
-                <input
-                  list="orders-table-options"
-                  value={editDraft.table_number}
-                  onChange={(e) =>
-                    setEditDraft({ ...editDraft, table_number: e.target.value })
-                  }
-                  placeholder="e.g. 1, web1"
-                  disabled={editDraft.order_type !== "dine_in"}
-                  className="w-full rounded-lg bg-[#f8f9f5] border border-[#e9ede7] px-3 py-2 disabled:opacity-50"
-                />
-                <datalist id="orders-table-options">
-                  {tables.map((t) => (
-                    <option key={t.id} value={t.table_number} />
-                  ))}
-                </datalist>
-              </div>
-
-              <div>
-                <label className="block text-[10px] font-bold uppercase text-[#6f7b72] mb-1">
-                  Customer / Guest Name
-                </label>
-                <input
-                  value={editDraft.customer_name}
-                  onChange={(e) =>
-                    setEditDraft({ ...editDraft, customer_name: e.target.value })
-                  }
-                  placeholder="Walk-in Guest"
-                  className="w-full rounded-lg bg-[#f8f9f5] border border-[#e9ede7] px-3 py-2"
-                />
-              </div>
-
-              <div>
-                <label className="block text-[10px] font-bold uppercase text-[#6f7b72] mb-1">
-                  Order Status
-                </label>
-                <select
-                  value={editDraft.status}
-                  onChange={(e) =>
-                    setEditDraft({ ...editDraft, status: e.target.value as OrderStatus })
-                  }
-                  className="w-full rounded-lg bg-[#f8f9f5] border border-[#e9ede7] px-3 py-2"
-                >
-                  <option value="new">New</option>
-                  <option value="accepted">Accepted</option>
-                  <option value="preparing">Preparing</option>
-                  <option value="ready">Ready</option>
-                  <option value="served">Served</option>
-                  <option value="completed">Completed</option>
-                  <option value="cancelled">Cancelled</option>
-                  <option value="refunded">Refunded</option>
-                </select>
-              </div>
-
-              <div>
-                <label className="block text-[10px] font-bold uppercase text-[#6f7b72] mb-1">
-                  Payment Status
-                </label>
-                <select
-                  value={editDraft.payment_status}
-                  onChange={(e) =>
-                    setEditDraft({
-                      ...editDraft,
-                      payment_status: e.target.value as PaymentStatus,
-                    })
-                  }
-                  className="w-full rounded-lg bg-[#f8f9f5] border border-[#e9ede7] px-3 py-2"
-                >
-                  <option value="unpaid">Unpaid / Pending</option>
-                  <option value="paid">Paid</option>
-                  <option value="partial">Partial</option>
-                  <option value="refunded">Refunded</option>
-                </select>
-              </div>
-
-              <div>
-                <label className="block text-[10px] font-bold uppercase text-[#6f7b72] mb-1">
-                  Payment Method
-                </label>
-                <select
-                  value={editDraft.payment_method}
-                  onChange={(e) =>
-                    setEditDraft({
-                      ...editDraft,
-                      payment_method: e.target.value as PaymentMethod,
-                    })
-                  }
-                  className="w-full rounded-lg bg-[#f8f9f5] border border-[#e9ede7] px-3 py-2"
-                >
-                  <option value="cash">Cash</option>
-                  <option value="upi">UPI</option>
-                  <option value="card">Card</option>
-                  <option value="other">Other</option>
-                </select>
-              </div>
-
+            <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 text-xs">
               <div>
                 <label className="block text-[10px] font-bold uppercase text-[#6f7b72] mb-1">
                   Discount (₹)
@@ -727,7 +588,39 @@ export default function OrdersPage() {
                 />
               </div>
 
-              <div className="sm:col-span-2">
+              <div>
+                <label className="block text-[10px] font-bold uppercase text-[#6f7b72] mb-1">
+                  CGST (₹)
+                </label>
+                <input
+                  type="number"
+                  min={0}
+                  step="0.01"
+                  value={editDraft.cgst_amount}
+                  onChange={(e) =>
+                    setEditDraft({ ...editDraft, cgst_amount: e.target.value })
+                  }
+                  className="w-full rounded-lg bg-[#f8f9f5] border border-[#e9ede7] px-3 py-2"
+                />
+              </div>
+
+              <div>
+                <label className="block text-[10px] font-bold uppercase text-[#6f7b72] mb-1">
+                  SGST (₹)
+                </label>
+                <input
+                  type="number"
+                  min={0}
+                  step="0.01"
+                  value={editDraft.sgst_amount}
+                  onChange={(e) =>
+                    setEditDraft({ ...editDraft, sgst_amount: e.target.value })
+                  }
+                  className="w-full rounded-lg bg-[#f8f9f5] border border-[#e9ede7] px-3 py-2"
+                />
+              </div>
+
+              <div className="sm:col-span-3">
                 <label className="block text-[10px] font-bold uppercase text-[#6f7b72] mb-1">
                   Special Instructions
                 </label>
