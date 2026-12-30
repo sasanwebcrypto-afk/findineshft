@@ -264,24 +264,6 @@ export default function ReviewsPage() {
     [buildOfferLink, greedConfig, org, pushNotification]
   );
 
-  const handleSendTestReviewNotification = () => {
-    const directGoogleReviewUrl = getGoogleReviewWriteUrl(org.id, org);
-    pushNotification({
-      title: `Review Request: ${org.google_business_name || org.name}`,
-      message: `${greedConfig.headline} — Click to open ${
-        org.google_business_name || org.name
-      }'s live Google Business Profile review page.`,
-      target_role: "all",
-      type: "review_request",
-      action_url: directGoogleReviewUrl,
-      action_label: "Open Google Review Page →",
-    });
-    setReviewNotice(
-      `Generated clickable Google Review notification pointing to: ${directGoogleReviewUrl}`
-    );
-    setTimeout(() => setReviewNotice(""), 5000);
-  };
-
   // 15-minute review auto-dispatch is centralized in DashboardShell to prevent duplicate SMS/emails across tabs.
 
   useEffect(() => {
@@ -418,9 +400,6 @@ export default function ReviewsPage() {
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
           <h1 className="text-lg font-bold text-[#24342a]">Customer Reviews &amp; GMB Feedback</h1>
-          <p className="text-xs text-[#6f7b72]">
-            Monitor guest ratings and reply to feedback across dine-in, QR orders, and Google Business Profile.
-          </p>
         </div>
 
         <div className="flex items-center gap-2">
@@ -495,9 +474,6 @@ export default function ReviewsPage() {
             </div>
             <div>
               <h2 className="text-sm font-bold text-[#24342a]">Review Greed</h2>
-              <p className="text-[11px] text-[#6f7b72]">
-                Reward new customers with a discount on their next order when they leave a Google review (link sent 15 minutes after registration).
-              </p>
             </div>
           </div>
 
@@ -615,25 +591,7 @@ export default function ReviewsPage() {
             />
           </div>
 
-          <div className="md:col-span-3 flex flex-wrap items-center justify-between gap-3 pt-1">
-            <div className="flex flex-wrap items-center gap-3">
-              <a
-                href={`/review-offer?org=${encodeURIComponent(org.id)}&name=Guest`}
-                target="_blank"
-                rel="noreferrer"
-                className="inline-flex items-center gap-1.5 text-xs font-semibold text-[#176B50] hover:underline"
-              >
-                Preview Customer Review Offer Screen <ExternalLink className="w-3.5 h-3.5" />
-              </a>
-              <button
-                type="button"
-                onClick={handleSendTestReviewNotification}
-                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-[#eaf3ec] border border-[#dce9df] text-xs font-bold text-[#176B50] hover:bg-[#dce9df]"
-              >
-                <Send className="w-3 h-3" /> Send Test Google Review Notification
-              </button>
-            </div>
-
+          <div className="md:col-span-3 flex flex-wrap items-center justify-end gap-3 pt-1">
             <div className="flex items-center gap-2">
               {greedSaved && (
                 <span className="text-xs font-semibold text-[#176B50]">
