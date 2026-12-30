@@ -157,18 +157,6 @@ export default function SignupPage() {
         isNew: true,
       });
 
-      await fetch("/api/auth/ip-session", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          email: email.trim(),
-          name: ownerName.trim(),
-          phone: phone.trim(),
-          role: "owner",
-          tenant_code: acct.tenant_code,
-        }),
-      }).catch(() => {});
-
       router.push(`/dashboard?code=${acct.tenant_code}`);
     } catch {
       setError("Network error while verifying email.");

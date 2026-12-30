@@ -71,17 +71,6 @@ export default function LoginPage() {
         city: acct.city,
       });
 
-      await fetch("/api/auth/ip-session", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          email: email.trim(),
-          name: acct.ownerName || "Owner",
-          role: acct.role || "owner",
-          tenant_code: targetCode,
-        }),
-      }).catch(() => {});
-
       router.push(getLandingRoute(acct.role, targetCode));
     } catch {
       setError("Network error while signing in.");

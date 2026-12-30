@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
+import crypto from "crypto";
 import fs from "fs";
 import path from "path";
 import os from "os";
@@ -11,6 +12,7 @@ export interface IpCustomerRecord {
   phone: string;
   email?: string;
   ip: string;
+  deviceId?: string;
   orgId?: string;
   tenantCode?: string;
   registeredAt: string;
@@ -21,12 +23,12 @@ export interface IpCustomerRecord {
 }
 
 interface RegistryStore {
-  byIp: Record<string, IpCustomerRecord>;
+  byDevice: Record<string, IpCustomerRecord>;
   byPhone: Record<string, IpCustomerRecord>;
 }
 
-const REGISTRY_FILE = path.join(os.tmpdir(), "dineos_qr_ip_registry_v2.json");
-const LEGACY_FILE = path.join(os.tmpdir(), "dineos_qr_ip_registry.json");
+const QR_DEVICE_COOKIE = "findine_qr_device";
+const REGISTRY_FILE = path.join(os.tmpdir(), "dineos_qr_device_registry_v3.json");
 const CUSTOMER_CACHE_TTL_MS = 15_000;
 
 function getClientIp(req: NextRequest): string {
@@ -41,31 +43,24 @@ function normalizePhone(phone: string): string {
   return phone.replace(/\D/g, "").slice(-10);
 }
 
+function getDeviceId(req: NextRequest): string {
+  const raw = req.cookies.get(QR_DEVICE_COOKIE)?.value || "";
+  return raw.replace(/[^a-zA-Z0-9_-]/g, "").slice(0, 64);
+}
+
 function readRegistry(): RegistryStore {
   try {
     if (fs.existsSync(REGISTRY_FILE)) {
       const parsed = JSON.parse(fs.readFileSync(REGISTRY_FILE, "utf8"));
       return {
-        byIp: parsed.byIp || {},
+        byDevice: parsed.byDevice || {},
         byPhone: parsed.byPhone || {},
       };
-    }
-    if (fs.existsSync(LEGACY_FILE)) {
-      const legacy = JSON.parse(fs.readFileSync(LEGACY_FILE, "utf8")) as Record<
-        string,
-        IpCustomerRecord
-      >;
-      const byPhone: Record<string, IpCustomerRecord> = {};
-      Object.values(legacy).forEach((rec) => {
-        const key = normalizePhone(rec.phone);
-        if (key) byPhone[key] = rec;
-      });
-      return { byIp: legacy, byPhone };
     }
   } catch {
     // ignore read error
   }
-  return { byIp: {}, byPhone: {} };
+  return { byDevice: {}, byPhone: {} };
 }
 
 function writeRegistry(data: RegistryStore) {
@@ -92,14 +87,14 @@ function fromDbRow(
   const roleStr = String(row.role || "");
   const parts = new Set(roleStr.split("|"));
   const updatedAt = String(row.updated_at || new Date().toISOString());
-  const rawIp = String(row.ip || "")
-    .replace(/^qr:/, "")
-    .replace(/^qrphone:/, "");
+  const rawKey = String(row.ip || "");
+  const deviceId = rawKey.startsWith("qrdev:") ? rawKey.slice(6) : undefined;
   return {
     name: String(row.name || "Guest"),
     phone: String(row.phone || ""),
     email: row.email ? String(row.email) : "",
-    ip: rawIp && !rawIp.match(/^\d{10}$/) ? rawIp : fallbackIp,
+    ip: fallbackIp,
+    deviceId,
     orgId: row.tenant_code ? String(row.tenant_code) : undefined,
     registeredAt: updatedAt,
     reviewLinkSent: parts.has("sent"),
@@ -114,9 +109,11 @@ async function syncCustomerToSupabase(rec: IpCustomerRecord): Promise<void> {
   const role = encodeQrRole(rec);
   const phoneKey = normalizePhone(rec.phone);
   const rows: Record<string, unknown>[] = [];
-  if (rec.ip) {
+  // Store strictly by per-device ID (never by shared Wi-Fi IP) so two different
+  // mobiles on the same Wi-Fi/NAT never inherit each other's customer session.
+  if (rec.deviceId) {
     rows.push({
-      ip: `qr:${rec.ip}`,
+      ip: `qrdev:${rec.deviceId}`,
       email: rec.email || "",
       name: rec.name,
       phone: rec.phone,
@@ -147,6 +144,7 @@ async function syncCustomerToSupabase(rec: IpCustomerRecord): Promise<void> {
 
 export async function GET(req: NextRequest) {
   const ip = getClientIp(req);
+  const deviceId = getDeviceId(req);
   const phoneParam = req.nextUrl.searchParams.get("phone") || "";
   const allParam = req.nextUrl.searchParams.get("all");
   const filterOrgId = req.nextUrl.searchParams.get("orgId")?.trim() || "";
@@ -184,7 +182,13 @@ export async function GET(req: NextRequest) {
   }
 
   const phoneKey = normalizePhone(phoneParam);
-  const cacheKey = `qrcust:${phoneKey || ip}`;
+  // If this mobile device has neither its own device cookie nor an explicit saved phone,
+  // treat it as a brand-new visitor so it NEVER logs into another person's account on the same Wi-Fi.
+  if (!deviceId && !phoneKey) {
+    return NextResponse.json({ registered: false, ip });
+  }
+
+  const cacheKey = `qrcust:${deviceId || ""}:${phoneKey || ""}`;
   const cached = getCached<IpCustomerRecord | null>(cacheKey);
   if (cached) {
     if (cached.value) {
@@ -194,27 +198,33 @@ export async function GET(req: NextRequest) {
   }
 
   let record: IpCustomerRecord | null =
-    (phoneKey ? registry.byPhone[phoneKey] : undefined) || registry.byIp[ip] || null;
+    (deviceId ? registry.byDevice[deviceId] : undefined) ||
+    (phoneKey ? registry.byPhone[phoneKey] : undefined) ||
+    null;
 
   if (!record) {
     const sb = getSupabaseAdmin();
     if (sb) {
       try {
         const lookupKeys = [
+          ...(deviceId ? [`qrdev:${deviceId}`] : []),
           ...(phoneKey ? [`qrphone:${phoneKey}`] : []),
-          `qr:${ip}`,
         ];
-        const { data } = await sb
-          .from("findine_ip_sessions")
-          .select("*")
-          .in("ip", lookupKeys)
-          .limit(2);
-        if (Array.isArray(data) && data.length > 0) {
-          const best =
-            (phoneKey &&
-              data.find((d) => String(d.ip) === `qrphone:${phoneKey}`)) ||
-            data[0];
-          record = fromDbRow(best as Record<string, unknown>, ip);
+        if (lookupKeys.length > 0) {
+          const { data } = await sb
+            .from("findine_ip_sessions")
+            .select("*")
+            .in("ip", lookupKeys)
+            .limit(2);
+          if (Array.isArray(data) && data.length > 0) {
+            const best =
+              (deviceId &&
+                data.find((d) => String(d.ip) === `qrdev:${deviceId}`)) ||
+              (phoneKey &&
+                data.find((d) => String(d.ip) === `qrphone:${phoneKey}`)) ||
+              data[0];
+            record = fromDbRow(best as Record<string, unknown>, ip);
+          }
         }
       } catch {
         // fallback
@@ -246,10 +256,11 @@ export async function POST(req: NextRequest) {
       );
     }
     const ip = getClientIp(req);
+    const existingDeviceId = getDeviceId(req);
+    const deviceId = existingDeviceId || crypto.randomBytes(16).toString("hex");
     const registry = readRegistry();
     const phoneKey = normalizePhone(phone);
-    const existing =
-      (phoneKey ? registry.byPhone[phoneKey] : undefined) || registry.byIp[ip];
+    const existing = phoneKey ? registry.byPhone[phoneKey] : undefined;
 
     const record: IpCustomerRecord = {
       ...existing,
@@ -257,11 +268,12 @@ export async function POST(req: NextRequest) {
       phone: phone.trim(),
       email: email?.trim() || existing?.email || "",
       ip,
+      deviceId,
       orgId: orgId || existing?.orgId,
       tenantCode: normalizeTenantCode(tenantCode) || existing?.tenantCode,
       registeredAt: existing?.registeredAt || new Date().toISOString(),
     };
-    registry.byIp[ip] = record;
+    registry.byDevice[deviceId] = record;
     if (phoneKey) registry.byPhone[phoneKey] = record;
     writeRegistry(registry);
     invalidateCache("qrcust:", true);
@@ -277,7 +289,14 @@ export async function POST(req: NextRequest) {
       });
     }
 
-    return NextResponse.json({ ok: true, registered: true, ip, customer: record });
+    const res = NextResponse.json({ ok: true, registered: true, ip, customer: record });
+    res.cookies.set(QR_DEVICE_COOKIE, deviceId, {
+      httpOnly: true,
+      sameSite: "lax",
+      path: "/",
+      maxAge: 60 * 60 * 24 * 365,
+    });
+    return res;
   } catch (err) {
     return NextResponse.json(
       { ok: false, error: err instanceof Error ? err.message : "Failed" },
@@ -294,26 +313,30 @@ export async function PATCH(req: NextRequest) {
       reviewLinkSent?: boolean;
     };
     const ip = getClientIp(req);
+    const deviceId = getDeviceId(req);
     const registry = readRegistry();
     const phoneKey = phone ? normalizePhone(phone) : "";
     let existing: IpCustomerRecord | undefined =
-      (phoneKey ? registry.byPhone[phoneKey] : undefined) || registry.byIp[ip];
+      (deviceId ? registry.byDevice[deviceId] : undefined) ||
+      (phoneKey ? registry.byPhone[phoneKey] : undefined);
 
     if (!existing) {
       const sb = getSupabaseAdmin();
       if (sb) {
         try {
           const lookupKeys = [
+            ...(deviceId ? [`qrdev:${deviceId}`] : []),
             ...(phoneKey ? [`qrphone:${phoneKey}`] : []),
-            `qr:${ip}`,
           ];
-          const { data } = await sb
-            .from("findine_ip_sessions")
-            .select("*")
-            .in("ip", lookupKeys)
-            .limit(1);
-          if (Array.isArray(data) && data.length > 0) {
-            existing = fromDbRow(data[0] as Record<string, unknown>, ip);
+          if (lookupKeys.length > 0) {
+            const { data } = await sb
+              .from("findine_ip_sessions")
+              .select("*")
+              .in("ip", lookupKeys)
+              .limit(1);
+            if (Array.isArray(data) && data.length > 0) {
+              existing = fromDbRow(data[0] as Record<string, unknown>, ip);
+            }
           }
         } catch {
           // ignore
@@ -331,6 +354,7 @@ export async function PATCH(req: NextRequest) {
     const now = new Date().toISOString();
     const updated: IpCustomerRecord = {
       ...existing,
+      deviceId: existing.deviceId || deviceId || undefined,
       ...(hasReviewed !== undefined
         ? { hasReviewed, reviewedAt: hasReviewed ? now : existing.reviewedAt }
         : {}),
@@ -342,8 +366,7 @@ export async function PATCH(req: NextRequest) {
         : {}),
     };
 
-    registry.byIp[existing.ip] = updated;
-    registry.byIp[ip] = updated;
+    if (updated.deviceId) registry.byDevice[updated.deviceId] = updated;
     const existingPhoneKey = normalizePhone(existing.phone);
     if (existingPhoneKey) registry.byPhone[existingPhoneKey] = updated;
     writeRegistry(registry);

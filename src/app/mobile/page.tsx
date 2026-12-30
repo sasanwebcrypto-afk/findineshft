@@ -166,36 +166,6 @@ export default function MobileAppPage() {
           if (!cancelled && d?.blocked) setBlockedAccount(true);
         })
         .catch(() => {});
-    } else {
-      // Auto re-login by IP address quietly in background (never blocks rendering)
-      timer = setTimeout(() => ctrl.abort(), 3000);
-      fetch("/api/auth/ip-session", { signal: ctrl.signal })
-        .then((r) => (r.ok ? r.json().catch(() => null) : null))
-        .then((d) => {
-          if (cancelled) return;
-          if (d?.blocked) {
-            setBlockedAccount(true);
-            return;
-          }
-          if (d?.authenticated && d?.session) {
-            const restored: MobileSession = {
-              email: d.session.email,
-              phone: d.session.phone || "",
-              name: d.session.name || "User",
-              role: d.session.role === "owner" || d.session.role === "manager" ? "owner" : "waiter",
-            };
-            setSession(restored);
-            try {
-              localStorage.setItem(SESSION_KEY, JSON.stringify(restored));
-            } catch {
-              // ignore
-            }
-          }
-        })
-        .catch(() => {})
-        .finally(() => {
-          if (timer) clearTimeout(timer);
-        });
     }
 
     return () => {
@@ -393,19 +363,6 @@ export default function MobileAppPage() {
           is_active: true,
         });
       }
-
-      // Persist IP session in background without blocking UI transition
-      fetch("/api/auth/ip-session", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          email: cleanEmail,
-          name,
-          phone: effectivePhone,
-          role,
-          tenant_code: org.tenant_code,
-        }),
-      }).catch(() => { });
     } finally {
       setLoginBusy(false);
     }
@@ -417,7 +374,6 @@ export default function MobileAppPage() {
     setLoginError("");
     try {
       localStorage.removeItem(SESSION_KEY);
-      await fetch("/api/auth/ip-session", { method: "DELETE" });
     } catch {
       // ignore
     }
