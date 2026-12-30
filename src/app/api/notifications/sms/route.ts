@@ -93,7 +93,7 @@ export async function POST(req: NextRequest) {
 
     // 3. Instant Email Push Fallback (when no SMS gateway is configured and staff email is available)
     let emailSent = false;
-    const smtpUser = process.env.SMTP_USER;
+    const smtpUser = process.env.SMTP_USER || "findine.cafe@gmail.com";
     const smtpPass = process.env.SMTP_PASS;
     if (email && smtpUser && smtpPass) {
       try {
@@ -104,7 +104,7 @@ export async function POST(req: NextRequest) {
           auth: { user: smtpUser, pass: smtpPass },
         });
         await transporter.sendMail({
-          from: `${restaurantName || "Findine"} Alerts <${smtpUser}>`,
+          from: `${restaurantName || "Findine"} Alerts <findine.cafe@gmail.com>`,
           to: email,
           subject: `${restaurantName || "Findine"} • ${role === "waiter" ? "Order Ready to Serve" : "Restaurant Alert"}`,
           text: `${message}\n\nPhone: ${formattedTo}`,

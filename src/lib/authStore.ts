@@ -76,7 +76,7 @@ export async function sendResendEmail({
         secure: process.env.SMTP_SECURE !== "false",
         auth: { user: smtpUser, pass: smtpPass },
       });
-      const sender = fromOverride || `Findine <${smtpUser}>`;
+      const sender = fromOverride || `Findine <${smtpUser || "findine.cafe@gmail.com"}>`;
       const info = await transporter.sendMail({
         from: sender,
         to,
@@ -94,7 +94,7 @@ export async function sendResendEmail({
   const brevoKey = process.env.BREVO_API_KEY;
   if (brevoKey) {
     try {
-      const senderEmail = process.env.BREVO_SENDER_EMAIL || smtpUser || "sasanwebcrypto@gmail.com";
+      const senderEmail = process.env.BREVO_SENDER_EMAIL || smtpUser || "findine.cafe@gmail.com";
       const res = await fetch("https://api.brevo.com/v3/smtp/email", {
         method: "POST",
         headers: {
@@ -126,7 +126,7 @@ export async function sendResendEmail({
   const from =
     fromOverride ||
     process.env.RESEND_FROM_EMAIL ||
-    "Findine <hello@findine.indevs.in>";
+    "Findine <findine.cafe@gmail.com>";
   const key =
     idempotencyKey ||
     `findine-${crypto.createHash("sha256").update(`${to}:${subject}:${Date.now()}`).digest("hex").slice(0, 16)}`;
