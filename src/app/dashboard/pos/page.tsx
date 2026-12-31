@@ -14,10 +14,18 @@ import {
   TicketPercent,
   X,
   QrCode,
+  Wallet,
 } from "lucide-react";
 import { QRCodeSVG } from "qrcode.react";
 import { useDineos } from "@/lib/store";
 import { formatINR } from "@/lib/utils";
+import {
+  computeCouponDiscount,
+  computeOrderTotals,
+  findActiveBillForTable,
+  findActiveSessionForTable,
+} from "@/lib/billingEngine";
+import { downloadConsolidatedBill } from "@/lib/invoice";
 import type { MenuItem, Order, OrderType, PaymentMethod } from "@/types/dineos";
 
 interface CartLine {
@@ -33,6 +41,7 @@ interface CartLine {
 
 export default function PosTerminalPage() {
   const {
+    org,
     activeOutlet,
     branchCategories: categories,
     branchMenuItems: menuItems,
@@ -41,10 +50,14 @@ export default function PosTerminalPage() {
     customers,
     coupons,
     branchOrders: orders,
+    branchTableSessions: tableSessions,
+    branchTableBills: tableBills,
     createOrder,
     updateOrderStatus,
     resumeHeldOrder,
     markOrderPaid,
+    recordBillPayment,
+    closeTableSession,
   } = useDineos();
 
   const [selectedCat, setSelectedCat] = useState<string>("all");
@@ -67,8 +80,21 @@ export default function PosTerminalPage() {
   const [itemNote, setItemNote] = useState("");
   const [lastOrder, setLastOrder] = useState<Order | null>(null);
   const [showUpiModal, setShowUpiModal] = useState(false);
+  const [showSettleModal, setShowSettleModal] = useState(false);
+  const [settleAmount, setSettleAmount] = useState("");
+  const [settleMethod, setSettleMethod] = useState<PaymentMethod>("upi");
+  const [settlePayer, setSettlePayer] = useState("");
+  const [settleFeedback, setSettleFeedback] = useState("");
 
   const heldOrders = orders.filter((o) => o.is_held);
+  const activeSession =
+    orderType === "dine_in" && effectiveTableId
+      ? findActiveSessionForTable(tableSessions, effectiveTableId)
+      : undefined;
+  const activeTableBill =
+    orderType === "dine_in" && effectiveTableId
+      ? findActiveBillForTable(tableBills, tableSessions, effectiveTableId)
+      : undefined;
 
   const filteredItems = menuItems.filter((item) => {
     if (!item.is_available) return false;
@@ -125,25 +151,20 @@ export default function PosTerminalPage() {
 
   const subtotal = cart.reduce((s, l) => s + l.unit_price * l.quantity, 0);
 
-  let discountAmount = 0;
-  if (appliedCoupon) {
-    const cpn = coupons.find((c) => c.code === appliedCoupon && c.is_active);
-    if (cpn && subtotal >= cpn.min_order_amount) {
-      discountAmount =
-        cpn.discount_type === "percent"
-          ? Math.min((subtotal * cpn.discount_value) / 100, cpn.max_discount || 9999)
-          : cpn.discount_value;
-    }
-  }
-
-  const taxable = Math.max(0, subtotal - discountAmount);
-  const cgst = activeOutlet.tax_inclusive
-    ? 0
-    : Number(((taxable * activeOutlet.cgst_rate) / 100).toFixed(2));
-  const sgst = activeOutlet.tax_inclusive
-    ? 0
-    : Number(((taxable * activeOutlet.sgst_rate) / 100).toFixed(2));
-  const grandTotal = Number((taxable + cgst + sgst).toFixed(2));
+  const activeCouponObj = appliedCoupon
+    ? coupons.find((c) => c.code === appliedCoupon && c.is_active)
+    : undefined;
+  const discountAmount = computeCouponDiscount(subtotal, activeCouponObj);
+  const orderTotals = computeOrderTotals({
+    items: cart.map((c) => ({ unit_price: c.unit_price, quantity: c.quantity })),
+    discountAmount,
+    taxInclusive: activeOutlet.tax_inclusive,
+    cgstRate: activeOutlet.cgst_rate,
+    sgstRate: activeOutlet.sgst_rate,
+  });
+  const cgst = orderTotals.cgst_amount;
+  const sgst = orderTotals.sgst_amount;
+  const grandTotal = orderTotals.total_amount;
 
   const applyCoupon = () => {
     const code = couponInput.trim().toUpperCase();
@@ -376,6 +397,37 @@ export default function PosTerminalPage() {
             ))}
           </select>
         </div>
+
+        {/* Running Table Session Banner */}
+        {orderType === "dine_in" && activeTableBill && (
+          <div className="mb-3 rounded-xl bg-[#eaf3ec] border border-[#dce9df] px-3 py-2 flex items-center justify-between gap-2 text-xs">
+            <div className="min-w-0">
+              <div className="font-bold text-[#1f694c] truncate">
+                {activeTableBill.bill_number} • {activeTableBill.submission_count} round
+                {activeTableBill.submission_count === 1 ? "" : "s"}
+              </div>
+              <div className="text-[11px] text-[#59665c]">
+                Total {formatINR(activeTableBill.total_amount)} • Due{" "}
+                <strong className="text-[#24342a]">
+                  {formatINR(activeTableBill.remaining_balance)}
+                </strong>
+              </div>
+            </div>
+            <button
+              type="button"
+              onClick={() => {
+                setSettleAmount(String(activeTableBill.remaining_balance || ""));
+                setSettleMethod(paymentMethod);
+                setSettlePayer("");
+                setSettleFeedback("");
+                setShowSettleModal(true);
+              }}
+              className="shrink-0 inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-[#246c4f] text-white text-[11px] font-bold hover:bg-[#1b5b40]"
+            >
+              <Wallet className="w-3 h-3" /> Settle Bill
+            </button>
+          </div>
+        )}
 
         {/* Cart Items */}
         <div className="flex-1 overflow-y-auto space-y-2 pr-1">
@@ -743,6 +795,149 @@ export default function PosTerminalPage() {
             >
               ✓ Done
             </button>
+          </div>
+        </div>
+      )}
+
+      {/* Settle / Split Consolidated Table Bill Modal */}
+      {showSettleModal && activeTableBill && (
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center bg-black/45 backdrop-blur-sm p-4"
+          onClick={() => setShowSettleModal(false)}
+        >
+          <div
+            className="w-full max-w-md rounded-2xl bg-white border border-[#e9ede7] p-6 space-y-4 shadow-2xl"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="flex items-center justify-between border-b border-[#e9ede7] pb-3">
+              <div>
+                <h3 className="text-base font-bold text-[#24342a]">
+                  Settle Table {activeTableBill.table_number} • {activeTableBill.bill_number}
+                </h3>
+                <p className="text-[11px] text-[#6f7b72]">
+                  {activeTableBill.submission_count} round(s) • Total{" "}
+                  {formatINR(activeTableBill.total_amount)} • Paid{" "}
+                  {formatINR(activeTableBill.paid_amount)} • Due{" "}
+                  {formatINR(activeTableBill.remaining_balance)}
+                </p>
+              </div>
+              <button onClick={() => setShowSettleModal(false)} className="text-[#8a948c]">
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+
+            {settleFeedback && (
+              <div className="p-2.5 rounded-xl bg-[#eaf3ec] text-[#1f694c] text-xs font-semibold">
+                {settleFeedback}
+              </div>
+            )}
+
+            {activeTableBill.remaining_balance > 0 && (
+              <div className="space-y-3">
+                <div className="grid grid-cols-2 gap-2">
+                  <div>
+                    <label className="block text-[10px] font-bold uppercase text-[#6f7b72] mb-1">
+                      Payment Amount (₹)
+                    </label>
+                    <input
+                      type="number"
+                      min={0.01}
+                      step="0.01"
+                      max={activeTableBill.remaining_balance}
+                      value={settleAmount}
+                      onChange={(e) => setSettleAmount(e.target.value)}
+                      className="w-full rounded-lg bg-[#f8f9f5] border border-[#e9ede7] px-3 py-2 text-xs font-bold"
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-[10px] font-bold uppercase text-[#6f7b72] mb-1">
+                      Payer / Split Label
+                    </label>
+                    <input
+                      value={settlePayer}
+                      onChange={(e) => setSettlePayer(e.target.value)}
+                      placeholder="Guest Label"
+                      className="w-full rounded-lg bg-[#f8f9f5] border border-[#e9ede7] px-3 py-2 text-xs"
+                    />
+                  </div>
+                </div>
+                <div className="grid grid-cols-4 gap-1.5">
+                  {(["upi", "cash", "card", "other"] as PaymentMethod[]).map((m) => (
+                    <button
+                      key={m}
+                      type="button"
+                      onClick={() => setSettleMethod(m)}
+                      className={`py-1.5 rounded-lg text-[11px] font-bold uppercase border ${
+                        settleMethod === m
+                          ? "bg-[#eaf3ec] border-[#246c4f] text-[#1f694c]"
+                          : "bg-[#f8f9f5] border-[#e9ede7] text-[#6f7b72]"
+                      }`}
+                    >
+                      {m}
+                    </button>
+                  ))}
+                </div>
+                <button
+                  type="button"
+                  onClick={async () => {
+                    const amt = Number(settleAmount || 0);
+                    const res = await recordBillPayment(activeTableBill.id, {
+                      amount: amt,
+                      method: settleMethod,
+                      payerLabel: settlePayer.trim() || undefined,
+                    });
+                    if (!res.ok) {
+                      setSettleFeedback(res.error || "Could not record payment.");
+                    } else {
+                      setSettleFeedback(
+                        `Recorded ${formatINR(amt)} via ${settleMethod.toUpperCase()}.`
+                      );
+                      setSettleAmount(String(res.bill?.remaining_balance ?? 0));
+                      setSettlePayer("");
+                    }
+                  }}
+                  className="w-full py-2.5 rounded-xl bg-[#246c4f] text-white text-xs font-bold hover:bg-[#1b5b40]"
+                >
+                  Record Payment ({formatINR(Number(settleAmount || 0))})
+                </button>
+              </div>
+            )}
+
+            <div className="flex flex-wrap gap-2 pt-2 border-t border-[#e9ede7]">
+              <button
+                type="button"
+                onClick={() =>
+                  downloadConsolidatedBill(
+                    activeTableBill,
+                    orders.filter((o) => o.bill_id === activeTableBill.id),
+                    org,
+                    activeOutlet
+                  )
+                }
+                className="flex-1 py-2.5 rounded-xl bg-[#f8f9f5] border border-[#e9ede7] text-xs font-bold text-[#24342a]"
+              >
+                Download Table Bill
+              </button>
+              <button
+                type="button"
+                onClick={async () => {
+                  const res = await closeTableSession({
+                    sessionId: activeSession?.id,
+                    billId: activeTableBill.id,
+                    tableId: effectiveTableId,
+                    forceClose: activeTableBill.remaining_balance === 0 ? false : false,
+                  });
+                  if (!res.ok) {
+                    setSettleFeedback(res.error || "Pay remaining balance before closing table.");
+                  } else {
+                    setShowSettleModal(false);
+                  }
+                }}
+                className="flex-1 py-2.5 rounded-xl bg-[#24342a] text-white text-xs font-bold disabled:opacity-50"
+              >
+                Close &amp; Free Table
+              </button>
+            </div>
           </div>
         </div>
       )}

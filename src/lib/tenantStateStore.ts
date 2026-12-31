@@ -16,8 +16,10 @@ import {
   LooseKot,
   LooseOrder,
   mergeTenantStateForDashboardWrite,
+  mutateTableSessionAction,
   TenantStateBlob,
 } from "@/lib/tenantStateMerge";
+import type { PaymentMethod, TableBill, TableSession } from "@/types/dineos";
 
 export const TENANT_STATE_FILE = path.join(
   os.tmpdir(),
@@ -292,28 +294,122 @@ export async function saveDashboardTenantStateAtomic(
 export async function pushLiveOrderAtomic(
   tenantCode: string,
   order: LooseOrder,
-  kot?: LooseKot | null
+  kot?: LooseKot | null,
+  expectedBillId?: string | null
 ): Promise<{
   nextState: TenantStateBlob;
   updated_at: string;
   etag: string;
   kotNumber: string;
+  order: LooseOrder;
+  session: TableSession | null;
+  bill: TableBill | null;
+  duplicate?: boolean;
+  error?: string;
 } | null> {
+  let rejectedError: string | undefined;
   const res = await mutateTenantStateAtomic(tenantCode, (serverState) => {
     if (!serverState) return null;
-    const { nextState, kotNumber } = appendLiveOrderToState(
+    const result = appendLiveOrderToState(
       serverState,
       order,
-      kot
+      kot,
+      expectedBillId
     );
-    return { nextState, meta: { kotNumber } };
+    if (result.error) {
+      rejectedError = result.error;
+      return null;
+    }
+    return {
+      nextState: result.nextState,
+      meta: {
+        kotNumber: result.kotNumber,
+        order: result.order,
+        session: result.session,
+        bill: result.bill,
+        duplicate: result.duplicate,
+      },
+    };
   });
+  if (rejectedError) {
+    return {
+      nextState: {},
+      updated_at: "",
+      etag: "",
+      kotNumber: "",
+      order,
+      session: null,
+      bill: null,
+      error: rejectedError,
+    };
+  }
   if (!res) return null;
   return {
     nextState: res.nextState,
     updated_at: res.updated_at,
     etag: res.etag,
     kotNumber: res.meta.kotNumber,
+    order: res.meta.order,
+    session: res.meta.session,
+    bill: res.meta.bill,
+    duplicate: res.meta.duplicate,
+  };
+}
+
+export async function mutateTableSessionAtomic(
+  tenantCode: string,
+  action: {
+    type: "record_payment" | "close_session" | "transfer_table" | "apply_adjustment";
+    bill_id?: string;
+    session_id?: string;
+    table_id?: string;
+    to_table_id?: string;
+    amount?: number;
+    method?: PaymentMethod;
+    reference_no?: string;
+    payer_label?: string;
+    idempotency_key?: string;
+    adjustment_type?: "discount" | "service_charge" | "tip" | "refund";
+    reason?: string;
+    force_close?: boolean;
+    next_table_status?: "available" | "cleaning";
+    actor?: string;
+  }
+): Promise<{
+  ok: boolean;
+  error?: string;
+  nextState?: TenantStateBlob;
+  session?: TableSession | null;
+  bill?: TableBill | null;
+  duplicate?: boolean;
+  etag?: string;
+}> {
+  let errMsg: string | undefined;
+  const res = await mutateTenantStateAtomic(tenantCode, (serverState) => {
+    if (!serverState) {
+      errMsg = "Workspace not found.";
+      return null;
+    }
+    const r = mutateTableSessionAction(serverState, action);
+    if (!r.ok) {
+      errMsg = r.error;
+      return null;
+    }
+    return {
+      nextState: r.nextState,
+      meta: { session: r.session, bill: r.bill, duplicate: r.duplicate },
+    };
+  });
+  if (errMsg || !res) {
+    return { ok: false, error: errMsg || "Failed to update table session." };
+  }
+  return {
+    ok: true,
+    nextState: res.nextState,
+    session: res.meta.session,
+    bill: res.meta.bill,
+    duplicate: res.meta.duplicate,
+    etag: res.etag,
   };
 }
 

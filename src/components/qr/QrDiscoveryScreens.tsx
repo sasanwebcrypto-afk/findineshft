@@ -22,6 +22,7 @@ import type {
   Organization,
   Outlet,
   ProductAddon,
+  TableBill,
 } from "@/types/dineos";
 import type { QrCartItem, QrScreen } from "./QrTypes";
 
@@ -266,6 +267,7 @@ export function HomeMenuScreen({
   categories,
   menuItems,
   favorites,
+  activeBill,
   onToggleFavorite,
   onSelectProduct,
   onQuickAdd,
@@ -278,6 +280,7 @@ export function HomeMenuScreen({
   categories: MenuCategory[];
   menuItems: MenuItem[];
   favorites: string[];
+  activeBill?: TableBill | null;
   onToggleFavorite: (id: string) => void;
   onSelectProduct: (item: MenuItem) => void;
   onQuickAdd: (item: MenuItem) => void;
@@ -319,6 +322,26 @@ export function HomeMenuScreen({
 
   return (
     <div className="p-4 space-y-5">
+      {activeBill && activeBill.total_amount > 0 && (
+        <button
+          onClick={() => onNavigate("table_bill")}
+          className="w-full rounded-2xl bg-[#E8EFE5] border border-[#214A35]/20 px-4 py-3 flex items-center justify-between text-left hover:bg-[#dfe9dc] transition"
+        >
+          <div>
+            <div className="text-[11px] font-bold uppercase tracking-wider text-[#214A35]">
+              Active Table Bill · {activeBill.bill_number}
+            </div>
+            <div className="text-xs text-[#27332B]/80 mt-0.5">
+              Table {tableNumber} • {activeBill.submission_count || 1} round{(activeBill.submission_count || 1) === 1 ? "" : "s"} • New orders add to this bill
+            </div>
+          </div>
+          <div className="text-right shrink-0">
+            <div className="text-sm font-bold text-[#214A35]">{formatINR(activeBill.total_amount)}</div>
+            <div className="text-[10px] font-semibold text-[#214A35] underline">View Bill →</div>
+          </div>
+        </button>
+      )}
+
       {/* Editorial Banner */}
       <div className="relative rounded-2xl overflow-hidden border border-[#EAE7DE] bg-white shadow-sm">
         <div className="h-32 w-full relative">

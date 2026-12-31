@@ -14,6 +14,8 @@ import {
   Pencil,
   Plus,
   Trash2,
+  Wallet,
+  Split,
 } from "lucide-react";
 import { QRCodeSVG } from "qrcode.react";
 import { useDineos } from "@/lib/store";
@@ -23,15 +25,20 @@ import {
   getInvoiceNumber,
   printOrderInvoice,
   downloadOrderInvoice,
+  printConsolidatedBill,
+  downloadConsolidatedBill,
 } from "@/lib/invoice";
 import type {
   Order,
   OrderItem,
   OrderStatus,
+  PaymentMethod,
+  TableBill,
 } from "@/types/dineos";
 
 const TABS: { key: string; label: string }[] = [
   { key: "all", label: "All Orders" },
+  { key: "bills", label: "Table Bills" },
   { key: "active", label: "Active" },
   { key: "new", label: "Pending Confirmation" },
   { key: "preparing", label: "In Kitchen" },
@@ -45,17 +52,31 @@ export default function OrdersPage() {
     org,
     branchOrders: orders,
     branchMenuItems: menuItems,
+    branchTableBills: tableBills,
+    branchTableSessions: tableSessions,
     activeOutlet,
     updateOrder,
     deleteOrder,
     updateOrderStatus,
     markOrderPaid,
+    recordBillPayment,
+    closeTableSession,
+    applyBillAdjustment,
   } = useDineos();
   const [tab, setTab] = useState("all");
   const [search, setSearch] = useState("");
   const [upiOrder, setUpiOrder] = useState<Order | null>(null);
   const [invoiceOrder, setInvoiceOrder] = useState<Order | null>(null);
   const [editingOrder, setEditingOrder] = useState<Order | null>(null);
+  const [billPayTarget, setBillPayTarget] = useState<TableBill | null>(null);
+  const [billPayAmount, setBillPayAmount] = useState("");
+  const [billPayMethod, setBillPayMethod] = useState<PaymentMethod>("upi");
+  const [billPayPayer, setBillPayPayer] = useState("");
+  const [billPayError, setBillPayError] = useState("");
+  const [billAdjTarget, setBillAdjTarget] = useState<TableBill | null>(null);
+  const [billAdjType, setBillAdjType] = useState<"discount" | "service_charge" | "tip">("discount");
+  const [billAdjAmount, setBillAdjAmount] = useState("");
+  const [billAdjReason, setBillAdjReason] = useState("");
   const [editDraft, setEditDraft] = useState<{
     discount_amount: string;
     cgst_amount: string;
@@ -118,12 +139,23 @@ export default function OrdersPage() {
 
   const countForTab = (key: string) => {
     if (key === "all") return orders.length;
+    if (key === "bills") return tableBills.length;
     if (key === "active")
       return orders.filter((o) => !["completed", "cancelled", "refunded"].includes(o.status)).length;
     if (key === "preparing")
       return orders.filter((o) => ["accepted", "preparing"].includes(o.status)).length;
     return orders.filter((o) => o.status === key).length;
   };
+
+  const filteredBills = tableBills.filter((b) => {
+    const q = search.trim().toLowerCase();
+    if (!q) return true;
+    return (
+      b.bill_number.toLowerCase().includes(q) ||
+      (b.table_number || "").toLowerCase().includes(q) ||
+      (b.order_ids || []).some((oid) => oid.toLowerCase().includes(q))
+    );
+  });
 
   const filtered = orders.filter((o) => {
     const invNo = getInvoiceNumber(o).toLowerCase();
@@ -205,8 +237,182 @@ export default function OrdersPage() {
         </div>
       </div>
 
-      {/* Order Cards + Auto-Generated Invoices */}
-      <div className="space-y-3">
+      {/* Order Cards + Auto-Generated Invoices OR Consolidated Table Bills */}
+      {tab === "bills" ? (
+        <div className="space-y-3">
+          {filteredBills.length === 0 ? (
+            <div className="dineos-panel p-10 text-center space-y-2">
+              <Receipt className="w-7 h-7 text-[#8a948c] mx-auto" />
+              <div className="text-xs font-bold text-[#24342a]">No consolidated bills yet</div>
+              <div className="text-[11px] text-[#6f7b72]">
+                Multiple QR and POS rounds submitted on a table combine into one consolidated bill here.
+              </div>
+            </div>
+          ) : (
+            filteredBills.map((bill) => {
+              const linkedOrders = orders
+                .filter((o) => o.bill_id === bill.id || (bill.order_ids || []).includes(o.id))
+                .sort((a, b) => new Date(a.created_at).getTime() - new Date(b.created_at).getTime());
+              const linkedSession = tableSessions.find((s) => s.id === bill.session_id);
+              return (
+                <div key={bill.id} className="dineos-panel space-y-3">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <div className="flex flex-wrap items-center gap-2">
+                      <span className="text-sm font-bold text-[#24342a]">{bill.bill_number}</span>
+                      {bill.table_number && (
+                        <span className="px-2 py-0.5 rounded-md bg-[#eaf3ec] text-[#246c4f] border border-[#dce9df] text-[10px] font-bold uppercase">
+                          Table {bill.table_number}
+                        </span>
+                      )}
+                      {linkedSession && (
+                        <span className="px-2 py-0.5 rounded-md bg-[#f8f9f5] border border-[#e9ede7] text-[10px] font-semibold text-[#59665c]">
+                          {linkedSession.session_number}
+                        </span>
+                      )}
+                      <span className="text-xs text-[#6f7b72]">
+                        {bill.submission_count} round{bill.submission_count === 1 ? "" : "s"} •{" "}
+                        <TimeAgo iso={bill.created_at} />
+                      </span>
+                    </div>
+                    <span
+                      className={`px-2.5 py-0.5 rounded-full text-[10px] font-bold uppercase ${
+                        bill.status === "paid" || bill.status === "closed"
+                          ? "bg-[#edf6ef] text-[#2c7957]"
+                          : bill.status === "partially_paid"
+                          ? "bg-[#edf3fb] text-[#436892]"
+                          : "bg-[#fff4e9] text-[#b77a42]"
+                      }`}
+                    >
+                      {bill.status.replace(/_/g, " ")}
+                    </span>
+                  </div>
+
+                  {/* Round Breakdown */}
+                  <div className="space-y-1.5 bg-[#f8f9f5] rounded-xl p-3 border border-[#e9ede7]">
+                    {linkedOrders.map((ro, idx) => (
+                      <div key={ro.id} className="flex items-center justify-between text-xs">
+                        <span className="text-[#24342a]">
+                          <strong className="text-[#246c4f]">
+                            Round #{ro.submission_number || idx + 1}
+                          </strong>{" "}
+                          ({ro.order_number}) — {ro.items.map((i) => `${i.quantity}× ${i.name}`).join(", ")}
+                        </span>
+                        <span className="font-bold text-[#24342a] tabular-nums shrink-0 ml-2">
+                          {formatINR(ro.total_amount)}
+                        </span>
+                      </div>
+                    ))}
+                  </div>
+
+                  {/* Recorded Payments */}
+                  {bill.payments.length > 0 && (
+                    <div className="flex flex-wrap gap-2 text-[11px]">
+                      {bill.payments.map((p) => (
+                        <span
+                          key={p.id}
+                          className="px-2.5 py-1 rounded-lg bg-[#edf6ef] border border-[#dce9df] text-[#2c7957] font-semibold"
+                        >
+                          {p.method.toUpperCase()} {formatINR(p.amount)}
+                          {p.payer_label ? ` (${p.payer_label})` : ""}
+                        </span>
+                      ))}
+                    </div>
+                  )}
+
+                  <div className="flex flex-wrap items-center justify-between gap-3 pt-2 border-t border-[#e9ede7]">
+                    <div className="flex flex-wrap items-center gap-3 text-xs">
+                      <span className="text-[#6f7b72]">
+                        Total: <strong className="text-[#246c4f] text-sm">{formatINR(bill.total_amount)}</strong>
+                      </span>
+                      <span className="text-[#6f7b72]">
+                        Paid: <strong className="text-[#2c7957]">{formatINR(bill.paid_amount)}</strong>
+                      </span>
+                      <span className="text-[#6f7b72]">
+                        Due:{" "}
+                        <strong className={bill.remaining_balance > 0 ? "text-[#b77a42]" : "text-[#2c7957]"}>
+                          {formatINR(bill.remaining_balance)}
+                        </strong>
+                      </span>
+                    </div>
+
+                    <div className="flex flex-wrap items-center gap-2">
+                      {bill.remaining_balance > 0 && bill.status !== "closed" && (
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setBillPayTarget(bill);
+                            setBillPayAmount(String(bill.remaining_balance));
+                            setBillPayMethod("upi");
+                            setBillPayPayer("");
+                            setBillPayError("");
+                          }}
+                          className="inline-flex items-center gap-1 px-3 py-1.5 rounded-lg bg-[#246c4f] text-white text-xs font-bold hover:bg-[#1b5b40]"
+                        >
+                          <Split className="w-3.5 h-3.5" /> Record / Split Payment
+                        </button>
+                      )}
+                      {bill.status !== "closed" && (
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setBillAdjTarget(bill);
+                            setBillAdjType("discount");
+                            setBillAdjAmount("");
+                            setBillAdjReason("");
+                          }}
+                          className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-[#f8f9f5] border border-[#e9ede7] text-xs font-bold text-[#24342a]"
+                        >
+                          <Wallet className="w-3.5 h-3.5" /> Discount / Charge
+                        </button>
+                      )}
+                      <button
+                        type="button"
+                        onClick={() => printConsolidatedBill(bill, linkedOrders, org, activeOutlet)}
+                        className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-white border border-[#e9ede7] text-xs font-semibold text-[#24342a]"
+                      >
+                        <Printer className="w-3.5 h-3.5" /> Print Bill
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => downloadConsolidatedBill(bill, linkedOrders, org, activeOutlet)}
+                        className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-[#24342a] text-white text-xs font-semibold"
+                      >
+                        <Download className="w-3.5 h-3.5" /> Download PDF
+                      </button>
+                      {bill.status !== "closed" && (
+                        <button
+                          type="button"
+                          onClick={async () => {
+                            const force =
+                              bill.remaining_balance > 0 &&
+                              window.confirm(
+                                `Remaining balance ${formatINR(
+                                  bill.remaining_balance
+                                )} is still unpaid. Force close this table session anyway?`
+                              );
+                            if (bill.remaining_balance > 0 && !force) return;
+                            const res = await closeTableSession({
+                              billId: bill.id,
+                              sessionId: bill.session_id || undefined,
+                              tableId: bill.table_id || undefined,
+                              forceClose: Boolean(force),
+                            });
+                            if (!res.ok) alert(res.error || "Could not close session");
+                          }}
+                          className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-[#edf6ef] border border-[#dce9df] text-xs font-bold text-[#2c7957]"
+                        >
+                          <CheckCircle2 className="w-3.5 h-3.5" /> Close Session
+                        </button>
+                      )}
+                    </div>
+                  </div>
+                </div>
+              );
+            })
+          )}
+        </div>
+      ) : (
+        <div className="space-y-3">
         {filtered.length === 0 ? (
           <div className="dineos-panel p-10 text-center space-y-2">
             <Receipt className="w-7 h-7 text-[#8a948c] mx-auto" />
@@ -229,6 +435,14 @@ export default function OrdersPage() {
                 <div className="flex flex-wrap items-center justify-between gap-2">
                   <div className="flex flex-wrap items-center gap-2">
                     <span className="text-sm font-bold text-[#24342a]">{order.order_number}</span>
+                    {order.bill_number && (
+                      <span className="px-2 py-0.5 rounded-md bg-[#f5f6f2] border border-[#e9ede7] text-[10px] font-bold text-[#246c4f]">
+                        {order.bill_number}
+                        {order.submission_number && order.submission_number > 1
+                          ? ` • R${order.submission_number}`
+                          : ""}
+                      </span>
+                    )}
                     <span
                       className={`px-2 py-0.5 rounded-md text-[10px] font-bold uppercase tracking-wider ${
                         order.table_number
@@ -408,6 +622,7 @@ export default function OrdersPage() {
           })
         )}
       </div>
+      )}
 
       {/* Beautiful Tax Invoice Modal */}
       {invoiceOrder && (
@@ -777,6 +992,160 @@ export default function OrdersPage() {
               </button>
             </div>
           </form>
+        </div>
+      )}
+
+      {/* Split / Partial Bill Payment Modal */}
+      {billPayTarget && (
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center bg-black/45 backdrop-blur-sm p-4"
+          onClick={() => setBillPayTarget(null)}
+        >
+          <div
+            className="w-full max-w-sm rounded-2xl bg-white border border-[#e9ede7] p-6 space-y-4 shadow-2xl"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="flex items-center justify-between">
+              <span className="text-xs font-bold uppercase tracking-wider text-[#6f7b72]">
+                Split / Partial Payment • {billPayTarget.bill_number}
+              </span>
+              <button onClick={() => setBillPayTarget(null)} className="text-[#6f7b72]">
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+            {billPayError && (
+              <div className="p-2.5 rounded-lg bg-red-50 border border-red-200 text-xs text-red-700 font-semibold">
+                {billPayError}
+              </div>
+            )}
+            <div className="text-xs text-[#6f7b72]">
+              Remaining Balance:{" "}
+              <strong className="text-[#246c4f] text-sm">
+                {formatINR(billPayTarget.remaining_balance)}
+              </strong>
+            </div>
+            <div className="space-y-2">
+              <input
+                type="number"
+                min={0.01}
+                step="0.01"
+                max={billPayTarget.remaining_balance}
+                value={billPayAmount}
+                onChange={(e) => setBillPayAmount(e.target.value)}
+                placeholder="Payment Amount"
+                className="w-full rounded-lg bg-[#f8f9f5] border border-[#e9ede7] px-3 py-2 text-xs font-bold"
+              />
+              <input
+                value={billPayPayer}
+                onChange={(e) => setBillPayPayer(e.target.value)}
+                placeholder="Guest or Split Label"
+                className="w-full rounded-lg bg-[#f8f9f5] border border-[#e9ede7] px-3 py-2 text-xs"
+              />
+              <div className="grid grid-cols-4 gap-1.5">
+                {(["upi", "cash", "card", "other"] as PaymentMethod[]).map((m) => (
+                  <button
+                    key={m}
+                    type="button"
+                    onClick={() => setBillPayMethod(m)}
+                    className={`py-1.5 rounded-lg text-[11px] font-bold uppercase border ${
+                      billPayMethod === m
+                        ? "bg-[#eaf3ec] border-[#246c4f] text-[#1f694c]"
+                        : "bg-[#f8f9f5] border-[#e9ede7] text-[#6f7b72]"
+                    }`}
+                  >
+                    {m}
+                  </button>
+                ))}
+              </div>
+            </div>
+            <button
+              type="button"
+              onClick={async () => {
+                const amt = Number(billPayAmount || 0);
+                const res = await recordBillPayment(billPayTarget.id, {
+                  amount: amt,
+                  method: billPayMethod,
+                  payerLabel: billPayPayer.trim() || undefined,
+                });
+                if (!res.ok) {
+                  setBillPayError(res.error || "Payment failed");
+                  return;
+                }
+                setBillPayTarget(null);
+              }}
+              className="w-full py-2.5 rounded-xl bg-[#246c4f] text-white text-xs font-bold"
+            >
+              Record Payment ({formatINR(Number(billPayAmount || 0))})
+            </button>
+          </div>
+        </div>
+      )}
+
+      {/* Bill Adjustment Modal (Discount / Service Charge / Tip) */}
+      {billAdjTarget && (
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center bg-black/45 backdrop-blur-sm p-4"
+          onClick={() => setBillAdjTarget(null)}
+        >
+          <div
+            className="w-full max-w-sm rounded-2xl bg-white border border-[#e9ede7] p-6 space-y-4 shadow-2xl"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="flex items-center justify-between">
+              <span className="text-xs font-bold uppercase tracking-wider text-[#6f7b72]">
+                Adjust Bill • {billAdjTarget.bill_number}
+              </span>
+              <button onClick={() => setBillAdjTarget(null)} className="text-[#6f7b72]">
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+            <div className="grid grid-cols-3 gap-1.5">
+              {(["discount", "service_charge", "tip"] as const).map((t) => (
+                <button
+                  key={t}
+                  type="button"
+                  onClick={() => setBillAdjType(t)}
+                  className={`py-1.5 rounded-lg text-[10px] font-bold uppercase border ${
+                    billAdjType === t
+                      ? "bg-[#eaf3ec] border-[#246c4f] text-[#1f694c]"
+                      : "bg-[#f8f9f5] border-[#e9ede7] text-[#6f7b72]"
+                  }`}
+                >
+                  {t.replace("_", " ")}
+                </button>
+              ))}
+            </div>
+            <input
+              type="number"
+              min={0}
+              step="0.01"
+              value={billAdjAmount}
+              onChange={(e) => setBillAdjAmount(e.target.value)}
+              placeholder="Amount (₹)"
+              className="w-full rounded-lg bg-[#f8f9f5] border border-[#e9ede7] px-3 py-2 text-xs font-bold"
+            />
+            <input
+              value={billAdjReason}
+              onChange={(e) => setBillAdjReason(e.target.value)}
+              placeholder="Reason"
+              className="w-full rounded-lg bg-[#f8f9f5] border border-[#e9ede7] px-3 py-2 text-xs"
+            />
+            <button
+              type="button"
+              onClick={async () => {
+                const res = await applyBillAdjustment(billAdjTarget.id, {
+                  type: billAdjType,
+                  amount: Number(billAdjAmount || 0),
+                  reason: billAdjReason.trim() || billAdjType,
+                });
+                if (!res.ok) alert(res.error || "Could not apply adjustment");
+                else setBillAdjTarget(null);
+              }}
+              className="w-full py-2.5 rounded-xl bg-[#246c4f] text-white text-xs font-bold"
+            >
+              Apply Adjustment
+            </button>
+          </div>
         </div>
       )}
 

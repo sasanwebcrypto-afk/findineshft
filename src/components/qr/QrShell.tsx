@@ -8,8 +8,10 @@ import {
   ShoppingBag,
   ArrowRight,
   ChevronLeft,
+  FileSpreadsheet,
 } from "lucide-react";
 import { formatINR } from "@/lib/utils";
+import type { TableBill } from "@/types/dineos";
 import type { QrScreen } from "./QrTypes";
 
 interface QrShellProps {
@@ -21,12 +23,14 @@ interface QrShellProps {
   onCancel?: () => void;
   cartCount: number;
   cartSubtotal: number;
+  activeBill?: TableBill | null;
   children: React.ReactNode;
 }
 
 const MAIN_TABS: { key: QrScreen; label: string; icon: React.ComponentType<{ className?: string }> }[] = [
   { key: "home", label: "Home", icon: Home },
   { key: "history", label: "My Orders", icon: ReceiptText },
+  { key: "table_bill", label: "Table Bill", icon: FileSpreadsheet },
   { key: "cart", label: "Cart", icon: ShoppingBag },
 ];
 
@@ -38,14 +42,15 @@ export function QrShell({
   onNavigate,
   cartCount,
   cartSubtotal,
+  activeBill,
   children,
 }: QrShellProps) {
   const showChrome = screen !== "welcome" && screen !== "register";
   const showBack =
-    !["register", "welcome", "home", "history", "cart"].includes(screen);
+    !["register", "welcome", "home", "history", "table_bill", "cart"].includes(screen);
   const showFloatingCart =
     cartCount > 0 &&
-    ["home", "search", "history", "info", "reviews"].includes(screen);
+    ["home", "search", "history", "table_bill", "info", "reviews"].includes(screen);
 
   return (
     <div
@@ -139,6 +144,11 @@ export function QrShell({
                 {t.key === "cart" && cartCount > 0 && (
                   <span className="absolute -top-0.5 right-1.5 min-w-[16px] h-4 px-1 rounded-full bg-[#214A35] text-white text-[9px] font-bold flex items-center justify-center">
                     {cartCount}
+                  </span>
+                )}
+                {t.key === "table_bill" && activeBill && activeBill.total_amount > 0 && (
+                  <span className="absolute -top-0.5 right-1 min-w-[16px] h-4 px-1 rounded-full bg-[#C49A5A] text-white text-[9px] font-bold flex items-center justify-center">
+                    {activeBill.submission_count || 1}
                   </span>
                 )}
                 <span className="text-[10px] font-bold">{t.label}</span>

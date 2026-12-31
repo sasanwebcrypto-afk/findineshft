@@ -8,7 +8,7 @@ import { formatINR } from "@/lib/utils";
 export default function SuppliersPage() {
   const {
     suppliers,
-    ingredients,
+    branchIngredients: ingredients,
     purchaseOrders,
     addSupplier,
     createPurchaseOrder,
@@ -17,9 +17,16 @@ export default function SuppliersPage() {
 
   const [supName, setSupName] = useState("");
   const [supPhone, setSupPhone] = useState("");
-  const [poSupId, setPoSupId] = useState(suppliers[0]?.id || "");
-  const [poIngId, setPoIngId] = useState(ingredients[0]?.id || "");
+  const [poSupId, setPoSupId] = useState("");
+  const [poIngId, setPoIngId] = useState("");
   const [poQty, setPoQty] = useState("500");
+
+  const effectivePoSupId = suppliers.some((s) => s.id === poSupId)
+    ? poSupId
+    : suppliers[0]?.id || "";
+  const effectivePoIngId = ingredients.some((i) => i.id === poIngId)
+    ? poIngId
+    : ingredients[0]?.id || "";
 
   const handleAddSup = (e: React.FormEvent) => {
     e.preventDefault();
@@ -31,11 +38,11 @@ export default function SuppliersPage() {
 
   const handleCreatePo = (e: React.FormEvent) => {
     e.preventDefault();
-    const ing = ingredients.find((i) => i.id === poIngId);
+    const ing = ingredients.find((i) => i.id === effectivePoIngId);
     if (!ing) return;
     const qty = Number(poQty) || 100;
     createPurchaseOrder({
-      supplier_id: poSupId,
+      supplier_id: effectivePoSupId,
       status: "ordered",
       total_amount: Number((qty * ing.cost_per_unit).toFixed(2)),
       items: [
@@ -84,7 +91,7 @@ export default function SuppliersPage() {
           <div className="panel-kicker">CREATE PURCHASE ORDER</div>
           <div className="grid sm:grid-cols-3 gap-2">
             <select
-              value={poSupId}
+              value={effectivePoSupId}
               onChange={(e) => setPoSupId(e.target.value)}
               className="rounded-lg bg-[#f8f9f5] border border-[#e9ede7] px-3 py-2 text-xs text-[#202a24]"
             >
@@ -95,7 +102,7 @@ export default function SuppliersPage() {
               ))}
             </select>
             <select
-              value={poIngId}
+              value={effectivePoIngId}
               onChange={(e) => setPoIngId(e.target.value)}
               className="rounded-lg bg-[#f8f9f5] border border-[#e9ede7] px-3 py-2 text-xs text-[#202a24]"
             >

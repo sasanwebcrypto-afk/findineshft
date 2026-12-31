@@ -1,4 +1,4 @@
-import type { Order, Organization, Outlet } from "@/types/dineos";
+import type { Order, Organization, Outlet, TableBill } from "@/types/dineos";
 
 export function generateInvoiceNumber(orderNumber: string, isoDate?: string): string {
   const dt = isoDate ? new Date(isoDate) : new Date();
@@ -570,6 +570,256 @@ export function downloadOrderInvoice(order: Order, org: Organization, outlet: Ou
   const a = document.createElement("a");
   a.href = url;
   a.download = `Findine-Invoice-${invNo}.pdf`;
+  document.body.appendChild(a);
+  a.click();
+  document.body.removeChild(a);
+  setTimeout(() => URL.revokeObjectURL(url), 4000);
+}
+
+/**
+ * Builds an aggregated virtual Order object from a consolidated TableBill and its active rounds
+ * so HTML printing & PDF generation render one unified bill accurately.
+ */
+function buildConsolidatedOrderProxy(bill: TableBill, linkedOrders: Order[]): Order {
+  const activeOrders = linkedOrders
+    .filter((o) => !o.is_held && o.status !== "cancelled" && o.status !== "refunded")
+    .sort((a, b) => new Date(a.created_at).getTime() - new Date(b.created_at).getTime());
+
+  const mergedItems = activeOrders.flatMap((ord, roundIdx) =>
+    ord.items.map((it) => ({
+      ...it,
+      name: activeOrders.length > 1 ? `[R${roundIdx + 1}] ${it.name}` : it.name,
+    }))
+  );
+
+  return {
+    id: bill.id,
+    organization_id: bill.organization_id,
+    outlet_id: bill.outlet_id,
+    order_number: `${bill.bill_number} (${activeOrders.length} rounds)`,
+    invoice_number: bill.bill_number,
+    source: activeOrders[0]?.source || "qr",
+    order_type: activeOrders[0]?.order_type || "dine_in",
+    table_id: bill.table_id,
+    table_number: bill.table_number,
+    customer_id: activeOrders[0]?.customer_id || null,
+    customer_name: activeOrders[0]?.customer_name || (bill.table_number ? `Table ${bill.table_number}` : "Guest"),
+    status: "completed",
+    subtotal: bill.subtotal,
+    discount_amount: bill.discount_amount,
+    coupon_code: null,
+    cgst_amount: bill.cgst_amount,
+    sgst_amount: bill.sgst_amount,
+    igst_amount: bill.igst_amount,
+    total_amount: bill.total_amount,
+    payment_status:
+      bill.status === "paid" || bill.status === "closed"
+        ? "paid"
+        : bill.paid_amount > 0
+        ? "partial"
+        : "unpaid",
+    payment_method: bill.payments[bill.payments.length - 1]?.method || "cash",
+    is_held: false,
+    items: mergedItems,
+    created_at: bill.created_at,
+    updated_at: bill.updated_at,
+  };
+}
+
+export function printConsolidatedBill(
+  bill: TableBill,
+  linkedOrders: Order[],
+  org: Organization,
+  outlet: Outlet
+): void {
+  const proxy = buildConsolidatedOrderProxy(bill, linkedOrders);
+  printOrderInvoice(proxy, org, outlet);
+}
+
+export function downloadConsolidatedBill(
+  bill: TableBill,
+  linkedOrders: Order[],
+  org: Organization,
+  outlet: Outlet
+): void {
+  if (typeof window === "undefined" || typeof document === "undefined") return;
+  const activeOrders = linkedOrders
+    .filter((o) => !o.is_held && o.status !== "cancelled" && o.status !== "refunded")
+    .sort((a, b) => new Date(a.created_at).getTime() - new Date(b.created_at).getTime());
+
+  const mergedItems = activeOrders.flatMap((ord, rIdx) =>
+    ord.items.map((it) => ({
+      ...it,
+      name: activeOrders.length > 1 ? `[R${rIdx + 1}] ${it.name}` : it.name,
+    }))
+  );
+
+  const W = 1240;
+  const H = 1754;
+  const canvas = document.createElement("canvas");
+  canvas.width = W;
+  canvas.height = H;
+  const ctx = canvas.getContext("2d");
+  if (!ctx) return;
+
+  ctx.fillStyle = "#f8f9f5";
+  ctx.fillRect(0, 0, W, H);
+  ctx.fillStyle = "#FFFFFF";
+  ctx.fillRect(56, 56, W - 112, H - 112);
+  ctx.strokeStyle = "#e9ede7";
+  ctx.lineWidth = 2;
+  ctx.strokeRect(56, 56, W - 112, H - 112);
+
+  ctx.fillStyle = "#246c4f";
+  ctx.fillRect(56, 56, W - 112, 14);
+
+  ctx.fillStyle = "#24342a";
+  ctx.font = "bold 40px sans-serif";
+  ctx.fillText(org.name || "Findine Restaurant", 104, 148);
+
+  ctx.fillStyle = "#6f7b72";
+  ctx.font = "22px sans-serif";
+  ctx.fillText(`${outlet.name} · ${outlet.address || outlet.city}`, 104, 188);
+  let metaY = 220;
+  if (bill.table_number) {
+    ctx.fillText(`Table ${bill.table_number} · ${bill.bill_number} · ${activeOrders.length} round(s)`, 104, metaY);
+    metaY += 30;
+  }
+  const gstin = outlet.gstin || org.gstin || "";
+  if (gstin) {
+    ctx.fillText(`GSTIN: ${gstin}`, 104, metaY);
+  }
+
+  ctx.textAlign = "right";
+  ctx.fillStyle = "#eaf3ec";
+  ctx.fillRect(W - 360, 108, 256, 40);
+  ctx.fillStyle = "#246c4f";
+  ctx.font = "bold 20px sans-serif";
+  ctx.fillText("CONSOLIDATED BILL", W - 124, 135);
+
+  ctx.fillStyle = "#6f7b72";
+  ctx.font = "21px sans-serif";
+  const dt = new Date(bill.created_at);
+  ctx.fillText(Number.isNaN(dt.getTime()) ? "" : dt.toLocaleString("en-IN"), W - 104, 186);
+  ctx.fillStyle = "#246c4f";
+  ctx.font = "bold 21px sans-serif";
+  ctx.fillText(`Status: ${bill.status.replace(/_/g, " ").toUpperCase()}`, W - 104, 218);
+  ctx.textAlign = "left";
+
+  let y = 320;
+  ctx.fillStyle = "#6f7b72";
+  ctx.font = "bold 18px sans-serif";
+  ctx.fillText("#", 104, y);
+  ctx.fillText("ITEM DESCRIPTION", 164, y);
+  ctx.textAlign = "center";
+  ctx.fillText("QTY", 760, y);
+  ctx.textAlign = "right";
+  ctx.fillText("RATE", 940, y);
+  ctx.fillText("AMOUNT", W - 104, y);
+  ctx.textAlign = "left";
+
+  y += 18;
+  ctx.strokeStyle = "#d8dfd6";
+  ctx.beginPath();
+  ctx.moveTo(104, y);
+  ctx.lineTo(W - 104, y);
+  ctx.stroke();
+
+  y += 42;
+  const maxItems = Math.min(mergedItems.length, 16);
+  const rowStep = mergedItems.length > 10 ? 50 : 60;
+  for (let i = 0; i < maxItems; i++) {
+    const it = mergedItems[i];
+    const unitRate = it.unit_price || (it.quantity > 0 ? it.total_price / it.quantity : 0);
+
+    ctx.fillStyle = "#6f7b72";
+    ctx.font = "21px sans-serif";
+    ctx.fillText(String(i + 1), 104, y);
+
+    ctx.fillStyle = "#24342a";
+    ctx.font = "bold 22px sans-serif";
+    ctx.fillText(it.name.slice(0, 42), 164, y);
+
+    ctx.textAlign = "center";
+    ctx.fillText(String(it.quantity), 760, y);
+
+    ctx.textAlign = "right";
+    ctx.font = "21px sans-serif";
+    ctx.fillText(fmtMoney(unitRate), 940, y);
+    ctx.font = "bold 21px sans-serif";
+    ctx.fillText(fmtMoney(it.total_price), W - 104, y);
+    ctx.textAlign = "left";
+
+    ctx.strokeStyle = "#f0f2ee";
+    ctx.beginPath();
+    ctx.moveTo(104, y + 18);
+    ctx.lineTo(W - 104, y + 18);
+    ctx.stroke();
+    y += rowStep;
+  }
+
+  if (mergedItems.length > maxItems) {
+    ctx.fillStyle = "#6f7b72";
+    ctx.font = "italic 20px sans-serif";
+    ctx.fillText(`+ ${mergedItems.length - maxItems} more item(s)`, 164, y);
+    y += 38;
+  }
+
+  const totY = Math.max(y + 24, 1260);
+  const xLabel = 700;
+  ctx.font = "22px sans-serif";
+  let curY = totY;
+  const drawRow = (label: string, val: string, bold = false, color = "#24342a") => {
+    ctx.fillStyle = bold ? color : "#59665c";
+    ctx.font = bold ? "bold 26px sans-serif" : "22px sans-serif";
+    ctx.textAlign = "left";
+    ctx.fillText(label, xLabel, curY);
+    ctx.fillStyle = color;
+    ctx.textAlign = "right";
+    ctx.fillText(val, W - 104, curY);
+    curY += bold ? 42 : 36;
+  };
+
+  drawRow("Subtotal", fmtMoney(bill.subtotal));
+  if (bill.discount_amount > 0) drawRow("Discount", `-${fmtMoney(bill.discount_amount)}`);
+  if (bill.service_charge > 0) drawRow("Service Charge", fmtMoney(bill.service_charge));
+  if (bill.tip_amount > 0) drawRow("Tip", fmtMoney(bill.tip_amount));
+  const gstSum = Number(bill.cgst_amount || 0) + Number(bill.sgst_amount || 0) + Number(bill.igst_amount || 0);
+  drawRow("Taxes (GST)", fmtMoney(gstSum));
+
+  ctx.strokeStyle = "#d8dfd6";
+  ctx.beginPath();
+  ctx.moveTo(xLabel, curY - 10);
+  ctx.lineTo(W - 104, curY - 10);
+  ctx.stroke();
+  curY += 20;
+
+  drawRow("Grand Total", fmtMoney(bill.total_amount), true, "#246c4f");
+  if (bill.paid_amount > 0) {
+    drawRow("Paid", fmtMoney(bill.paid_amount), false, "#16A36A");
+    drawRow("Balance Due", fmtMoney(bill.remaining_balance), true, bill.remaining_balance > 0 ? "#B45309" : "#246c4f");
+  }
+
+  ctx.fillStyle = "#f8f9f5";
+  ctx.fillRect(58, H - 140, W - 116, 82);
+  ctx.fillStyle = "#6f7b72";
+  ctx.textAlign = "left";
+  ctx.font = "21px sans-serif";
+  ctx.fillText(`Thank you for dining with ${org.name}!`, 104, H - 90);
+  ctx.textAlign = "right";
+  ctx.fillText(`Powered by Findine POS · ${org.tenant_code}`, W - 104, H - 90);
+
+  const dataUrl = canvas.toDataURL("image/jpeg", 0.94);
+  const b64 = dataUrl.split(",")[1] || "";
+  const binStr = atob(b64);
+  const jpegBytes = new Uint8Array(binStr.length);
+  for (let i = 0; i < binStr.length; i++) jpegBytes[i] = binStr.charCodeAt(i);
+  const pdfBytes = encodeJpegAsPdf(jpegBytes, W, H);
+  const blob = new Blob([pdfBytes.buffer as ArrayBuffer], { type: "application/pdf" });
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement("a");
+  a.href = url;
+  a.download = `Findine-Bill-${bill.bill_number}.pdf`;
   document.body.appendChild(a);
   a.click();
   document.body.removeChild(a);

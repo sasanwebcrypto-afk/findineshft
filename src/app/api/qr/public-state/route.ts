@@ -2,6 +2,8 @@ import { NextRequest, NextResponse } from "next/server";
 import { getTenantStateCached, normalizeTenantCode } from "@/lib/tenantStateStore";
 import { getSupabaseAdmin } from "@/lib/supabase/admin";
 import { safeHttpsUrl } from "@/lib/authStore";
+import { findActiveBillForTable, findActiveSessionForTable } from "@/lib/billingEngine";
+import type { TableBill, TableSession } from "@/types/dineos";
 
 async function resolveTenantCode(
   tenantCodeParam: string,
@@ -30,9 +32,43 @@ async function resolveTenantCode(
   return "";
 }
 
+function sanitizePublicOrder(o: Record<string, unknown>) {
+  return {
+    id: o.id,
+    organization_id: o.organization_id,
+    outlet_id: o.outlet_id,
+    order_number: o.order_number,
+    invoice_number: o.invoice_number,
+    table_session_id: o.table_session_id || null,
+    bill_id: o.bill_id || null,
+    bill_number: o.bill_number || null,
+    submission_number: o.submission_number || 1,
+    source: o.source,
+    order_type: o.order_type,
+    table_id: o.table_id,
+    table_number: o.table_number,
+    status: o.status,
+    items: o.items,
+    subtotal: o.subtotal,
+    discount_amount: o.discount_amount,
+    coupon_code: o.coupon_code,
+    cgst_amount: o.cgst_amount,
+    sgst_amount: o.sgst_amount,
+    igst_amount: o.igst_amount,
+    total_amount: o.total_amount,
+    payment_status: o.payment_status,
+    payment_method: o.payment_method,
+    special_instructions: o.special_instructions,
+    created_at: o.created_at,
+    updated_at: o.updated_at,
+    completed_at: o.completed_at,
+  };
+}
+
 /**
  * Public, PII-stripped state endpoint strictly for QR guest ordering & /review-offer.
- * NEVER returns staff emails/phones, customer directory, suppliers, ingredients, or other guests' orders.
+ * Resolves table, active persistent TableSession, and consolidated TableBill from the backend
+ * so multiple orders and multiple guests at the same table share ONE active bill!
  */
 export async function GET(req: NextRequest) {
   const rawTc = normalizeTenantCode(req.nextUrl.searchParams.get("tenant_code"));
@@ -61,8 +97,12 @@ export async function GET(req: NextRequest) {
   const outlets = Array.isArray(st.outlets) ? (st.outlets as Record<string, unknown>[]) : [];
   const tables = Array.isArray(st.tables) ? (st.tables as Record<string, unknown>[]) : [];
   const matchedTable = qrToken
-    ? tables.find((t) => String(t?.qr_token || "") === qrToken) || null
+    ? tables.find((t) => String(t?.qr_token || "").toLowerCase() === qrToken.toLowerCase()) || null
     : null;
+
+  // When qr_token is passed but matches NO table in this restaurant, mark invalidQr explicitly
+  const invalidQr = Boolean(qrToken && tables.length > 0 && !matchedTable);
+
   const activeOutlet =
     (matchedTable?.outlet_id
       ? outlets.find((o) => String(o?.id || "") === String(matchedTable.outlet_id))
@@ -109,44 +149,30 @@ export async function GET(req: NextRequest) {
         outlet_id: String(matchedTable.outlet_id || publicOutlet?.id || ""),
         table_number: String(matchedTable.table_number || ""),
         capacity: Number(matchedTable.capacity || 4),
-        section: String(matchedTable.section || "Main Floor"),
+        section: String(matchedTable.section || matchedTable.floor_name || "Main Floor"),
         qr_token: String(matchedTable.qr_token || ""),
         status: String(matchedTable.status || "available"),
       }
     : null;
 
-  // Return orders ONLY for the exact order_ids owned by this guest device
+  // Persistent active TableSession & consolidated TableBill (authoritative backend source!)
+  const sessions = Array.isArray(st.tableSessions) ? (st.tableSessions as TableSession[]) : [];
+  const bills = Array.isArray(st.tableBills) ? (st.tableBills as TableBill[]) : [];
+  const activeSession = publicTable ? findActiveSessionForTable(sessions, publicTable.id) || null : null;
+  const activeBill = publicTable ? findActiveBillForTable(bills, sessions, publicTable.id) || null : null;
+
   const allOrders = Array.isArray(st.orders) ? (st.orders as Record<string, unknown>[]) : [];
+  const sessionOrders = activeSession
+    ? allOrders
+        .filter((o) => o?.table_session_id === activeSession.id || (activeBill && o?.bill_id === activeBill.id))
+        .map(sanitizePublicOrder)
+    : [];
+
   const guestOrders =
     requestedOrderIds.size > 0
       ? allOrders
           .filter((o) => o?.id && requestedOrderIds.has(String(o.id)))
-          .map((o) => ({
-            id: o.id,
-            organization_id: o.organization_id,
-            outlet_id: o.outlet_id,
-            order_number: o.order_number,
-            invoice_number: o.invoice_number,
-            source: o.source,
-            order_type: o.order_type,
-            table_id: o.table_id,
-            table_number: o.table_number,
-            status: o.status,
-            items: o.items,
-            subtotal: o.subtotal,
-            discount_amount: o.discount_amount,
-            coupon_code: o.coupon_code,
-            cgst_amount: o.cgst_amount,
-            sgst_amount: o.sgst_amount,
-            igst_amount: o.igst_amount,
-            total_amount: o.total_amount,
-            payment_status: o.payment_status,
-            payment_method: o.payment_method,
-            special_instructions: o.special_instructions,
-            created_at: o.created_at,
-            updated_at: o.updated_at,
-            completed_at: o.completed_at,
-          }))
+          .map(sanitizePublicOrder)
       : [];
 
   const allCoupons = Array.isArray(st.coupons) ? (st.coupons as Record<string, unknown>[]) : [];
@@ -155,10 +181,14 @@ export async function GET(req: NextRequest) {
   return NextResponse.json(
     {
       found: true,
+      invalidQr,
       tenant_code: code,
       org: publicOrg,
       outlet: publicOutlet,
       table: publicTable,
+      activeSession,
+      activeBill,
+      sessionOrders,
       categories: Array.isArray(st.categories) ? st.categories : [],
       menuItems: Array.isArray(st.menuItems) ? st.menuItems : [],
       addons: Array.isArray(st.addons) ? st.addons : [],

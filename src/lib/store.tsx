@@ -7,6 +7,7 @@ import type {
   Customer,
   DiningTable,
   Ingredient,
+  InventoryTransaction,
   KotTicket,
   MenuCategory,
   MenuItem,
@@ -26,8 +27,21 @@ import type {
   Review,
   StaffMember,
   Supplier,
+  TableBill,
+  TableSession,
   TableStatus,
 } from "@/types/dineos";
+import {
+  applyPaymentToBill,
+  canTransitionOrderStatus,
+  computeOrderTotals,
+  deriveBillStatus,
+  isSessionActive,
+  nextKotToOrderStatus,
+  recalculateConsolidatedBill,
+  toPaise,
+} from "@/lib/billingEngine";
+import { appendLiveOrderToState, mutateTableSessionAction, type LooseKot, type LooseOrder } from "@/lib/tenantStateMerge";
 import {
   SEED_ORG,
   SEED_OUTLETS,
@@ -72,6 +86,9 @@ interface DineosState {
   staff: StaffMember[];
   orders: Order[];
   kots: KotTicket[];
+  tableSessions: TableSession[];
+  tableBills: TableBill[];
+  inventoryTransactions: InventoryTransaction[];
   ledger: PlatformFeeEntry[];
   reviews: Review[];
   notificationRecipients: NotificationRecipient[];
@@ -82,6 +99,9 @@ interface DineosState {
     ingredients?: string[];
     staff?: string[];
     orders?: string[];
+    kots?: string[];
+    tables?: string[];
+    notificationRecipients?: string[];
   };
   billingCycleStart?: string;
 }
@@ -124,23 +144,48 @@ function mergeClientAndRemoteState(local: DineosState, remote: DineosState): Din
   const delOrders = Array.from(
     new Set([...(remote.deletedIds?.orders || []), ...(local.deletedIds?.orders || [])])
   ).slice(-500);
+  const delNotifRec = Array.from(
+    new Set([
+      ...(remote.deletedIds?.notificationRecipients || []),
+      ...(local.deletedIds?.notificationRecipients || []),
+    ])
+  ).slice(-300);
+  const delTables = Array.from(
+    new Set([...(remote.deletedIds?.tables || []), ...(local.deletedIds?.tables || [])])
+  ).slice(-300);
+  const delKots = Array.from(
+    new Set([...(remote.deletedIds?.kots || []), ...(local.deletedIds?.kots || [])])
+  ).slice(-500);
   const activeOrgId = remote.org?.id || local.org?.id;
 
   const nextOrders = mergeByIdClient(remote.orders, local.orders, delOrders).filter(
     (o) => !activeOrgId || !o.organization_id || o.organization_id === activeOrgId
   );
+  const nextKots = mergeByIdClient(remote.kots, local.kots, delKots).filter(
+    (k) => !delOrders.includes(k.order_id)
+  );
+  const nextSessions = mergeByIdClient(remote.tableSessions, local.tableSessions);
+  const nextBillsRaw = mergeByIdClient(remote.tableBills, local.tableBills);
+  const nextOutletsList = mergeByIdClient(remote.outlets, local.outlets);
+  const nextBills = nextBillsRaw.map((b) => {
+    const linked = nextOrders.filter(
+      (o) => o.bill_id === b.id || (b.order_ids || []).includes(o.id)
+    );
+    if (linked.length === 0) return b;
+    const outlet = nextOutletsList.find((ol) => ol.id === b.outlet_id) || nextOutletsList[0];
+    return recalculateConsolidatedBill({ bill: b, linkedOrders: linked, outlet });
+  });
 
-  const nextOutlets = mergeByIdClient(remote.outlets, local.outlets);
-  const keepActiveOutlet = nextOutlets.some((o) => o.id === local.activeOutletId)
+  const keepActiveOutlet = nextOutletsList.some((o) => o.id === local.activeOutletId)
     ? local.activeOutletId
-    : nextOutlets.some((o) => o.id === remote.activeOutletId)
+    : nextOutletsList.some((o) => o.id === remote.activeOutletId)
     ? remote.activeOutletId
-    : nextOutlets[0]?.id || local.activeOutletId;
+    : nextOutletsList[0]?.id || local.activeOutletId;
 
   return {
     ...remote,
     org: remote.org?.id ? remote.org : local.org,
-    outlets: nextOutlets.length > 0 ? nextOutlets : local.outlets,
+    outlets: nextOutletsList.length > 0 ? nextOutletsList : local.outlets,
     activeOutletId: keepActiveOutlet,
     categories: mergeByIdClient(remote.categories, local.categories, delCat),
     addons: mergeByIdClient(remote.addons, local.addons),
@@ -151,20 +196,31 @@ function mergeClientAndRemoteState(local: DineosState, remote: DineosState): Din
     purchaseOrders: mergeByIdClient(remote.purchaseOrders, local.purchaseOrders),
     coupons: mergeByIdClient(remote.coupons, local.coupons),
     staff: mergeByIdClient(remote.staff, local.staff, delStaff),
-    tables: mergeByIdClient(remote.tables, local.tables),
+    tables: mergeByIdClient(remote.tables, local.tables, delTables),
     customers: mergeByIdClient(remote.customers, local.customers),
     reviews: mergeByIdClient(remote.reviews, local.reviews),
     notificationRecipients: mergeByIdClient(
       remote.notificationRecipients,
-      local.notificationRecipients
+      local.notificationRecipients,
+      delNotifRec
     ),
     orders: nextOrders,
+    kots: nextKots,
+    tableSessions: nextSessions,
+    tableBills: nextBills,
+    inventoryTransactions: mergeByIdClient(
+      remote.inventoryTransactions,
+      local.inventoryTransactions
+    ),
     deletedIds: {
       categories: delCat,
       menuItems: delMenu,
       ingredients: delIng,
       staff: delStaff,
       orders: delOrders,
+      kots: delKots,
+      tables: delTables,
+      notificationRecipients: delNotifRec,
     },
   };
 }
@@ -183,6 +239,9 @@ interface DineosContextValue extends DineosState {
   branchTables: DiningTable[];
   branchOrders: Order[];
   branchKots: KotTicket[];
+  branchTableSessions: TableSession[];
+  branchTableBills: TableBill[];
+  branchInventoryTransactions: InventoryTransaction[];
   branchLedger: PlatformFeeEntry[];
   setActiveOutletId: (id: string) => void;
   updateOrg: (patch: Partial<Organization>) => void;
@@ -218,6 +277,29 @@ interface DineosContextValue extends DineosState {
   resumeHeldOrder: (orderId: string) => void;
   updateKotStatus: (kotId: string, status: "new" | "preparing" | "ready") => void;
   markAllKotsReady: () => void;
+  incrementKotPrint: (kotId: string) => void;
+  recordBillPayment: (
+    billId: string,
+    opts: {
+      amount: number;
+      method: PaymentMethod;
+      referenceNo?: string;
+      payerLabel?: string;
+      idempotencyKey?: string;
+    }
+  ) => Promise<{ ok: boolean; error?: string; bill?: TableBill | null }>;
+  closeTableSession: (opts: {
+    sessionId?: string;
+    billId?: string;
+    tableId?: string;
+    forceClose?: boolean;
+    nextTableStatus?: "available" | "cleaning";
+  }) => Promise<{ ok: boolean; error?: string }>;
+  transferTableSession: (sessionId: string, toTableId: string) => Promise<{ ok: boolean; error?: string }>;
+  applyBillAdjustment: (
+    billId: string,
+    opts: { type: "discount" | "service_charge" | "tip" | "refund"; amount: number; reason: string }
+  ) => Promise<{ ok: boolean; error?: string; bill?: TableBill | null }>;
   settlePlatformFees: () => void;
   // CRM, Coupons, Staff, Reviews
   addCustomer: (c: Omit<Customer, "id" | "organization_id" | "loyalty_points" | "total_spent" | "visit_count" | "created_at">) => Customer;
@@ -412,6 +494,9 @@ export function createEmptyWorkspaceState(info?: {
     staff: [],
     orders: [],
     kots: [],
+    tableSessions: [],
+    tableBills: [],
+    inventoryTransactions: [],
     ledger: [],
     reviews: [],
     notificationRecipients: [],
@@ -438,6 +523,9 @@ function getInitialState(): DineosState {
     staff: [],
     orders: [],
     kots: [],
+    tableSessions: [],
+    tableBills: [],
+    inventoryTransactions: [],
     ledger: [],
     reviews: [],
     notificationRecipients: [],
@@ -589,11 +677,22 @@ export function DineosProvider({ children }: { children: React.ReactNode }) {
         .then((r) => {
           const et = r.headers.get("etag");
           if (et) remoteEtagRef.current = et;
-          if (r.ok && myVersion > savedVersionRef.current) {
-            savedVersionRef.current = myVersion;
+          if (r.ok) {
+            if (myVersion > savedVersionRef.current) {
+              savedVersionRef.current = myVersion;
+            }
+          } else if (r.status === 401 || r.status === 403) {
+            // Unauthenticated viewer tabs should not keep poll permanently paused
+            savedVersionRef.current = Math.max(savedVersionRef.current, myVersion);
+          } else if (!keepalive && dirtyVersionRef.current >= myVersion) {
+            setTimeout(() => flushSave(false), 2000);
           }
         })
-        .catch(() => {});
+        .catch(() => {
+          if (!keepalive && dirtyVersionRef.current >= myVersion) {
+            setTimeout(() => flushSave(false), 2500);
+          }
+        });
     };
 
     const timer = setTimeout(() => flushSave(false), 120);
@@ -672,8 +771,15 @@ export function DineosProvider({ children }: { children: React.ReactNode }) {
       ch.onmessage = (e) => {
         if (e.data?.type === "SYNC" && e.data?.payload) {
           const synced = e.data.payload as DineosState;
-          lastRemoteStateRef.current = synced;
-          setState(synced);
+          const curCode = stateRef.current.org?.tenant_code;
+          if (!curCode || synced.org?.tenant_code !== curCode) return;
+          const localOutlet = stateRef.current.activeOutletId;
+          const keepOutlet = synced.outlets?.some((o) => o.id === localOutlet)
+            ? localOutlet
+            : synced.activeOutletId;
+          const next = { ...synced, activeOutletId: keepOutlet };
+          lastRemoteStateRef.current = next;
+          setState(next);
         }
       };
     } catch {
@@ -947,11 +1053,14 @@ export function DineosProvider({ children }: { children: React.ReactNode }) {
   const adjustIngredientStock = useCallback((id: string, delta: number) => {
     setState((s) => {
       const now = new Date().toISOString();
+      const targetIng = s.ingredients.find((i) => i.id === id);
+      const prevStock = targetIng?.current_stock || 0;
+      const newStock = Math.max(0, Number((prevStock + delta).toFixed(2)));
       const nextIngredients = s.ingredients.map((i) =>
         i.id === id
           ? {
               ...i,
-              current_stock: Math.max(0, Number((i.current_stock + delta).toFixed(2))),
+              current_stock: newStock,
               updated_at: now,
             }
           : i
@@ -967,9 +1076,28 @@ export function DineosProvider({ children }: { children: React.ReactNode }) {
               now
             )
           : [];
+      const tx: InventoryTransaction | null = targetIng
+        ? {
+            id: `invtx-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+            organization_id: s.org.id,
+            outlet_id: targetIng.outlet_id || s.activeOutletId || s.outlets[0]?.id,
+            ingredient_id: id,
+            ingredient_name: targetIng.name,
+            type: delta >= 0 ? "manual_adjustment" : "wastage",
+            quantity_delta: Number((newStock - prevStock).toFixed(2)),
+            balance_after: newStock,
+            unit: targetIng.unit || "unit",
+            reason: delta >= 0 ? "Manual stock top-up" : "Manual stock adjustment / usage",
+            idempotency_key: `manual_${id}_${Date.now()}`,
+            created_at: now,
+          }
+        : null;
       return {
         ...s,
         ingredients: nextIngredients,
+        inventoryTransactions: tx
+          ? [tx, ...(s.inventoryTransactions || [])].slice(0, 500)
+          : s.inventoryTransactions,
         notifications: [...lowAlerts, ...s.notifications],
       };
     });
@@ -1051,21 +1179,40 @@ export function DineosProvider({ children }: { children: React.ReactNode }) {
     setState((s) => {
       const po = s.purchaseOrders.find((p) => p.id === id);
       if (!po || po.status === "received") return s;
+      const now = new Date().toISOString();
+      const newTxs: InventoryTransaction[] = [];
       const updatedIngredients = s.ingredients.map((ing) => {
         const line = po.items.find((it) => it.ingredient_id === ing.id);
-        return line
-          ? {
-              ...ing,
-              current_stock: Number((ing.current_stock + line.quantity).toFixed(2)),
-              updated_at: new Date().toISOString(),
-            }
-          : ing;
+        if (!line) return ing;
+        const newStock = Number((ing.current_stock + line.quantity).toFixed(2));
+        newTxs.push({
+          id: `invtx-po-${po.id}-${ing.id}`,
+          organization_id: s.org.id,
+          outlet_id: ing.outlet_id || s.activeOutletId || s.outlets[0]?.id,
+          ingredient_id: ing.id,
+          ingredient_name: ing.name,
+          purchase_order_id: po.id,
+          type: "po_receipt",
+          quantity_delta: line.quantity,
+          balance_after: newStock,
+          unit: ing.unit || "unit",
+          reference_id: po.po_number,
+          reason: `Received Purchase Order ${po.po_number}`,
+          idempotency_key: `po_recv_${po.id}_${ing.id}`,
+          created_at: now,
+        });
+        return {
+          ...ing,
+          current_stock: newStock,
+          updated_at: now,
+        };
       });
       return {
         ...s,
         ingredients: updatedIngredients,
+        inventoryTransactions: [...newTxs, ...(s.inventoryTransactions || [])].slice(0, 500),
         purchaseOrders: s.purchaseOrders.map((p) =>
-          p.id === id ? { ...p, status: "received", received_at: new Date().toISOString() } : p
+          p.id === id ? { ...p, status: "received", received_at: now } : p
         ),
       };
     });
@@ -1126,6 +1273,18 @@ export function DineosProvider({ children }: { children: React.ReactNode }) {
 
   const updateTableStatus = useCallback((id: string, status: TableStatus) => {
     setState((s) => {
+      // Never silently mark a table 'available' if it still has an active unpaid bill/session
+      if (status === "available") {
+        const openSession = (s.tableSessions || []).find(
+          (ses) => ses.table_id === id && isSessionActive(ses.status)
+        );
+        if (openSession) {
+          const bill = (s.tableBills || []).find((b) => b.id === openSession.bill_id);
+          if (bill && bill.status !== "closed" && toPaise(bill.remaining_balance) > 0) {
+            return s;
+          }
+        }
+      }
       const next: DineosState = {
         ...s,
         tables: s.tables.map((t) => (t.id === id ? { ...t, status } : t)),
@@ -1166,16 +1325,17 @@ export function DineosProvider({ children }: { children: React.ReactNode }) {
     const invoiceNum = `INV-${new Date().toISOString().slice(0, 10).replace(/-/g, "")}-${
       orderNum.replace(/[^A-Za-z0-9]/g, "")
     }`;
-    const subtotal = input.items.reduce((acc, it) => acc + it.total_price, 0);
-    const discount = Math.min(input.discount_amount || 0, subtotal);
-    const taxable = Math.max(0, subtotal - discount);
-    const cgst = effectiveTaxInclusive
-      ? 0
-      : Number(((taxable * effectiveCgstRate) / 100).toFixed(2));
-    const sgst = effectiveTaxInclusive
-      ? 0
-      : Number(((taxable * effectiveSgstRate) / 100).toFixed(2));
-    const total = Number((taxable + cgst + sgst).toFixed(2));
+
+    const totals = computeOrderTotals({
+      items: input.items.map((it) => ({
+        unit_price: it.unit_price,
+        quantity: it.quantity,
+      })),
+      discountAmount: input.discount_amount || 0,
+      taxInclusive: effectiveTaxInclusive,
+      cgstRate: effectiveCgstRate,
+      sgstRate: effectiveSgstRate,
+    });
     const now = new Date().toISOString();
 
     const createdOrder: Order = {
@@ -1191,17 +1351,18 @@ export function DineosProvider({ children }: { children: React.ReactNode }) {
       customer_id: input.customer_id || null,
       customer_name: input.customer_name || null,
       status: input.is_held ? "new" : "preparing",
-      subtotal,
-      discount_amount: discount,
+      subtotal: totals.subtotal,
+      discount_amount: totals.discount_amount,
       coupon_code: input.coupon_code || null,
-      cgst_amount: cgst,
-      sgst_amount: sgst,
+      cgst_amount: totals.cgst_amount,
+      sgst_amount: totals.sgst_amount,
       igst_amount: 0,
-      total_amount: total,
+      total_amount: totals.total_amount,
       payment_status: input.mark_paid ? "paid" : "unpaid",
       payment_method: input.payment_method || "cash",
       special_instructions: input.special_instructions,
       is_held: Boolean(input.is_held),
+      idempotency_key: `ord_${orderId}`,
       items: input.items.map((it, idx) => ({
         ...it,
         id: `oi-${ts}-${uid}-${idx}`,
@@ -1235,59 +1396,55 @@ export function DineosProvider({ children }: { children: React.ReactNode }) {
             special_instructions: i.special_instructions,
           })),
           status: "new",
+          print_count: 0,
           created_at: now,
         };
 
     setState((s) => {
-      const updatedTables = input.table_id
-        ? s.tables.map((t) =>
-            t.id === input.table_id ? { ...t, status: "occupied" as TableStatus } : t
-          )
-        : s.tables;
-
       const updatedCoupons = input.coupon_code
         ? s.coupons.map((c) =>
             c.code === input.coupon_code ? { ...c, used_count: c.used_count + 1 } : c
           )
         : s.coupons;
 
-      // Immediate idempotent ₹1 per order platform fee on confirmed order
-      const hasItems = input.items.length > 0;
-      const idempKey = `order_fee_${orderId}`;
-      const newLedgerEntry =
-        !input.is_held && hasItems
-          ? {
-              id: `fee-${orderId}`,
-              organization_id: effectiveOrgId || s.org.id,
-              outlet_id: effectiveOutletId,
-              order_id: orderId,
-              order_number: orderNum,
-              fee_amount: 1,
-              status: "charged" as const,
-              idempotency_key: idempKey,
-              billed_at: now,
-            }
-          : null;
+      if (input.is_held) {
+        return {
+          ...s,
+          orders: [createdOrder, ...s.orders],
+          coupons: updatedCoupons,
+          notifications: [
+            {
+              id: `notif-${ts}-${uid}`,
+              title: "Held Order Saved",
+              message: `${orderNum} (${input.table_number || input.order_type}) saved to Hold Bills — ₹${totals.total_amount}`,
+              target_role: "all",
+              type: "info",
+              created_at: now,
+              is_read: false,
+            },
+            ...s.notifications,
+          ],
+        };
+      }
 
+      const appended = appendLiveOrderToState(
+        s as unknown as Record<string, unknown>,
+        createdOrder as unknown as LooseOrder,
+        createdKot as unknown as LooseKot
+      );
+      if (appended.error) return s;
+
+      const ns = appended.nextState as unknown as DineosState;
       return {
         ...s,
-        orders: [createdOrder, ...s.orders],
-        kots: createdKot ? [createdKot, ...s.kots] : s.kots,
-        tables: updatedTables,
+        orders: ns.orders,
+        kots: ns.kots,
+        tables: ns.tables,
+        tableSessions: ns.tableSessions,
+        tableBills: ns.tableBills,
         coupons: updatedCoupons,
-        ledger: newLedgerEntry ? [newLedgerEntry, ...s.ledger] : s.ledger,
-        notifications: [
-          {
-            id: `notif-${ts}-${uid}`,
-            title: `New ${input.source.toUpperCase()} Order`,
-            message: `${orderNum} (${input.table_number || input.order_type}) — ₹${total}`,
-            target_role: "all",
-            type: "info",
-            created_at: now,
-            is_read: false,
-          },
-          ...s.notifications,
-        ],
+        ledger: ns.ledger,
+        notifications: ns.notifications,
       };
     });
 
@@ -1317,12 +1474,13 @@ export function DineosProvider({ children }: { children: React.ReactNode }) {
     setState((s) => {
       const target = s.orders.find((o) => o.id === orderId);
       if (!target) return s;
+      if (!canTransitionOrderStatus(target.status, status)) return s;
 
       const now = new Date().toISOString();
       const transitioningToCompleted =
         status === "completed" && target.status !== "completed";
 
-      // 1. Idempotent ₹1 per order platform fee ledger (remove unpaid fee if cancelled/refunded)
+      // 1. Idempotent ₹1 per order platform fee ledger (waive unpaid fee if cancelled/refunded)
       let nextLedger = s.ledger;
       if (status === "cancelled" || status === "refunded") {
         nextLedger = s.ledger.filter(
@@ -1349,10 +1507,13 @@ export function DineosProvider({ children }: { children: React.ReactNode }) {
         }
       }
 
-      // 2. Inventory auto-deduction on completion
+      // 2. Idempotent inventory auto-deduction on completion & reversal on cancellation/refund
       let nextIngredients = s.ingredients;
+      let nextInvTxs = [...(s.inventoryTransactions || [])];
+      const existingTxKeys = new Set(nextInvTxs.map((t) => t.idempotency_key).filter(Boolean));
+
       if (transitioningToCompleted) {
-        nextIngredients = s.ingredients.map((ing) => {
+        nextIngredients = nextIngredients.map((ing) => {
           let deduct = 0;
           for (const item of target.items) {
             const recipe = s.recipes.find(
@@ -1360,15 +1521,67 @@ export function DineosProvider({ children }: { children: React.ReactNode }) {
             );
             if (recipe) deduct += recipe.quantity_required * item.quantity;
           }
-          return deduct > 0
-            ? {
-                ...ing,
-                current_stock: Math.max(0, Number((ing.current_stock - deduct).toFixed(2))),
-                updated_at: now,
-              }
-            : ing;
+          const txKey = `inv_deduct_${target.id}_${ing.id}`;
+          if (deduct > 0 && !existingTxKeys.has(txKey)) {
+            const nextStock = Math.max(0, Number((ing.current_stock - deduct).toFixed(2)));
+            const actualDelta = Number((nextStock - ing.current_stock).toFixed(2));
+            existingTxKeys.add(txKey);
+            nextInvTxs.unshift({
+              id: `invtx-${target.id}-${ing.id}`,
+              organization_id: s.org.id,
+              outlet_id: target.outlet_id,
+              ingredient_id: ing.id,
+              ingredient_name: ing.name,
+              order_id: target.id,
+              type: "order_deduction",
+              quantity_delta: actualDelta,
+              balance_after: nextStock,
+              unit: ing.unit || "unit",
+              reference_id: target.order_number,
+              reason: `Order ${target.order_number} completed`,
+              idempotency_key: txKey,
+              created_at: now,
+            });
+            return { ...ing, current_stock: nextStock, updated_at: now };
+          }
+          return ing;
         });
+      } else if (status === "cancelled" || status === "refunded") {
+        // Reverse any prior order deductions that haven't already been reversed
+        const priorDeductions = nextInvTxs.filter(
+          (t) =>
+            t.type === "order_deduction" &&
+            (t.order_id === target.id || t.reference_id === target.order_number)
+        );
+        if (priorDeductions.length > 0) {
+          nextIngredients = nextIngredients.map((ing) => {
+            const dTx = priorDeductions.find((t) => t.ingredient_id === ing.id);
+            const revKey = `inv_reverse_${target.id}_${ing.id}`;
+            if (!dTx || existingTxKeys.has(revKey)) return ing;
+            const restoreQty = Math.abs(dTx.quantity_delta);
+            const nextStock = Number((ing.current_stock + restoreQty).toFixed(2));
+            existingTxKeys.add(revKey);
+            nextInvTxs.unshift({
+              id: `invtx-rev-${target.id}-${ing.id}`,
+              organization_id: s.org.id,
+              outlet_id: target.outlet_id,
+              ingredient_id: ing.id,
+              ingredient_name: ing.name,
+              order_id: target.id,
+              type: "cancellation_reversal",
+              quantity_delta: restoreQty,
+              balance_after: nextStock,
+              unit: ing.unit || "unit",
+              reference_id: target.order_number,
+              reason: `Order ${target.order_number} ${status} stock reversal`,
+              idempotency_key: revKey,
+              created_at: now,
+            });
+            return { ...ing, current_stock: nextStock, updated_at: now };
+          });
+        }
       }
+      nextInvTxs = nextInvTxs.slice(0, 500);
 
       // 3. Loyalty points earn on completion
       let nextCustomers = s.customers;
@@ -1386,12 +1599,78 @@ export function DineosProvider({ children }: { children: React.ReactNode }) {
         );
       }
 
-      // 4. Free table if completed/cancelled
+      const nextOrders = s.orders.map((o) =>
+        o.id === orderId
+          ? {
+              ...o,
+              status,
+              completed_at: transitioningToCompleted ? now : o.completed_at,
+              updated_at: now,
+            }
+          : o
+      );
+
+      // Recompute any consolidated TableBill attached to this order
+      let nextBills = s.tableBills || [];
+      let nextSessions = s.tableSessions || [];
+      if (target.bill_id) {
+        const targetOutlet = s.outlets.find((ol) => ol.id === target.outlet_id) || s.outlets[0];
+        nextBills = nextBills.map((b) => {
+          if (b.id !== target.bill_id) return b;
+          const linked = nextOrders.filter((o) => o.bill_id === b.id);
+          return recalculateConsolidatedBill({ bill: b, linkedOrders: linked, outlet: targetOutlet });
+        });
+        const updatedBill = nextBills.find((b) => b.id === target.bill_id);
+        if (updatedBill) {
+          nextSessions = nextSessions.map((ses) =>
+            ses.id === target.table_session_id || ses.bill_id === updatedBill.id
+              ? {
+                  ...ses,
+                  status: deriveBillStatus({
+                    totalAmount: updatedBill.total_amount,
+                    paidAmount: updatedBill.paid_amount,
+                    currentStatus: updatedBill.status,
+                    closedAt: updatedBill.closed_at,
+                  }),
+                  updated_at: now,
+                }
+              : ses
+          );
+        }
+      }
+
+      // 4. Only free table if completed/cancelled AND no unpaid/open session or active orders remain on it
       let nextTables = s.tables;
       if ((status === "completed" || status === "cancelled") && target.table_id) {
-        nextTables = s.tables.map((t) =>
-          t.id === target.table_id ? { ...t, status: "available" } : t
+        const activeSess = target.table_session_id
+          ? nextSessions.find((ses) => ses.id === target.table_session_id)
+          : nextSessions.find((ses) => ses.table_id === target.table_id && isSessionActive(ses.status));
+        const activeBill = activeSess ? nextBills.find((b) => b.id === activeSess.bill_id) : null;
+        const hasOtherOpenOrders = nextOrders.some(
+          (o) =>
+            o.id !== orderId &&
+            !o.is_held &&
+            o.table_id === target.table_id &&
+            o.status !== "completed" &&
+            o.status !== "cancelled" &&
+            o.status !== "refunded"
         );
+        const billStillOpenUnpaid =
+          activeBill && activeBill.status !== "closed" && toPaise(activeBill.remaining_balance) > 0;
+
+        if (!hasOtherOpenOrders && !billStillOpenUnpaid) {
+          nextTables = s.tables.map((t) =>
+            t.id === target.table_id ? { ...t, status: "available" } : t
+          );
+          if (activeSess && toPaise(activeBill?.remaining_balance ?? 0) === 0 && activeBill?.submission_count === 0) {
+            nextSessions = nextSessions.map((ses) =>
+              ses.id === activeSess.id ? { ...ses, status: "closed", closed_at: now, updated_at: now } : ses
+            );
+            nextBills = nextBills.map((b) =>
+              b.id === activeSess.bill_id ? { ...b, status: "closed", closed_at: now, updated_at: now } : b
+            );
+          }
+        }
       }
 
       // 5. Role-based SMS & In-App Notifications
@@ -1440,7 +1719,7 @@ export function DineosProvider({ children }: { children: React.ReactNode }) {
       }
 
       const nextKots =
-        status === "completed" || status === "cancelled" || status === "refunded"
+        status === "completed" || status === "cancelled" || status === "refunded" || status === "served"
           ? s.kots.map((k) =>
               k.order_id === orderId ? { ...k, status: "ready" as const } : k
             )
@@ -1449,18 +1728,12 @@ export function DineosProvider({ children }: { children: React.ReactNode }) {
       return {
         ...s,
         kots: nextKots,
-        orders: s.orders.map((o) =>
-          o.id === orderId
-            ? {
-                ...o,
-                status,
-                completed_at: transitioningToCompleted ? now : o.completed_at,
-                updated_at: now,
-              }
-            : o
-        ),
+        orders: nextOrders,
+        tableBills: nextBills,
+        tableSessions: nextSessions,
         ledger: nextLedger,
         ingredients: nextIngredients,
+        inventoryTransactions: nextInvTxs,
         customers: nextCustomers,
         tables: nextTables,
         notifications: [...newAlerts, ...s.notifications],
@@ -1469,14 +1742,42 @@ export function DineosProvider({ children }: { children: React.ReactNode }) {
   }, []);
 
   const markOrderPaid = useCallback((orderId: string, method: PaymentMethod) => {
-    setState((s) => ({
-      ...s,
-      orders: s.orders.map((o) =>
-        o.id === orderId
-          ? { ...o, payment_status: "paid", payment_method: method, updated_at: new Date().toISOString() }
-          : o
-      ),
-    }));
+    setState((s) => {
+      const target = s.orders.find((o) => o.id === orderId);
+      const now = new Date().toISOString();
+      let nextBills = s.tableBills || [];
+      let nextSessions = s.tableSessions || [];
+      if (target?.bill_id) {
+        const targetBill = nextBills.find((b) => b.id === target.bill_id);
+        if (targetBill && targetBill.remaining_balance > 0) {
+          const payRes = applyPaymentToBill({
+            bill: targetBill,
+            amount: Math.min(target.total_amount, targetBill.remaining_balance),
+            method,
+            payerLabel: `Order ${target.order_number}`,
+            idempotencyKey: `ordpay_${orderId}`,
+          });
+          if (payRes.ok) {
+            nextBills = nextBills.map((b) => (b.id === payRes.bill.id ? payRes.bill : b));
+            nextSessions = nextSessions.map((ses) =>
+              ses.bill_id === payRes.bill.id
+                ? { ...ses, status: payRes.bill.status, updated_at: now }
+                : ses
+            );
+          }
+        }
+      }
+      return {
+        ...s,
+        orders: s.orders.map((o) =>
+          o.id === orderId
+            ? { ...o, payment_status: "paid", payment_method: method, updated_at: now }
+            : o
+        ),
+        tableBills: nextBills,
+        tableSessions: nextSessions,
+      };
+    });
   }, []);
 
   const updateOrder = useCallback((orderId: string, patch: Partial<Order>) => {
@@ -1491,6 +1792,7 @@ export function DineosProvider({ children }: { children: React.ReactNode }) {
         updated_at: now,
       };
 
+      const nextOrders = s.orders.map((o) => (o.id === orderId ? updated : o));
       const nextKots = s.kots.map((k) => {
         if (k.order_id !== orderId) return k;
         return {
@@ -1505,21 +1807,66 @@ export function DineosProvider({ children }: { children: React.ReactNode }) {
         };
       });
 
+      let nextBills = s.tableBills || [];
+      let nextSessions = s.tableSessions || [];
+      if (updated.bill_id) {
+        const outlet = s.outlets.find((ol) => ol.id === updated.outlet_id) || s.outlets[0];
+        nextBills = nextBills.map((b) => {
+          if (b.id !== updated.bill_id) return b;
+          const linked = nextOrders.filter((o) => o.bill_id === b.id);
+          return recalculateConsolidatedBill({ bill: b, linkedOrders: linked, outlet });
+        });
+        const recomputed = nextBills.find((b) => b.id === updated.bill_id);
+        if (recomputed) {
+          nextSessions = nextSessions.map((ses) =>
+            ses.bill_id === recomputed.id
+              ? {
+                  ...ses,
+                  status: deriveBillStatus({
+                    totalAmount: recomputed.total_amount,
+                    paidAmount: recomputed.paid_amount,
+                    currentStatus: recomputed.status,
+                    closedAt: recomputed.closed_at,
+                  }),
+                  updated_at: now,
+                }
+              : ses
+          );
+        }
+      }
+
       return {
         ...s,
-        orders: s.orders.map((o) => (o.id === orderId ? updated : o)),
+        orders: nextOrders,
         kots: nextKots,
+        tableBills: nextBills,
+        tableSessions: nextSessions,
       };
     });
   }, []);
 
   const deleteOrder = useCallback((orderId: string) => {
     setState((s) => {
+      const target = s.orders.find((o) => o.id === orderId);
+      const nextOrders = s.orders.filter((o) => o.id !== orderId);
+      let nextBills = s.tableBills || [];
+      if (target?.bill_id) {
+        const outlet = s.outlets.find((ol) => ol.id === target.outlet_id) || s.outlets[0];
+        nextBills = nextBills.map((b) => {
+          if (b.id !== target.bill_id) return b;
+          return recalculateConsolidatedBill({
+            bill: b,
+            linkedOrders: nextOrders.filter((o) => o.bill_id === b.id),
+            outlet,
+          });
+        });
+      }
       const next: DineosState = {
         ...s,
-        orders: s.orders.filter((o) => o.id !== orderId),
+        orders: nextOrders,
         kots: s.kots.filter((k) => k.order_id !== orderId),
         ledger: s.ledger.filter((l) => l.order_id !== orderId),
+        tableBills: nextBills,
         deletedIds: {
           ...s.deletedIds,
           orders: Array.from(new Set([...(s.deletedIds?.orders || []), orderId])).slice(-500),
@@ -1531,36 +1878,69 @@ export function DineosProvider({ children }: { children: React.ReactNode }) {
   }, [persistTenantStateNow]);
 
   const resumeHeldOrder = useCallback((orderId: string) => {
+    const snap = stateRef.current;
+    const target = snap.orders.find((o) => o.id === orderId && o.is_held);
+    if (!target) return;
+    const now = new Date().toISOString();
+    const resumedOrder: Order = { ...target, is_held: false, status: "preparing", updated_at: now };
+    const maxKotNum = snap.kots.reduce((max, k) => {
+      const m = String(k.kot_number || "").match(/(\d+)$/);
+      if (!m) return max;
+      const n = Number(m[1]);
+      return Number.isFinite(n) && n < 100000 ? Math.max(max, n) : max;
+    }, 0);
+    const createdKot: KotTicket = {
+      id: `kot-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+      organization_id: snap.org.id,
+      outlet_id: resumedOrder.outlet_id,
+      order_id: resumedOrder.id,
+      order_number: resumedOrder.order_number,
+      table_number: resumedOrder.table_number || null,
+      kot_number: `KOT-${String(maxKotNum + 1).padStart(3, "0")}`,
+      station: "Main Kitchen",
+      items: resumedOrder.items.map((i) => ({
+        name: i.name,
+        quantity: i.quantity,
+        variant_name: i.variant_name,
+        special_instructions: i.special_instructions,
+      })),
+      status: "new",
+      print_count: 0,
+      created_at: now,
+    };
+
     setState((s) => {
-      const target = s.orders.find((o) => o.id === orderId);
-      const idempKey = `order_fee_${orderId}`;
-      const alreadyCharged = s.ledger.some((l) => l.idempotency_key === idempKey);
-      const now = new Date().toISOString();
-      const addedLedger =
-        target && !alreadyCharged
-          ? [
-              {
-                id: `fee-${Date.now()}`,
-                organization_id: s.org.id,
-                outlet_id: target.outlet_id,
-                order_id: target.id,
-                order_number: target.order_number,
-                fee_amount: 1,
-                status: "charged" as const,
-                idempotency_key: idempKey,
-                billed_at: now,
-              },
-              ...s.ledger,
-            ]
-          : s.ledger;
+      const withoutHeld: DineosState = { ...s, orders: s.orders.filter((o) => o.id !== orderId) };
+      const appended = appendLiveOrderToState(
+        withoutHeld as unknown as Record<string, unknown>,
+        resumedOrder as unknown as LooseOrder,
+        createdKot as unknown as LooseKot
+      );
+      if (appended.error) return s;
+      const ns = appended.nextState as unknown as DineosState;
       return {
         ...s,
-        orders: s.orders.map((o) =>
-          o.id === orderId ? { ...o, is_held: false, status: "preparing", updated_at: now } : o
-        ),
-        ledger: addedLedger,
+        orders: ns.orders,
+        kots: ns.kots,
+        tables: ns.tables,
+        tableSessions: ns.tableSessions,
+        tableBills: ns.tableBills,
+        ledger: ns.ledger,
+        notifications: ns.notifications,
       };
     });
+
+    if (snap.org?.tenant_code && snap.org.tenant_code !== "FN-000000" && typeof window !== "undefined") {
+      fetch("/api/orders/live", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          tenant_code: snap.org.tenant_code,
+          order: resumedOrder,
+          kot: createdKot,
+        }),
+      }).catch(() => {});
+    }
   }, []);
 
   const updateKotStatus = useCallback((kotId: string, status: "new" | "preparing" | "ready") => {
@@ -1614,24 +1994,10 @@ export function DineosProvider({ children }: { children: React.ReactNode }) {
       const nextOrders = kot
         ? s.orders.map((o) => {
             if (o.id !== kot.order_id) return o;
-            // Never revert completed/cancelled/refunded orders back to "ready"
-            if (
-              o.status === "completed" ||
-              o.status === "cancelled" ||
-              o.status === "refunded"
-            ) {
-              return o;
-            }
-            return {
-              ...o,
-              status:
-                status === "ready"
-                  ? ("ready" as OrderStatus)
-                  : status === "preparing" && o.status === "new"
-                  ? ("preparing" as OrderStatus)
-                  : o.status,
-              updated_at: now,
-            };
+            const nextStatus = nextKotToOrderStatus(o.status, status);
+            return nextStatus !== o.status
+              ? { ...o, status: nextStatus, updated_at: now }
+              : o;
           })
         : s.orders;
 
@@ -1734,6 +2100,218 @@ export function DineosProvider({ children }: { children: React.ReactNode }) {
       dispatchSmsApi(job.phone, job.msg, "waiter", job.email, snap.org.name);
     }
   }, [persistTenantStateNow]);
+
+  const incrementKotPrint = useCallback((kotId: string) => {
+    setState((s) => {
+      const now = new Date().toISOString();
+      const next: DineosState = {
+        ...s,
+        kots: s.kots.map((k) =>
+          k.id === kotId
+            ? { ...k, print_count: (k.print_count || 0) + 1, last_printed_at: now }
+            : k
+        ),
+      };
+      persistTenantStateNow(next);
+      return next;
+    });
+  }, [persistTenantStateNow]);
+
+  const callPosSessionApi = useCallback(
+    async (payload: Record<string, unknown>) => {
+      const code = stateRef.current.org?.tenant_code;
+      if (!code || code === "FN-000000" || typeof window === "undefined") return null;
+      const res = await fetch("/api/pos/table-session", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ tenant_code: code, ...payload }),
+      });
+      const data = await res.json().catch(() => null);
+      if (!res.ok) {
+        return { ok: false as const, error: data?.error || `HTTP ${res.status}` };
+      }
+      return data as { ok: true; session?: TableSession | null; bill?: TableBill | null; duplicate?: boolean };
+    },
+    []
+  );
+
+  const recordBillPayment = useCallback(
+    async (
+      billId: string,
+      opts: {
+        amount: number;
+        method: PaymentMethod;
+        referenceNo?: string;
+        payerLabel?: string;
+        idempotencyKey?: string;
+      }
+    ) => {
+      const idempKey = opts.idempotencyKey || `pay_${billId}_${Date.now()}`;
+      const localRes = mutateTableSessionAction(
+        stateRef.current as unknown as Record<string, unknown>,
+        {
+          type: "record_payment",
+          bill_id: billId,
+          amount: opts.amount,
+          method: opts.method,
+          reference_no: opts.referenceNo,
+          payer_label: opts.payerLabel,
+          idempotency_key: idempKey,
+        }
+      );
+      if (!localRes.ok) return { ok: false, error: localRes.error };
+
+      setState((s) => {
+        const res = mutateTableSessionAction(s as unknown as Record<string, unknown>, {
+          type: "record_payment",
+          bill_id: billId,
+          amount: opts.amount,
+          method: opts.method,
+          reference_no: opts.referenceNo,
+          payer_label: opts.payerLabel,
+          idempotency_key: idempKey,
+        });
+        if (!res.ok) return s;
+        return { ...s, ...(res.nextState as Partial<DineosState>) };
+      });
+
+      const remoteRes = await callPosSessionApi({
+        type: "record_payment",
+        bill_id: billId,
+        amount: opts.amount,
+        method: opts.method,
+        reference_no: opts.referenceNo,
+        payer_label: opts.payerLabel,
+        idempotency_key: idempKey,
+      });
+      if (remoteRes && !remoteRes.ok) return { ok: false, error: remoteRes.error };
+      return { ok: true, bill: remoteRes?.bill || localRes.bill };
+    },
+    [callPosSessionApi]
+  );
+
+  const closeTableSession = useCallback(
+    async (opts: {
+      sessionId?: string;
+      billId?: string;
+      tableId?: string;
+      forceClose?: boolean;
+      nextTableStatus?: "available" | "cleaning";
+    }) => {
+      const localRes = mutateTableSessionAction(
+        stateRef.current as unknown as Record<string, unknown>,
+        {
+          type: "close_session",
+          session_id: opts.sessionId,
+          bill_id: opts.billId,
+          table_id: opts.tableId,
+          force_close: opts.forceClose,
+          next_table_status: opts.nextTableStatus,
+        }
+      );
+      if (!localRes.ok) return { ok: false, error: localRes.error };
+
+      setState((s) => {
+        const res = mutateTableSessionAction(s as unknown as Record<string, unknown>, {
+          type: "close_session",
+          session_id: opts.sessionId,
+          bill_id: opts.billId,
+          table_id: opts.tableId,
+          force_close: opts.forceClose,
+          next_table_status: opts.nextTableStatus,
+        });
+        if (!res.ok) return s;
+        return { ...s, ...(res.nextState as Partial<DineosState>) };
+      });
+
+      const remoteRes = await callPosSessionApi({
+        type: "close_session",
+        session_id: opts.sessionId,
+        bill_id: opts.billId,
+        table_id: opts.tableId,
+        force_close: opts.forceClose,
+        next_table_status: opts.nextTableStatus,
+      });
+      if (remoteRes && !remoteRes.ok) return { ok: false, error: remoteRes.error };
+      return { ok: true };
+    },
+    [callPosSessionApi]
+  );
+
+  const transferTableSession = useCallback(
+    async (sessionId: string, toTableId: string) => {
+      const localRes = mutateTableSessionAction(
+        stateRef.current as unknown as Record<string, unknown>,
+        {
+          type: "transfer_table",
+          session_id: sessionId,
+          to_table_id: toTableId,
+        }
+      );
+      if (!localRes.ok) return { ok: false, error: localRes.error };
+
+      setState((s) => {
+        const res = mutateTableSessionAction(s as unknown as Record<string, unknown>, {
+          type: "transfer_table",
+          session_id: sessionId,
+          to_table_id: toTableId,
+        });
+        if (!res.ok) return s;
+        return { ...s, ...(res.nextState as Partial<DineosState>) };
+      });
+
+      const remoteRes = await callPosSessionApi({
+        type: "transfer_table",
+        session_id: sessionId,
+        to_table_id: toTableId,
+      });
+      if (remoteRes && !remoteRes.ok) return { ok: false, error: remoteRes.error };
+      return { ok: true };
+    },
+    [callPosSessionApi]
+  );
+
+  const applyBillAdjustment = useCallback(
+    async (
+      billId: string,
+      opts: { type: "discount" | "service_charge" | "tip" | "refund"; amount: number; reason: string }
+    ) => {
+      const localRes = mutateTableSessionAction(
+        stateRef.current as unknown as Record<string, unknown>,
+        {
+          type: "apply_adjustment",
+          bill_id: billId,
+          adjustment_type: opts.type,
+          amount: opts.amount,
+          reason: opts.reason,
+        }
+      );
+      if (!localRes.ok) return { ok: false, error: localRes.error };
+
+      setState((s) => {
+        const res = mutateTableSessionAction(s as unknown as Record<string, unknown>, {
+          type: "apply_adjustment",
+          bill_id: billId,
+          adjustment_type: opts.type,
+          amount: opts.amount,
+          reason: opts.reason,
+        });
+        if (!res.ok) return s;
+        return { ...s, ...(res.nextState as Partial<DineosState>) };
+      });
+
+      const remoteRes = await callPosSessionApi({
+        type: "apply_adjustment",
+        bill_id: billId,
+        adjustment_type: opts.type,
+        amount: opts.amount,
+        reason: opts.reason,
+      });
+      if (remoteRes && !remoteRes.ok) return { ok: false, error: remoteRes.error };
+      return { ok: true, bill: remoteRes?.bill || localRes.bill };
+    },
+    [callPosSessionApi]
+  );
 
   const settlePlatformFees = useCallback(() => {
     const now = new Date().toISOString();
@@ -1846,6 +2424,12 @@ export function DineosProvider({ children }: { children: React.ReactNode }) {
     setState((s) => ({
       ...s,
       notificationRecipients: s.notificationRecipients.filter((r) => r.id !== id),
+      deletedIds: {
+        ...s.deletedIds,
+        notificationRecipients: Array.from(
+          new Set([...(s.deletedIds?.notificationRecipients || []), id])
+        ).slice(-300),
+      },
     }));
   }, []);
 
@@ -2098,6 +2682,30 @@ export function DineosProvider({ children }: { children: React.ReactNode }) {
     [state.ledger, activeOutlet.id, isPrimaryBranch]
   );
 
+  const branchTableSessions = useMemo(
+    () =>
+      (state.tableSessions || []).filter((ts) =>
+        ts.outlet_id ? ts.outlet_id === activeOutlet.id : isPrimaryBranch
+      ),
+    [state.tableSessions, activeOutlet.id, isPrimaryBranch]
+  );
+
+  const branchTableBills = useMemo(
+    () =>
+      (state.tableBills || []).filter((tb) =>
+        tb.outlet_id ? tb.outlet_id === activeOutlet.id : isPrimaryBranch
+      ),
+    [state.tableBills, activeOutlet.id, isPrimaryBranch]
+  );
+
+  const branchInventoryTransactions = useMemo(
+    () =>
+      (state.inventoryTransactions || []).filter((tx) =>
+        tx.outlet_id ? tx.outlet_id === activeOutlet.id : isPrimaryBranch
+      ),
+    [state.inventoryTransactions, activeOutlet.id, isPrimaryBranch]
+  );
+
   const contextValue = useMemo<DineosContextValue>(
     () => ({
       ...state,
@@ -2113,6 +2721,9 @@ export function DineosProvider({ children }: { children: React.ReactNode }) {
       branchTables,
       branchOrders,
       branchKots,
+      branchTableSessions,
+      branchTableBills,
+      branchInventoryTransactions,
       branchLedger,
       setActiveOutletId,
       updateOrg,
@@ -2144,6 +2755,11 @@ export function DineosProvider({ children }: { children: React.ReactNode }) {
       resumeHeldOrder,
       updateKotStatus,
       markAllKotsReady,
+      incrementKotPrint,
+      recordBillPayment,
+      closeTableSession,
+      transferTableSession,
+      applyBillAdjustment,
       settlePlatformFees,
       addCustomer,
       addCoupon,
@@ -2174,6 +2790,9 @@ export function DineosProvider({ children }: { children: React.ReactNode }) {
       branchTables,
       branchOrders,
       branchKots,
+      branchTableSessions,
+      branchTableBills,
+      branchInventoryTransactions,
       branchLedger,
       setActiveOutletId,
       updateOrg,
@@ -2205,6 +2824,11 @@ export function DineosProvider({ children }: { children: React.ReactNode }) {
       resumeHeldOrder,
       updateKotStatus,
       markAllKotsReady,
+      incrementKotPrint,
+      recordBillPayment,
+      closeTableSession,
+      transferTableSession,
+      applyBillAdjustment,
       settlePlatformFees,
       addCustomer,
       addCoupon,

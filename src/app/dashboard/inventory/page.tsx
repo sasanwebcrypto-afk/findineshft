@@ -17,6 +17,7 @@ import type { Ingredient } from "@/types/dineos";
 export default function InventoryPage() {
   const {
     branchIngredients,
+    branchInventoryTransactions: invTransactions,
     recipes,
     addIngredient,
     updateIngredient,
@@ -332,6 +333,61 @@ export default function InventoryPage() {
             </tbody>
           </table>
         </div>
+      </div>
+
+      {/* Stock Movement Audit Trail */}
+      <div className="dineos-panel space-y-3">
+        <div className="flex items-center justify-between">
+          <div className="panel-kicker">
+            STOCK MOVEMENT &amp; AUDIT LEDGER ({invTransactions.length})
+          </div>
+          <span className="text-[11px] text-[#6f7b72]">
+            Automatic recipe deductions, cancellation reversals &amp; purchase receipts
+          </span>
+        </div>
+        {invTransactions.length === 0 ? (
+          <div className="p-6 text-center text-xs text-[#8a948c]">
+            No stock movements logged yet. Complete an order with linked recipes, receive a PO, or adjust stock above.
+          </div>
+        ) : (
+          <div className="overflow-x-auto">
+            <table className="dineos-table">
+              <thead>
+                <tr>
+                  <th>Material</th>
+                  <th>Event</th>
+                  <th>Reference / Reason</th>
+                  <th>Change</th>
+                  <th>Balance</th>
+                </tr>
+              </thead>
+              <tbody>
+                {invTransactions.slice(0, 25).map((tx) => (
+                  <tr key={tx.id}>
+                    <td className="font-semibold text-[#24342a]">{tx.ingredient_name}</td>
+                    <td>
+                      <span className="px-2 py-0.5 rounded bg-[#f5f6f2] border border-[#e9ede7] text-[10px] font-bold uppercase text-[#59665c]">
+                        {tx.type.replace(/_/g, " ")}
+                      </span>
+                    </td>
+                    <td className="text-xs text-[#6f7b72]">
+                      {tx.reference_id ? `${tx.reference_id} • ` : ""}
+                      {tx.reason || "-"}
+                    </td>
+                    <td
+                      className={`font-bold tabular-nums ${
+                        tx.quantity_delta >= 0 ? "text-[#2c7957]" : "text-red-600"
+                      }`}
+                    >
+                      {tx.quantity_delta >= 0 ? `+${tx.quantity_delta}` : tx.quantity_delta}
+                    </td>
+                    <td className="tabular-nums text-[#24342a]">{tx.balance_after}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        )}
       </div>
 
       {/* Edit Raw Material Modal */}

@@ -30,6 +30,7 @@ import type {
   Organization,
   Outlet,
   PaymentMethod,
+  TableBill,
 } from "@/types/dineos";
 import type { QrCartItem, QrCustomerProfile, QrScreen } from "./QrTypes";
 
@@ -913,14 +914,18 @@ export function PaymentScreen({
 
 export function ConfirmationScreen({
   order,
+  bill,
   restaurantName,
   onDownloadBill,
+  onViewBill,
   onTrack,
   onBackHome,
 }: {
   order: Order;
+  bill?: TableBill | null;
   restaurantName: string;
   onDownloadBill?: () => void;
+  onViewBill?: () => void;
   onTrack: () => void;
   onBackHome: () => void;
 }) {
@@ -1004,8 +1009,19 @@ export function ConfirmationScreen({
       <div className="rounded-2xl bg-white border border-[#EAE7DE] p-4 space-y-2 text-xs text-left">
         <div className="flex justify-between">
           <span className="text-[#27332B]/60">Order Number</span>
-          <strong className="text-[#214A35]">{order.order_number}</strong>
+          <strong className="text-[#214A35]">
+            {order.order_number}
+            {order.submission_number && order.submission_number > 1 ? ` (Round #${order.submission_number})` : ""}
+          </strong>
         </div>
+        {bill && (
+          <div className="flex justify-between">
+            <span className="text-[#27332B]/60">Active Table Bill</span>
+            <strong className="text-[#214A35]">
+              {bill.bill_number} ({bill.submission_count} round{bill.submission_count === 1 ? "" : "s"})
+            </strong>
+          </div>
+        )}
         <div className="flex justify-between">
           <span className="text-[#27332B]/60">Type</span>
           <strong>
@@ -1015,13 +1031,21 @@ export function ConfirmationScreen({
           </strong>
         </div>
         <div className="flex justify-between">
-          <span className="text-[#27332B]/60">Estimated Prep</span>
-          <strong>12–15 mins</strong>
+          <span className="text-[#27332B]/60">This Order</span>
+          <strong>{formatINR(order.total_amount)}</strong>
         </div>
-        <div className="flex justify-between pt-2 border-t border-[#EAE7DE]">
-          <span className="text-[#27332B]/60">Total Bill</span>
-          <strong className="text-[#214A35]">{formatINR(order.total_amount)}</strong>
-        </div>
+        {bill && (
+          <div className="flex justify-between pt-2 border-t border-[#EAE7DE]">
+            <span className="text-[#27332B]/60">Running Table Total</span>
+            <strong className="text-[#214A35]">{formatINR(bill.total_amount)}</strong>
+          </div>
+        )}
+        {!bill && (
+          <div className="flex justify-between pt-2 border-t border-[#EAE7DE]">
+            <span className="text-[#27332B]/60">Total Bill</span>
+            <strong className="text-[#214A35]">{formatINR(order.total_amount)}</strong>
+          </div>
+        )}
       </div>
 
       <div className="space-y-2.5">
@@ -1031,6 +1055,14 @@ export function ConfirmationScreen({
         >
           Track Live Order Status
         </button>
+        {onViewBill && bill && (
+          <button
+            onClick={onViewBill}
+            className="w-full py-3 rounded-2xl bg-white border border-[#214A35]/30 text-[#214A35] text-xs font-bold"
+          >
+            View Consolidated Table Bill ({formatINR(bill.total_amount)})
+          </button>
+        )}
         {onDownloadBill && (
           <button
             onClick={onDownloadBill}
@@ -1043,7 +1075,7 @@ export function ConfirmationScreen({
           onClick={onBackHome}
           className="w-full py-3 rounded-2xl bg-white border border-[#EAE7DE] text-xs font-bold"
         >
-          Back to Menu
+          Order More Items
         </button>
       </div>
     </div>

@@ -1,19 +1,47 @@
 "use client";
 
 import React, { useState, useSyncExternalStore } from "react";
-import { Check, Download, Plus, Printer, Users } from "lucide-react";
+import { ArrowRightLeft, Check, Download, Plus, Printer, Users, Wallet, X } from "lucide-react";
 import { QRCodeCanvas, QRCodeSVG } from "qrcode.react";
 import { useDineos } from "@/lib/store";
-import type { DiningTable, TableStatus } from "@/types/dineos";
+import { formatINR } from "@/lib/utils";
+import { findActiveBillForTable, findActiveSessionForTable, toPaise } from "@/lib/billingEngine";
+import { downloadConsolidatedBill } from "@/lib/invoice";
+import type { DiningTable, PaymentMethod, TableBill, TableSession, TableStatus } from "@/types/dineos";
 
 const emptySubscribe = () => () => {};
 
 export default function TablesPage() {
-  const { org, branchTables: tables, addTable, updateTableStatus } = useDineos();
+  const {
+    org,
+    activeOutlet,
+    branchTables: tables,
+    branchOrders: orders,
+    branchTableSessions: tableSessions,
+    branchTableBills: tableBills,
+    addTable,
+    updateTableStatus,
+    recordBillPayment,
+    closeTableSession,
+    transferTableSession,
+  } = useDineos();
   const [tableNum, setTableNum] = useState("");
   const [floorName, setFloorName] = useState("Main Floor");
   const [capacity, setCapacity] = useState("4");
   const [downloadedId, setDownloadedId] = useState<string | null>(null);
+  const [settleModal, setSettleModal] = useState<{
+    table: DiningTable;
+    session: TableSession;
+    bill: TableBill;
+  } | null>(null);
+  const [payAmount, setPayAmount] = useState("");
+  const [payMethod, setPayMethod] = useState<PaymentMethod>("upi");
+  const [transferTarget, setTransferTarget] = useState<{
+    table: DiningTable;
+    session: TableSession;
+  } | null>(null);
+  const [transferToId, setTransferToId] = useState("");
+  const [actionMsg, setActionMsg] = useState("");
   const origin = useSyncExternalStore(
     emptySubscribe,
     () => window.location.origin,
@@ -150,6 +178,8 @@ export default function TablesPage() {
         {tables.map((t) => {
           const qrUrl = `${origin}/qr/${t.qr_token}`;
           const isSaved = downloadedId === t.id;
+          const activeSes = findActiveSessionForTable(tableSessions, t.id);
+          const activeBill = findActiveBillForTable(tableBills, tableSessions, t.id);
           return (
             <div
               key={t.id}
@@ -168,7 +198,21 @@ export default function TablesPage() {
                 </div>
                 <select
                   value={t.status}
-                  onChange={(e) => updateTableStatus(t.id, e.target.value as TableStatus)}
+                  onChange={(e) => {
+                    const nextStatus = e.target.value as TableStatus;
+                    if (
+                      nextStatus === "available" &&
+                      activeSes &&
+                      activeBill &&
+                      toPaise(activeBill.remaining_balance) > 0
+                    ) {
+                      setSettleModal({ table: t, session: activeSes, bill: activeBill });
+                      setPayAmount(String(activeBill.remaining_balance));
+                      setActionMsg("Settle or explicitly close active bill before freeing this table.");
+                      return;
+                    }
+                    updateTableStatus(t.id, nextStatus);
+                  }}
                   className={`rounded-full px-2.5 py-1 text-[10px] font-bold uppercase border ${
                     t.status === "available"
                       ? "bg-[#edf6ef] border-[#dce9df] text-[#2c7957]"
@@ -185,6 +229,50 @@ export default function TablesPage() {
                   <option value="cleaning">Cleaning</option>
                 </select>
               </div>
+
+              {activeSes && activeBill && (
+                <div className="p-2.5 rounded-xl bg-[#eaf3ec] border border-[#dce9df] flex items-center justify-between gap-2 text-xs">
+                  <div className="min-w-0">
+                    <div className="font-bold text-[#1f694c] truncate">
+                      {activeBill.bill_number} • {activeBill.submission_count} round(s)
+                    </div>
+                    <div className="text-[11px] text-[#59665c]">
+                      Total {formatINR(activeBill.total_amount)} • Due{" "}
+                      <strong>{formatINR(activeBill.remaining_balance)}</strong>
+                    </div>
+                  </div>
+                  <div className="flex items-center gap-1 shrink-0">
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setSettleModal({ table: t, session: activeSes, bill: activeBill });
+                        setPayAmount(String(activeBill.remaining_balance));
+                        setActionMsg("");
+                      }}
+                      className="inline-flex items-center gap-1 px-2 py-1 rounded-lg bg-[#246c4f] text-white text-[10px] font-bold"
+                    >
+                      <Wallet className="w-3 h-3" /> Settle
+                    </button>
+                    {tables.some((cand) => cand.id !== t.id && cand.status === "available") && (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          const firstAvail = tables.find(
+                            (cand) => cand.id !== t.id && cand.status === "available"
+                          );
+                          setTransferTarget({ table: t, session: activeSes });
+                          setTransferToId(firstAvail?.id || "");
+                          setActionMsg("");
+                        }}
+                        title="Transfer Table"
+                        className="inline-flex items-center gap-1 px-2 py-1 rounded-lg bg-white border border-[#dce9df] text-[#24342a] text-[10px] font-bold"
+                      >
+                        <ArrowRightLeft className="w-3 h-3" /> Move
+                      </button>
+                    )}
+                  </div>
+                </div>
+              )}
 
               <div className="flex items-center gap-4 p-3 rounded-xl bg-[#f8f9f5] border border-[#e9ede7]">
                 <div className="bg-white p-2 rounded-lg border border-[#e9ede7] shrink-0">
@@ -231,6 +319,171 @@ export default function TablesPage() {
           );
         })}
       </div>
+
+      {/* Table Settle & Turnover Modal */}
+      {settleModal && (
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center bg-black/45 backdrop-blur-sm p-4"
+          onClick={() => setSettleModal(null)}
+        >
+          <div
+            className="w-full max-w-md rounded-2xl bg-white border border-[#e9ede7] p-6 space-y-4 shadow-2xl"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="flex items-center justify-between border-b border-[#e9ede7] pb-3">
+              <div>
+                <h3 className="text-base font-bold text-[#24342a]">
+                  Table {settleModal.table.table_number} • {settleModal.bill.bill_number}
+                </h3>
+                <p className="text-[11px] text-[#6f7b72]">
+                  {settleModal.session.session_number} • Total {formatINR(settleModal.bill.total_amount)} • Due{" "}
+                  {formatINR(settleModal.bill.remaining_balance)}
+                </p>
+              </div>
+              <button onClick={() => setSettleModal(null)} className="text-[#8a948c]">
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+            {actionMsg && (
+              <div className="p-2.5 rounded-xl bg-[#fff4e9] text-[#b77a42] text-xs font-semibold">
+                {actionMsg}
+              </div>
+            )}
+            {settleModal.bill.remaining_balance > 0 && (
+              <div className="space-y-2.5">
+                <input
+                  type="number"
+                  min={0.01}
+                  step="0.01"
+                  max={settleModal.bill.remaining_balance}
+                  value={payAmount}
+                  onChange={(e) => setPayAmount(e.target.value)}
+                  className="w-full rounded-lg bg-[#f8f9f5] border border-[#e9ede7] px-3 py-2 text-xs font-bold"
+                />
+                <div className="grid grid-cols-4 gap-1.5">
+                  {(["upi", "cash", "card", "other"] as PaymentMethod[]).map((m) => (
+                    <button
+                      key={m}
+                      type="button"
+                      onClick={() => setPayMethod(m)}
+                      className={`py-1.5 rounded-lg text-[11px] font-bold uppercase border ${
+                        payMethod === m
+                          ? "bg-[#eaf3ec] border-[#246c4f] text-[#1f694c]"
+                          : "bg-[#f8f9f5] border-[#e9ede7] text-[#6f7b72]"
+                      }`}
+                    >
+                      {m}
+                    </button>
+                  ))}
+                </div>
+                <button
+                  type="button"
+                  onClick={async () => {
+                    const res = await recordBillPayment(settleModal.bill.id, {
+                      amount: Number(payAmount || 0),
+                      method: payMethod,
+                    });
+                    if (!res.ok) {
+                      setActionMsg(res.error || "Payment failed");
+                    } else if (res.bill) {
+                      setSettleModal({ ...settleModal, bill: res.bill });
+                      setPayAmount(String(res.bill.remaining_balance));
+                      setActionMsg("Payment recorded.");
+                    }
+                  }}
+                  className="w-full py-2.5 rounded-xl bg-[#246c4f] text-white text-xs font-bold"
+                >
+                  Record Payment ({formatINR(Number(payAmount || 0))})
+                </button>
+              </div>
+            )}
+            <div className="flex flex-wrap gap-2 pt-2 border-t border-[#e9ede7]">
+              <button
+                type="button"
+                onClick={() =>
+                  downloadConsolidatedBill(
+                    settleModal.bill,
+                    orders.filter((o) => o.bill_id === settleModal.bill.id),
+                    org,
+                    activeOutlet
+                  )
+                }
+                className="flex-1 py-2.5 rounded-xl bg-[#f8f9f5] border border-[#e9ede7] text-xs font-bold text-[#24342a]"
+              >
+                Download Bill
+              </button>
+              <button
+                type="button"
+                onClick={async () => {
+                  const force = settleModal.bill.remaining_balance > 0
+                    ? window.confirm("Remaining balance is unpaid. Force close & reset table?")
+                    : false;
+                  if (settleModal.bill.remaining_balance > 0 && !force) return;
+                  const res = await closeTableSession({
+                    sessionId: settleModal.session.id,
+                    billId: settleModal.bill.id,
+                    tableId: settleModal.table.id,
+                    forceClose: force,
+                    nextTableStatus: "available",
+                  });
+                  if (!res.ok) setActionMsg(res.error || "Could not close session");
+                  else setSettleModal(null);
+                }}
+                className="flex-1 py-2.5 rounded-xl bg-[#24342a] text-white text-xs font-bold"
+              >
+                Close Session &amp; Free Table
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Table Transfer Modal */}
+      {transferTarget && (
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center bg-black/45 backdrop-blur-sm p-4"
+          onClick={() => setTransferTarget(null)}
+        >
+          <div
+            className="w-full max-w-sm rounded-2xl bg-white border border-[#e9ede7] p-6 space-y-4 shadow-2xl"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="flex items-center justify-between">
+              <span className="text-xs font-bold uppercase tracking-wider text-[#6f7b72]">
+                Transfer Table {transferTarget.table.table_number}
+              </span>
+              <button onClick={() => setTransferTarget(null)} className="text-[#6f7b72]">
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+            <select
+              value={transferToId}
+              onChange={(e) => setTransferToId(e.target.value)}
+              className="w-full rounded-lg bg-[#f8f9f5] border border-[#e9ede7] px-3 py-2 text-xs"
+            >
+              {tables
+                .filter((cand) => cand.id !== transferTarget.table.id && cand.status === "available")
+                .map((cand) => (
+                  <option key={cand.id} value={cand.id}>
+                    Table {cand.table_number} ({cand.floor_name} • {cand.capacity} seats)
+                  </option>
+                ))}
+            </select>
+            <button
+              type="button"
+              disabled={!transferToId}
+              onClick={async () => {
+                const res = await transferTableSession(transferTarget.session.id, transferToId);
+                if (!res.ok) alert(res.error || "Transfer failed");
+                else setTransferTarget(null);
+              }}
+              className="w-full py-2.5 rounded-xl bg-[#246c4f] text-white text-xs font-bold disabled:opacity-40"
+            >
+              Move Active Bill &amp; Orders
+            </button>
+          </div>
+        </div>
+      )}
     </div>
   );
 }

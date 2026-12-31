@@ -14,6 +14,7 @@ export type QrScreen =
   | "confirmation"
   | "tracking"
   | "history"
+  | "table_bill"
   | "profile"
   | "notifications"
   | "info"

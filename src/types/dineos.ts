@@ -13,6 +13,14 @@ export type OrderStatus =
 export type PaymentStatus = 'unpaid' | 'paid' | 'partial' | 'refunded';
 export type PaymentMethod = 'cash' | 'upi' | 'card' | 'other';
 export type TableStatus = 'available' | 'occupied' | 'reserved' | 'cleaning';
+export type TableSessionStatus =
+  | 'open'
+  | 'payment_pending'
+  | 'partially_paid'
+  | 'paid'
+  | 'closed'
+  | 'cancelled';
+export type BillStatus = TableSessionStatus;
 export type StaffRole = 'owner' | 'manager' | 'cashier' | 'kitchen' | 'waiter' | 'super_admin';
 
 export interface Organization {
@@ -217,6 +225,11 @@ export interface Order {
   outlet_id: string;
   order_number: string;
   invoice_number?: string;
+  table_session_id?: string | null;
+  bill_id?: string | null;
+  bill_number?: string | null;
+  submission_number?: number;
+  idempotency_key?: string | null;
   source: OrderSource;
   order_type: OrderType;
   table_id?: string | null;
@@ -248,11 +261,102 @@ export interface KotTicket {
   outlet_id: string;
   order_id: string;
   order_number: string;
+  bill_id?: string | null;
+  table_session_id?: string | null;
+  submission_number?: number;
   table_number?: string | null;
   kot_number: string;
   station: string;
   items: { name: string; quantity: number; variant_name?: string; special_instructions?: string }[];
   status: 'new' | 'preparing' | 'ready';
+  print_count?: number;
+  created_at: string;
+}
+
+export interface TableSession {
+  id: string;
+  organization_id: string;
+  outlet_id: string;
+  table_id: string;
+  table_number: string;
+  qr_token: string;
+  session_number: string;
+  bill_id: string;
+  bill_number: string;
+  status: TableSessionStatus;
+  guest_count?: number;
+  opened_at: string;
+  closed_at?: string | null;
+  closed_by?: string | null;
+  updated_at: string;
+}
+
+export interface BillPaymentRecord {
+  id: string;
+  bill_id: string;
+  amount: number;
+  method: PaymentMethod;
+  reference_no?: string | null;
+  payer_label?: string | null;
+  recorded_by?: string | null;
+  recorded_at: string;
+  idempotency_key: string;
+}
+
+export interface BillAdjustmentRecord {
+  id: string;
+  bill_id: string;
+  type: 'discount' | 'refund' | 'void_item' | 'service_charge' | 'tip';
+  amount: number;
+  reason: string;
+  recorded_by?: string | null;
+  recorded_at: string;
+}
+
+export interface TableBill {
+  id: string;
+  organization_id: string;
+  outlet_id: string;
+  table_id?: string | null;
+  table_number?: string | null;
+  session_id?: string | null;
+  bill_number: string;
+  order_ids: string[];
+  submission_count: number;
+  status: BillStatus;
+  subtotal: number;
+  discount_amount: number;
+  coupon_code?: string | null;
+  service_charge: number;
+  tip_amount: number;
+  cgst_amount: number;
+  sgst_amount: number;
+  igst_amount: number;
+  total_amount: number;
+  paid_amount: number;
+  remaining_balance: number;
+  payments: BillPaymentRecord[];
+  adjustments: BillAdjustmentRecord[];
+  created_at: string;
+  updated_at: string;
+  closed_at?: string | null;
+}
+
+export interface InventoryTransaction {
+  id: string;
+  organization_id: string;
+  outlet_id: string;
+  ingredient_id: string;
+  ingredient_name: string;
+  order_id?: string | null;
+  purchase_order_id?: string | null;
+  reference_id?: string | null;
+  type: 'order_deduction' | 'cancellation_reversal' | 'po_receipt' | 'manual_adjustment' | 'wastage';
+  quantity_delta: number;
+  balance_after?: number;
+  unit: string;
+  reason?: string;
+  idempotency_key: string;
   created_at: string;
 }
 

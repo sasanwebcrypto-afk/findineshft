@@ -10,6 +10,7 @@ import {
   pushLiveOrderAtomic,
 } from "@/lib/tenantStateStore";
 import { LooseKot, LooseOrder } from "@/lib/tenantStateMerge";
+import { computeCouponDiscount, computeOrderTotals, mulMoney, addMoney } from "@/lib/billingEngine";
 import { SESSION_COOKIE_NAME, verifySessionToken } from "@/lib/sessionCookie";
 
 const MENU_FILE = path.join(os.tmpdir(), "findine_menu.json");
@@ -157,32 +158,38 @@ export async function POST(req: NextRequest) {
         );
       }
 
-      let subtotal = 0;
-      const verifiedItems = rawItems.map((it) => {
+      const itemsList = rawItems.map((it) => {
         const qty = Math.max(1, Math.min(99, Math.round(Number(it.quantity) || 1)));
         const menuRec = menuItems.find((m) => m.id === String(it.menu_item_id || ""));
         let unitPrice = menuRec ? Number(menuRec.price || 0) : Math.max(0, Number(it.unit_price || 0));
         if (menuRec && it.variant_name && Array.isArray(menuRec.variants)) {
           const v = menuRec.variants.find((vr) => vr.name === String(it.variant_name));
-          if (v) unitPrice += Number(v.price_delta || 0);
+          if (v) unitPrice = addMoney(unitPrice, Number(v.price_delta || 0));
         }
         if (Array.isArray(it.addons)) {
           for (const a of it.addons as { name?: string; price?: number }[]) {
             const matchedAddon = addonsList.find((ad) => ad.name === a?.name);
-            unitPrice += matchedAddon ? Number(matchedAddon.price || 0) : Math.max(0, Number(a?.price || 0));
+            unitPrice = addMoney(
+              unitPrice,
+              matchedAddon ? Number(matchedAddon.price || 0) : Math.max(0, Number(a?.price || 0))
+            );
           }
         }
-        const totalLine = Number((unitPrice * qty).toFixed(2));
-        subtotal += totalLine;
+        const totalLine = mulMoney(unitPrice, qty);
         return {
           ...it,
           name: menuRec?.name || String(it.name || "Item"),
           quantity: qty,
-          unit_price: Number(unitPrice.toFixed(2)),
+          unit_price: unitPrice,
           total_price: totalLine,
         };
       });
-      subtotal = Number(subtotal.toFixed(2));
+
+      const baseTotals = computeOrderTotals({
+        items: itemsList.map((x) => ({ unit_price: x.unit_price, quantity: x.quantity })),
+        discountAmount: 0,
+        taxInclusive: true,
+      });
 
       // Authoritative coupon check
       let discount = 0;
@@ -191,23 +198,21 @@ export async function POST(req: NextRequest) {
         const cp = (st.coupons as Record<string, unknown>[]).find(
           (c) => String(c?.code || "").toUpperCase() === couponCode && c?.is_active !== false
         );
-        if (cp && subtotal >= Number(cp.min_order_amount || 0)) {
-          const val = Number(cp.discount_value || 0);
-          const maxD = Number(cp.max_discount || 0);
-          const rawD = cp.discount_type === "percentage" ? (subtotal * val) / 100 : val;
-          discount = Number(
-            Math.min(subtotal, maxD > 0 ? Math.min(rawD, maxD) : rawD).toFixed(2)
-          );
+        if (cp) {
+          discount = computeCouponDiscount(baseTotals.subtotal, cp as never);
         }
       }
 
-      const taxable = Math.max(0, subtotal - discount);
       const cgstRate = Number.isFinite(Number(outlet?.cgst_rate)) ? Number(outlet!.cgst_rate) : 2.5;
       const sgstRate = Number.isFinite(Number(outlet?.sgst_rate)) ? Number(outlet!.sgst_rate) : 2.5;
       const taxInclusive = Boolean(outlet?.tax_inclusive);
-      const cgst = taxInclusive ? 0 : Number(((taxable * cgstRate) / 100).toFixed(2));
-      const sgst = taxInclusive ? 0 : Number(((taxable * sgstRate) / 100).toFixed(2));
-      const totalAmount = Number((taxable + cgst + sgst).toFixed(2));
+      const totals = computeOrderTotals({
+        items: itemsList.map((x) => ({ unit_price: x.unit_price, quantity: x.quantity })),
+        discountAmount: discount,
+        cgstRate,
+        sgstRate,
+        taxInclusive,
+      });
 
       safeOrder = {
         ...rawOrder,
@@ -218,36 +223,44 @@ export async function POST(req: NextRequest) {
         table_id: matchedTable ? String(matchedTable.id) : rawOrder.table_id || null,
         table_number: matchedTable ? String(matchedTable.table_number) : rawOrder.table_number || null,
         outlet_id: matchedTable?.outlet_id ? String(matchedTable.outlet_id) : outlet ? String(outlet.id) : rawOrder.outlet_id,
-        items: verifiedItems,
-        subtotal,
-        discount_amount: discount,
+        items: itemsList,
+        subtotal: totals.subtotal,
+        discount_amount: totals.discount_amount,
         coupon_code: discount > 0 ? couponCode : undefined,
-        cgst_amount: cgst,
-        sgst_amount: sgst,
-        igst_amount: 0,
-        total_amount: totalAmount,
+        cgst_amount: totals.cgst_amount,
+        sgst_amount: totals.sgst_amount,
+        igst_amount: totals.igst_amount,
+        total_amount: totals.total_amount,
+        idempotency_key: rawOrder.idempotency_key || rawOrder.id,
       };
     }
 
-    const pushed = await pushLiveOrderAtomic(tenantCode, safeOrder, kot);
+    const expectedBillId = body?.expected_bill_id ? String(body.expected_bill_id) : null;
+    const pushed = await pushLiveOrderAtomic(tenantCode, safeOrder, kot, expectedBillId);
     if (!pushed) {
       return NextResponse.json(
         { ok: false, error: "Tenant state not found" },
         { status: 404 }
       );
     }
-
-    const savedOrder = Array.isArray(pushed.nextState.orders)
-      ? (pushed.nextState.orders as LooseOrder[]).find((o) => o?.id === safeOrder.id)
-      : undefined;
+    if (pushed.error) {
+      return NextResponse.json(
+        { ok: false, error: pushed.error },
+        { status: 409 }
+      );
+    }
 
     return NextResponse.json({
       ok: true,
       tenant_code: tenantCode,
-      order_number: savedOrder?.order_number || safeOrder.order_number,
-      invoice_number: savedOrder?.invoice_number || safeOrder.invoice_number,
-      total_amount: savedOrder?.total_amount ?? safeOrder.total_amount,
+      order_number: pushed.order?.order_number || safeOrder.order_number,
+      invoice_number: pushed.order?.invoice_number || safeOrder.invoice_number,
+      total_amount: pushed.order?.total_amount ?? safeOrder.total_amount,
+      order: pushed.order,
+      session: pushed.session,
+      bill: pushed.bill,
       kot_number: pushed.kotNumber,
+      duplicate: Boolean(pushed.duplicate),
     });
   } catch (err) {
     return NextResponse.json(

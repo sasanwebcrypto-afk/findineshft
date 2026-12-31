@@ -14,6 +14,9 @@ import {
   ChevronDown,
   Mail,
   ExternalLink,
+  Download,
+  Plus,
+  ReceiptText,
 } from "lucide-react";
 import { getGoogleReviewWriteUrl } from "@/lib/reviewGreed";
 import { formatINR } from "@/lib/utils";
@@ -25,6 +28,8 @@ import type {
   Organization,
   Outlet,
   Review,
+  TableBill,
+  TableSession,
 } from "@/types/dineos";
 import type { QrCustomerProfile, QrScreen } from "./QrTypes";
 
@@ -141,23 +146,54 @@ export function TrackingScreen({
 
 export function OrderHistoryScreen({
   orders,
+  activeBill,
   menuItems,
   onTrack,
   onReorder,
+  onViewTableBill,
 }: {
   orders: Order[];
+  activeBill?: TableBill | null;
   menuItems: MenuItem[];
   onTrack: (orderId: string) => void;
   onReorder: (order: Order) => void;
+  onViewTableBill?: () => void;
 }) {
   return (
     <div className="p-4 space-y-4">
-      <h2
-        className="text-xl font-bold"
-        style={{ fontFamily: "var(--font-inter), Inter, system-ui, sans-serif" }}
-      >
-        My Orders
-      </h2>
+      <div className="flex items-center justify-between">
+        <h2
+          className="text-xl font-bold"
+          style={{ fontFamily: "var(--font-inter), Inter, system-ui, sans-serif" }}
+        >
+          My Orders
+        </h2>
+        {activeBill && onViewTableBill && (
+          <button
+            onClick={onViewTableBill}
+            className="px-3 py-1.5 rounded-xl bg-[#214A35] text-white text-xs font-bold"
+          >
+            Table Bill · {formatINR(activeBill.total_amount)}
+          </button>
+        )}
+      </div>
+
+      {activeBill && activeBill.total_amount > 0 && onViewTableBill && (
+        <div
+          onClick={onViewTableBill}
+          className="rounded-2xl bg-[#E8EFE5] border border-[#214A35]/20 p-4 flex items-center justify-between cursor-pointer"
+        >
+          <div>
+            <div className="text-[11px] font-bold uppercase tracking-wider text-[#214A35]">
+              Consolidated Table Bill • {activeBill.bill_number}
+            </div>
+            <div className="text-xs text-[#27332B]/75 mt-0.5">
+              {activeBill.submission_count} order round{activeBill.submission_count === 1 ? "" : "s"} • Paid {formatINR(activeBill.paid_amount)} • Due {formatINR(activeBill.remaining_balance)}
+            </div>
+          </div>
+          <span className="text-sm font-bold text-[#214A35]">{formatINR(activeBill.total_amount)}</span>
+        </div>
+      )}
       {orders.length === 0 ? (
         <div className="rounded-2xl bg-white border border-[#EAE7DE] p-8 text-center text-xs text-[#27332B]/60">
           No orders yet.
@@ -211,6 +247,212 @@ export function OrderHistoryScreen({
           })}
         </div>
       )}
+    </div>
+  );
+}
+
+export function TableBillScreen({
+  tableNumber,
+  session,
+  bill,
+  sessionOrders,
+  onOrderMore,
+  onTrackOrder,
+  onDownloadBill,
+  onRequestHelp,
+}: {
+  tableNumber: string;
+  session?: TableSession | null;
+  bill?: TableBill | null;
+  sessionOrders: Order[];
+  onOrderMore: () => void;
+  onTrackOrder: (orderId: string) => void;
+  onDownloadBill: () => void;
+  onRequestHelp: () => void;
+}) {
+  const validRounds = sessionOrders
+    .filter((o) => !o.is_held && o.status !== "cancelled" && o.status !== "refunded")
+    .sort((a, b) => new Date(a.created_at).getTime() - new Date(b.created_at).getTime());
+
+  if (!bill || validRounds.length === 0) {
+    return (
+      <div className="p-4 space-y-4">
+        <h2
+          className="text-xl font-bold"
+          style={{ fontFamily: "var(--font-inter), Inter, system-ui, sans-serif" }}
+        >
+          Table {tableNumber} Bill
+        </h2>
+        <div className="rounded-2xl bg-white border border-[#EAE7DE] p-8 text-center space-y-3">
+          <ReceiptText className="w-8 h-8 mx-auto text-[#214A35]/40" />
+          <div className="text-sm font-bold text-[#27332B]">No active orders on this table yet</div>
+          <p className="text-xs text-[#27332B]/65">
+            Every round you or anyone at Table {tableNumber} submits automatically combines into one consolidated table bill here.
+          </p>
+          <button
+            onClick={onOrderMore}
+            className="px-5 py-2.5 rounded-xl bg-[#214A35] text-white text-xs font-bold inline-flex items-center gap-1.5"
+          >
+            <Plus className="w-3.5 h-3.5" /> Browse Menu
+          </button>
+        </div>
+      </div>
+    );
+  }
+
+  return (
+    <div className="p-4 space-y-4">
+      <div className="flex items-center justify-between">
+        <div>
+          <h2
+            className="text-xl font-bold"
+            style={{ fontFamily: "var(--font-inter), Inter, system-ui, sans-serif" }}
+          >
+            Table {tableNumber} Bill
+          </h2>
+          <p className="text-xs text-[#27332B]/65">
+            {bill.bill_number}
+            {session ? ` • ${session.session_number}` : ""} • {validRounds.length} round
+            {validRounds.length === 1 ? "" : "s"}
+          </p>
+        </div>
+        <span className="px-3 py-1 rounded-full bg-[#E8EFE5] text-[#214A35] text-[10px] font-bold uppercase">
+          {bill.status.replace(/_/g, " ")}
+        </span>
+      </div>
+
+      {/* Submission Rounds */}
+      <div className="space-y-3">
+        {validRounds.map((ord, idx) => (
+          <div key={ord.id} className="rounded-2xl bg-white border border-[#EAE7DE] p-4 space-y-2">
+            <div className="flex items-center justify-between">
+              <div className="flex items-center gap-2">
+                <span className="px-2 py-0.5 rounded-md bg-[#F8F6F0] border border-[#EAE7DE] text-[10px] font-bold text-[#214A35]">
+                  Round #{ord.submission_number || idx + 1}
+                </span>
+                <span className="text-xs font-bold text-[#27332B]">{ord.order_number}</span>
+              </div>
+              <div className="flex items-center gap-2">
+                <span className="px-2 py-0.5 rounded-full bg-[#E8EFE5] text-[#214A35] text-[10px] font-bold uppercase">
+                  {ord.status}
+                </span>
+                <button
+                  onClick={() => onTrackOrder(ord.id)}
+                  className="text-[11px] font-bold text-[#214A35] underline"
+                >
+                  Track
+                </button>
+              </div>
+            </div>
+
+            <div className="divide-y divide-[#F3F1EC] text-xs">
+              {ord.items.map((it) => (
+                <div key={it.id} className="py-1.5 flex items-center justify-between gap-2">
+                  <div className="min-w-0">
+                    <span className="font-semibold text-[#27332B]">
+                      {it.quantity}× {it.name}
+                    </span>
+                    {it.variant_name && (
+                      <span className="text-[11px] text-[#27332B]/60 ml-1">({it.variant_name})</span>
+                    )}
+                    {it.addons && it.addons.length > 0 && (
+                      <div className="text-[10px] text-[#27332B]/60">
+                        + {it.addons.map((a) => a.name).join(", ")}
+                      </div>
+                    )}
+                  </div>
+                  <span className="font-bold text-[#27332B] shrink-0">
+                    {formatINR(it.total_price)}
+                  </span>
+                </div>
+              ))}
+            </div>
+          </div>
+        ))}
+      </div>
+
+      {/* Consolidated Financial Breakdown */}
+      <div className="rounded-2xl bg-white border border-[#EAE7DE] p-4 space-y-2 text-xs">
+        <div className="font-bold text-[#214A35] text-sm mb-1">Bill Summary</div>
+        <div className="flex justify-between text-[#27332B]/75">
+          <span>Items Subtotal</span>
+          <span>{formatINR(bill.subtotal)}</span>
+        </div>
+        {bill.discount_amount > 0 && (
+          <div className="flex justify-between text-emerald-700 font-semibold">
+            <span>Discounts</span>
+            <span>-{formatINR(bill.discount_amount)}</span>
+          </div>
+        )}
+        {bill.service_charge > 0 && (
+          <div className="flex justify-between text-[#27332B]/75">
+            <span>Service Charge</span>
+            <span>{formatINR(bill.service_charge)}</span>
+          </div>
+        )}
+        {bill.tip_amount > 0 && (
+          <div className="flex justify-between text-[#27332B]/75">
+            <span>Tip</span>
+            <span>{formatINR(bill.tip_amount)}</span>
+          </div>
+        )}
+        <div className="flex justify-between text-[#27332B]/75">
+          <span>Taxes (CGST + SGST)</span>
+          <span>{formatINR(bill.cgst_amount + bill.sgst_amount + bill.igst_amount)}</span>
+        </div>
+        <div className="flex justify-between pt-2 border-t border-[#EAE7DE] text-sm font-bold text-[#214A35]">
+          <span>Consolidated Total</span>
+          <span>{formatINR(bill.total_amount)}</span>
+        </div>
+        {bill.paid_amount > 0 && (
+          <>
+            <div className="flex justify-between text-emerald-700 font-semibold">
+              <span>Paid</span>
+              <span>-{formatINR(bill.paid_amount)}</span>
+            </div>
+            <div className="flex justify-between font-bold text-amber-700">
+              <span>Remaining Balance</span>
+              <span>{formatINR(bill.remaining_balance)}</span>
+            </div>
+          </>
+        )}
+      </div>
+
+      {bill.payments.length > 0 && (
+        <div className="rounded-2xl bg-white border border-[#EAE7DE] p-4 space-y-2 text-xs">
+          <div className="font-bold text-[#27332B]">Payments Recorded</div>
+          {bill.payments.map((p) => (
+            <div key={p.id} className="flex justify-between text-[#27332B]/75">
+              <span>
+                {p.method.toUpperCase()} {p.payer_label ? `• ${p.payer_label}` : ""}
+              </span>
+              <span className="font-bold text-emerald-700">{formatINR(p.amount)}</span>
+            </div>
+          ))}
+        </div>
+      )}
+
+      <div className="grid grid-cols-2 gap-2.5">
+        <button
+          onClick={onOrderMore}
+          className="py-3.5 rounded-2xl bg-[#214A35] text-white text-xs font-bold inline-flex items-center justify-center gap-1.5"
+        >
+          <Plus className="w-3.5 h-3.5" /> Order More
+        </button>
+        <button
+          onClick={onDownloadBill}
+          className="py-3.5 rounded-2xl bg-[#E8EFE5] text-[#214A35] text-xs font-bold inline-flex items-center justify-center gap-1.5"
+        >
+          <Download className="w-3.5 h-3.5" /> Download Bill
+        </button>
+      </div>
+
+      <button
+        onClick={onRequestHelp}
+        className="w-full py-3 rounded-2xl bg-white border border-[#EAE7DE] text-xs font-semibold text-[#27332B]/80 inline-flex items-center justify-center gap-1.5"
+      >
+        <HelpCircle className="w-3.5 h-3.5 text-[#214A35]" /> Request Waiter / Ask for Settlement
+      </button>
     </div>
   );
 }

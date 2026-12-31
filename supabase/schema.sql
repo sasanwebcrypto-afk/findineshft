@@ -768,3 +768,80 @@ CREATE TABLE IF NOT EXISTS findine_admin_login_attempts (
   locked_until TIMESTAMPTZ,
   last_attempt_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
 );
+
+-- ============================================================================
+-- SECTION 11: FINDINE 2.0 PERSISTENT TABLE SESSIONS & CONSOLIDATED BILLING
+-- ============================================================================
+CREATE TABLE IF NOT EXISTS table_sessions (
+  id TEXT PRIMARY KEY,
+  organization_id TEXT NOT NULL,
+  outlet_id TEXT NOT NULL,
+  table_id TEXT NOT NULL,
+  table_number TEXT NOT NULL,
+  qr_token TEXT,
+  session_number TEXT NOT NULL,
+  bill_id TEXT NOT NULL,
+  bill_number TEXT NOT NULL,
+  status TEXT NOT NULL DEFAULT 'open'
+    CHECK (status IN ('open', 'payment_pending', 'partially_paid', 'paid', 'closed', 'cancelled')),
+  guest_count INTEGER NOT NULL DEFAULT 1,
+  opened_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+  closed_at TIMESTAMPTZ,
+  closed_by TEXT,
+  updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+
+CREATE TABLE IF NOT EXISTS table_bills (
+  id TEXT PRIMARY KEY,
+  organization_id TEXT NOT NULL,
+  outlet_id TEXT NOT NULL,
+  table_id TEXT,
+  table_number TEXT,
+  session_id TEXT REFERENCES table_sessions(id) ON DELETE SET NULL,
+  bill_number TEXT NOT NULL,
+  submission_count INTEGER NOT NULL DEFAULT 0,
+  status TEXT NOT NULL DEFAULT 'open'
+    CHECK (status IN ('open', 'payment_pending', 'partially_paid', 'paid', 'closed', 'cancelled')),
+  subtotal NUMERIC(12,2) NOT NULL DEFAULT 0,
+  discount_amount NUMERIC(12,2) NOT NULL DEFAULT 0,
+  coupon_code TEXT,
+  service_charge NUMERIC(12,2) NOT NULL DEFAULT 0,
+  tip_amount NUMERIC(12,2) NOT NULL DEFAULT 0,
+  cgst_amount NUMERIC(12,2) NOT NULL DEFAULT 0,
+  sgst_amount NUMERIC(12,2) NOT NULL DEFAULT 0,
+  igst_amount NUMERIC(12,2) NOT NULL DEFAULT 0,
+  total_amount NUMERIC(12,2) NOT NULL DEFAULT 0,
+  paid_amount NUMERIC(12,2) NOT NULL DEFAULT 0,
+  remaining_balance NUMERIC(12,2) NOT NULL DEFAULT 0,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+  updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+  closed_at TIMESTAMPTZ
+);
+
+CREATE TABLE IF NOT EXISTS bill_payments (
+  id TEXT PRIMARY KEY,
+  bill_id TEXT NOT NULL REFERENCES table_bills(id) ON DELETE CASCADE,
+  amount NUMERIC(12,2) NOT NULL CHECK (amount > 0),
+  method TEXT NOT NULL CHECK (method IN ('cash', 'upi', 'card', 'other')),
+  reference_no TEXT,
+  payer_label TEXT,
+  recorded_by TEXT,
+  idempotency_key TEXT NOT NULL UNIQUE,
+  recorded_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+
+CREATE TABLE IF NOT EXISTS inventory_transactions (
+  id TEXT PRIMARY KEY,
+  organization_id TEXT NOT NULL,
+  outlet_id TEXT NOT NULL,
+  ingredient_id TEXT NOT NULL,
+  ingredient_name TEXT NOT NULL,
+  order_id TEXT,
+  purchase_order_id TEXT,
+  type TEXT NOT NULL CHECK (type IN ('order_deduction', 'cancellation_reversal', 'po_receipt', 'manual_adjustment', 'wastage')),
+  quantity_delta NUMERIC(12,3) NOT NULL,
+  unit TEXT NOT NULL DEFAULT 'g',
+  reason TEXT,
+  idempotency_key TEXT NOT NULL UNIQUE,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
