@@ -177,3 +177,42 @@ export function playNewOrderChime(): boolean {
     return false;
   }
 }
+
+/**
+ * Pure Web Audio chime + vibration alert for customer QR phone when chef marks order ready/done.
+ */
+export function playOrderReadyChime(): boolean {
+  if (typeof window === "undefined") return false;
+  try {
+    if (typeof navigator !== "undefined" && typeof navigator.vibrate === "function") {
+      navigator.vibrate([180, 90, 220]);
+    }
+    const AudioCtx =
+      window.AudioContext ||
+      (window as unknown as { webkitAudioContext?: typeof AudioContext }).webkitAudioContext;
+    if (!AudioCtx) return false;
+    const ctx = new AudioCtx();
+    const now = ctx.currentTime;
+
+    const notes = [587.33, 783.99, 1046.5]; // D5 -> G5 -> C6 uplifting ready chime
+    notes.forEach((freq, idx) => {
+      const osc = ctx.createOscillator();
+      const gain = ctx.createGain();
+      osc.type = "sine";
+      osc.frequency.setValueAtTime(freq, now + idx * 0.13);
+      gain.gain.setValueAtTime(0.001, now + idx * 0.13);
+      gain.gain.exponentialRampToValueAtTime(0.22, now + idx * 0.13 + 0.02);
+      gain.gain.exponentialRampToValueAtTime(0.0001, now + idx * 0.13 + 0.38);
+      osc.connect(gain);
+      gain.connect(ctx.destination);
+      osc.start(now + idx * 0.13);
+      osc.stop(now + idx * 0.13 + 0.4);
+    });
+    setTimeout(() => {
+      ctx.close().catch(() => {});
+    }, 1000);
+    return true;
+  } catch {
+    return false;
+  }
+}

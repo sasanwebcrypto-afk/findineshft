@@ -1024,18 +1024,18 @@ export function ConfirmationScreen({
   onBackHome: () => void;
 }) {
   const steps = [
-    { key: "placed", label: "Sent to Kitchen (KOT)", icon: Clock },
-    { key: "preparing", label: "Chef Preparing", icon: ChefHat },
-    { key: "ready", label: "Ready — Waiter Notified", icon: BellRing },
-    { key: "completed", label: "Served & Completed", icon: CheckCircle2 },
+    { key: "placed", label: "Order Placed (Sent to KOT)", icon: Clock },
+    { key: "accepted", label: "Order Accepted", icon: CheckCircle2 },
+    { key: "preparing", label: "Preparing in Kitchen", icon: ChefHat },
+    { key: "ready", label: "Order Done", icon: BellRing },
   ];
 
   const activeIdx =
-    order.status === "completed" || order.status === "served"
+    order.status === "ready" || order.status === "completed" || order.status === "served"
       ? 3
-      : order.status === "ready"
+      : order.status === "preparing"
       ? 2
-      : order.status === "preparing" || order.status === "accepted"
+      : order.status === "accepted"
       ? 1
       : 0;
 

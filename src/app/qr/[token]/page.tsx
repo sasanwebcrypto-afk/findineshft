@@ -5,6 +5,7 @@ import { useParams, useRouter } from "next/navigation";
 import { AnimatePresence } from "framer-motion";
 import { useDineos } from "@/lib/store";
 import { realtimeManager } from "@/lib/realtimeClient";
+import { playOrderReadyChime } from "@/lib/realtimeTypes";
 import { downloadConsolidatedBill, downloadOrderInvoice } from "@/lib/invoice";
 import { computeCouponDiscount, computeOrderTotals, toPaise, fromPaise } from "@/lib/billingEngine";
 import {
@@ -586,6 +587,24 @@ export default function QrOrderingPage() {
     combinedOrders.find((o) => o.id === confirmedOrderId) || orgOrders[0];
   const trackedOrder =
     combinedOrders.find((o) => o.id === trackingOrderId) || orgOrders[0];
+
+  const prevOrderStatusRef = useRef<Map<string, string>>(new Map());
+  const readyChimedRef = useRef<Set<string>>(new Set());
+
+  // Play phone notification sound when chef marks an active order ready / done
+  useEffect(() => {
+    const watched = tableSessionOrders.length > 0 ? tableSessionOrders : orgOrders;
+    for (const o of watched) {
+      const prev = prevOrderStatusRef.current.get(o.id);
+      const isNowDone = o.status === "ready" || o.status === "served" || o.status === "completed";
+      const wasInProgress = prev === "new" || prev === "accepted" || prev === "preparing";
+      if (prev && wasInProgress && isNowDone && !readyChimedRef.current.has(o.id)) {
+        readyChimedRef.current.add(o.id);
+        playOrderReadyChime();
+      }
+      prevOrderStatusRef.current.set(o.id, o.status);
+    }
+  }, [tableSessionOrders, orgOrders]);
 
   const abVariant = useMemo(
     () => computeAbVariant(visitSessionKey || rawToken || "default", effectiveGrowth),

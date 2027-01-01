@@ -36,8 +36,7 @@ const TIMELINE_STEPS = [
   { key: "new", label: "Order Placed" },
   { key: "accepted", label: "Order Accepted" },
   { key: "preparing", label: "Preparing in Kitchen" },
-  { key: "ready", label: "Ready to Serve" },
-  { key: "completed", label: "Completed" },
+  { key: "ready", label: "Order Done" },
 ];
 
 export function TrackingScreen({
@@ -60,7 +59,7 @@ export function TrackingScreen({
   const isCancelledOrRefunded =
     order.status === "cancelled" || order.status === "refunded";
   const stepIndex =
-    order.status === "served" || order.status === "completed"
+    order.status === "ready" || order.status === "served" || order.status === "completed"
       ? TIMELINE_STEPS.length - 1
       : isCancelledOrRefunded
       ? -1
