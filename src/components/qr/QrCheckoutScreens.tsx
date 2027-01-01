@@ -417,7 +417,7 @@ export function CartScreen({
           onPlaceOrder();
           setTimeout(() => setPlacing(false), 600);
         }}
-        className="shrink-0 w-full min-h-[46px] rounded-2xl bg-[#176B50] text-white text-xs font-bold flex items-center justify-center gap-2 shadow-lg disabled:opacity-60 active:scale-[0.99] transition"
+        className="shrink-0 w-full min-h-[46px] rounded-lg bg-[#176B50] text-white text-xs font-bold flex items-center justify-center gap-2 disabled:opacity-60 transition-colors duration-150"
       >
         {placing ? "SENDING TO KITCHEN..." : `PLACE ORDER • ${formatINR(total)}`}
         <ArrowRight className="w-4 h-4 text-[#C49A5A]" />

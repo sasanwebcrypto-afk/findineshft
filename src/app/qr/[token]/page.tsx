@@ -2,7 +2,7 @@
 
 import React, { useEffect, useMemo, useRef, useState } from "react";
 import { useParams, useRouter } from "next/navigation";
-import { AnimatePresence, motion } from "framer-motion";
+import { AnimatePresence } from "framer-motion";
 import { useDineos } from "@/lib/store";
 import { realtimeManager } from "@/lib/realtimeClient";
 import { downloadConsolidatedBill, downloadOrderInvoice } from "@/lib/invoice";
@@ -1321,14 +1321,7 @@ export default function QrOrderingPage() {
           </div>
         )}
       <AnimatePresence mode="wait">
-        <motion.div
-          key={screen}
-          initial={{ opacity: 0, y: 6 }}
-          animate={{ opacity: 1, y: 0 }}
-          exit={{ opacity: 0, y: -6 }}
-          transition={{ duration: 0.16 }}
-          className="flex-1 min-h-0 overflow-hidden flex flex-col"
-        >
+        <div key={screen} className="flex-1 min-h-0 overflow-hidden flex flex-col">
           {screen === "register" && (
             <QrRegisterScreen
               org={effectiveOrg}
@@ -1684,7 +1677,7 @@ export default function QrOrderingPage() {
           )}
 
           {screen === "help" && <HelpSupportScreen />}
-        </motion.div>
+        </div>
       </AnimatePresence>
     </QrShell>
   );

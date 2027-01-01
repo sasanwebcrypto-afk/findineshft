@@ -499,7 +499,7 @@ export function HomeMenuScreen({
                 setCurrentPage(0);
                 carouselRef.current?.scrollTo({ left: 0, behavior: "auto" });
               }}
-              className="px-2.5 py-1.5 rounded-full text-[11px] font-semibold shrink-0 border transition"
+              className="px-2.5 py-1.5 rounded-lg text-[11px] font-semibold shrink-0 border transition-colors duration-150"
               style={
                 active
                   ? { backgroundColor: primaryColor, borderColor: primaryColor, color: "#fff" }
@@ -511,7 +511,7 @@ export function HomeMenuScreen({
           );
         })}
 
-        <div className="ml-auto shrink-0 flex items-center gap-1 bg-white border border-[#E4E8E5] rounded-full px-2 py-1">
+        <div className="ml-auto shrink-0 flex items-center gap-1 bg-white border border-[#E4E8E5] rounded-lg px-2 py-1">
           <SlidersHorizontal className="w-3 h-3 text-[#748078]" />
           <select
             value={sortBy}
@@ -531,7 +531,7 @@ export function HomeMenuScreen({
         <button
           type="button"
           onClick={() => handleCategorySelect("all")}
-          className="px-3 py-1.5 rounded-xl text-xs font-bold shrink-0 border transition"
+          className="px-3 py-1.5 rounded-lg text-xs font-bold shrink-0 border transition-colors duration-150"
           style={
             selectedCat === "all" && dietFilter !== "combos"
               ? { backgroundColor: primaryColor, borderColor: primaryColor, color: "#fff" }
@@ -547,7 +547,7 @@ export function HomeMenuScreen({
               key={c.id}
               type="button"
               onClick={() => handleCategorySelect(c.id)}
-              className="px-3 py-1.5 rounded-xl text-xs font-bold shrink-0 border transition"
+              className="px-3 py-1.5 rounded-lg text-xs font-bold shrink-0 border transition-colors duration-150"
               style={
                 active
                   ? { backgroundColor: primaryColor, borderColor: primaryColor, color: "#fff" }
@@ -668,9 +668,9 @@ export function HomeMenuScreen({
                     <div
                       key={item.id}
                       onClick={() => onSelectProduct(item)}
-                      className={`min-h-0 rounded-2xl bg-white border overflow-hidden shadow-xs flex flex-col cursor-pointer transition active:scale-[0.98] ${
+                      className={`min-h-0 rounded-xl bg-white border overflow-hidden flex flex-col cursor-pointer transition-colors duration-150 ${
                         itemAvailable
-                          ? "border-[#E4E8E5] hover:border-[#176B50]/40"
+                          ? "border-[#E4E8E5] hover:border-[#176B50]/50"
                           : "border-[#E4E8E5] opacity-65"
                       }`}
                     >
@@ -757,7 +757,7 @@ export function HomeMenuScreen({
                                 onQuickAdd(item);
                               }
                             }}
-                            className="min-h-[30px] px-2.5 py-1 rounded-xl text-white text-[11px] font-bold shrink-0 disabled:bg-gray-300"
+                            className="min-h-[30px] px-2.5 py-1 rounded-lg text-white text-[11px] font-bold shrink-0 disabled:bg-gray-300 transition-colors duration-150"
                             style={itemAvailable ? { backgroundColor: primaryColor } : undefined}
                           >
                             {itemAvailable ? "+ Add" : "Out"}
@@ -1131,7 +1131,7 @@ export function ProductDetailScreen({
               special_instructions: note.trim() || undefined,
             })
           }
-          className="flex-1 min-h-[44px] rounded-xl bg-[#176B50] text-white text-xs font-bold flex items-center justify-center gap-2 disabled:bg-gray-400 active:scale-[0.99] transition"
+          className="flex-1 min-h-[44px] rounded-lg bg-[#176B50] text-white text-xs font-bold flex items-center justify-center gap-2 disabled:bg-gray-400 transition-colors duration-150"
         >
           {!stockStatus.available
             ? "Currently Unavailable"

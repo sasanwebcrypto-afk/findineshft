@@ -89,15 +89,15 @@ export function QrShell({
     >
       {showChrome && (
         <header
-          className="shrink-0 z-30 backdrop-blur-md border-b border-[#E4E8E5] px-3.5 py-2.5 flex items-center justify-between gap-2 pt-[max(0.625rem,env(safe-area-inset-top))]"
-          style={{ backgroundColor: `${surfaceColor}F5` }}
+          className="shrink-0 z-30 border-b border-[#E4E8E5] px-3.5 py-2.5 flex items-center justify-between gap-2 pt-[max(0.625rem,env(safe-area-inset-top))]"
+          style={{ backgroundColor: surfaceColor }}
         >
           <div className="flex items-center gap-2 min-w-0">
             {showBack ? (
               <button
                 type="button"
                 onClick={() => onNavigate("home")}
-                className="w-9 h-9 rounded-full bg-[#F6F7F5] border border-[#E4E8E5] flex items-center justify-center shrink-0 active:scale-95 transition"
+                className="w-9 h-9 rounded-lg bg-[#F6F7F5] border border-[#E4E8E5] flex items-center justify-center shrink-0 transition-colors duration-150"
                 style={{ color: primaryColor }}
                 aria-label="Back to menu"
               >
@@ -105,7 +105,7 @@ export function QrShell({
               </button>
             ) : (
               <div
-                className="w-9 h-9 rounded-xl text-white font-bold text-sm flex items-center justify-center shrink-0 overflow-hidden border border-[#E4E8E5]"
+                className="w-9 h-9 rounded-lg text-white font-bold text-sm flex items-center justify-center shrink-0 overflow-hidden border border-[#E4E8E5]"
                 style={{ backgroundColor: primaryColor }}
               >
                 {logoUrl ? (
@@ -128,14 +128,13 @@ export function QrShell({
                   {restaurantName}
                 </span>
               </div>
-              <div className="flex items-center gap-1.5">
+              <div className="flex items-center gap-2">
                 <span
-                  className="text-[10px] font-bold uppercase tracking-wider"
+                  className="text-[10px] font-bold uppercase tracking-wider font-mono tabular-nums"
                   style={{ color: primaryColor }}
                 >
                   Table {tableNumber}
                 </span>
-                <span className="text-[10px] text-[#748078]">•</span>
                 <img
                   src="/findine-logo.png"
                   alt="Findine"
@@ -151,7 +150,7 @@ export function QrShell({
               <button
                 type="button"
                 onClick={() => onNavigate("profile")}
-                className="h-9 px-2.5 rounded-full bg-[#F6F7F5] border border-[#E4E8E5] text-[10px] font-bold inline-flex items-center gap-1 active:scale-95 transition"
+                className="h-9 px-2.5 rounded-lg bg-[#F6F7F5] border border-[#E4E8E5] text-[11px] font-semibold inline-flex items-center gap-1 transition-colors duration-150"
                 style={{ color: primaryColor }}
                 aria-label="Guest profile"
               >
@@ -162,7 +161,7 @@ export function QrShell({
             <button
               type="button"
               onClick={() => onNavigate("search")}
-              className="w-9 h-9 rounded-full bg-[#F6F7F5] border border-[#E4E8E5] flex items-center justify-center active:scale-95 transition"
+              className="w-9 h-9 rounded-lg bg-[#F6F7F5] border border-[#E4E8E5] flex items-center justify-center transition-colors duration-150"
               style={{ color: textColor }}
               aria-label="Search menu"
             >
@@ -183,12 +182,12 @@ export function QrShell({
           <button
             type="button"
             onClick={() => onNavigate("cart")}
-            className="w-full py-2.5 px-4 rounded-2xl text-white flex items-center justify-between shadow-lg border active:scale-[0.99] transition"
-            style={{ backgroundColor: primaryColor, borderColor: `${accentColor}55` }}
+            className="w-full py-2.5 px-4 rounded-lg text-white flex items-center justify-between border transition-colors duration-150"
+            style={{ backgroundColor: primaryColor, borderColor: primaryColor }}
           >
-            <span className="flex items-center gap-2 text-xs font-bold">
+            <span className="flex items-center gap-2 text-xs font-bold font-mono tabular-nums">
               <ShoppingBag className="w-4 h-4" style={{ color: accentColor }} />
-              {cartCount} {cartCount === 1 ? "Item" : "Items"} | {formatINR(cartSubtotal)}
+              {cartCount} {cartCount === 1 ? "Item" : "Items"} ({formatINR(cartSubtotal)})
             </span>
             <span className="text-xs font-bold flex items-center gap-1">
               View Cart <ArrowRight className="w-3.5 h-3.5" />
@@ -200,8 +199,8 @@ export function QrShell({
       {/* Fixed Bottom Navigation */}
       {showChrome && (
         <nav
-          className="shrink-0 backdrop-blur-md border-t border-[#E4E8E5] px-3 py-1.5 pb-[max(0.375rem,env(safe-area-inset-bottom))] flex items-center justify-around z-30"
-          style={{ backgroundColor: `${surfaceColor}FA` }}
+          className="shrink-0 border-t border-[#E4E8E5] px-3 py-1.5 pb-[max(0.375rem,env(safe-area-inset-bottom))] flex items-center justify-around z-30"
+          style={{ backgroundColor: surfaceColor }}
         >
           {MAIN_TABS.map((t) => {
             const Icon = t.icon;
@@ -211,7 +210,7 @@ export function QrShell({
                 key={t.key}
                 type="button"
                 onClick={() => onNavigate(t.key)}
-                className="relative flex flex-col items-center justify-center gap-0.5 min-w-[56px] min-h-[42px] px-2.5 py-1 rounded-xl transition active:scale-95"
+                className="relative flex flex-col items-center justify-center gap-0.5 min-w-[56px] min-h-[42px] px-2.5 py-1 rounded-lg transition-colors duration-150"
                 style={{ color: active ? primaryColor : `${textColor}85` }}
               >
                 <Icon className="w-4 h-4" />

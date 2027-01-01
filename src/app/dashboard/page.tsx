@@ -10,10 +10,6 @@ import {
   ChevronRight,
   Ellipsis,
   QrCode,
-  ShoppingBag,
-  TrendingUp,
-  Utensils,
-  Wallet,
 } from "lucide-react";
 import {
   Area,
@@ -37,7 +33,7 @@ function buildRealChartData(
 ) {
   const now = new Date();
   if (period === "This week") {
-    const dayOfWeek = (now.getDay() + 6) % 7; // Mon=0 .. Sun=6
+    const dayOfWeek = (now.getDay() + 6) % 7;
     const weekStart = new Date(now.getFullYear(), now.getMonth(), now.getDate() - dayOfWeek);
     const weekEnd = new Date(weekStart.getTime() + 7 * 86400000);
     const totals = [0, 0, 0, 0, 0, 0, 0];
@@ -97,13 +93,7 @@ export default function DashboardOverviewPage() {
   const qrPct = Math.max(0, 100 - dineInPct - takeawayPct);
 
   const chartData = buildRealChartData(validOrders, period);
-
   const periodTotal = chartData.reduce((s, d) => s + d.sales, 0);
-  const maxChartSales = Math.max(0, ...chartData.map((d) => d.sales));
-  const sparkSeries =
-    maxChartSales > 0
-      ? chartData.map((d) => Math.max(4, Math.round((d.sales / maxChartSales) * 60)))
-      : [0, 0, 0, 0, 0, 0, 0];
 
   // Top performers
   const prodStats: Record<string, { name: string; category: string; sold: number; revenue: number }> = {};
@@ -124,7 +114,7 @@ export default function DashboardOverviewPage() {
   });
   const topProducts = Object.values(prodStats)
     .sort((a, b) => b.revenue - a.revenue)
-    .slice(0, 3);
+    .slice(0, 4);
 
   const cycleOrderStatus = (id: string, current: OrderStatus) => {
     const next: OrderStatus =
@@ -142,223 +132,39 @@ export default function DashboardOverviewPage() {
 
   return (
     <div>
-      {/* Welcome Row */}
+      {/* Direct Functional Header */}
       <section className="welcome-row">
         <div>
-          <h1>
-            Good afternoon<span className="wave">✳</span>
-          </h1>
-          <p className="text-xs text-[#6f7b72] mt-0.5">
-            {activeOutlet.name} · {activeOutlet.city}
+          <h1>Workspace Overview</h1>
+          <p className="text-xs text-[#6E7A73] mt-0.5">
+            {activeOutlet.name} ({activeOutlet.city})
           </p>
         </div>
         <div className="welcome-actions">
           <Link href="/dashboard/tables" className="dineos-btn dineos-btn-secondary">
             <QrCode size={15} /> Table QRs
           </Link>
-          <Link href="/dashboard/pos" className="dineos-btn dineos-btn-primary">
-            <Calculator size={15} /> Open POS
-          </Link>
           <Link href="/dashboard/kds" className="dineos-btn dineos-btn-secondary">
             <ChefHat size={15} /> Live KDS
           </Link>
+          <Link href="/dashboard/pos" className="dineos-btn dineos-btn-primary">
+            <Calculator size={15} /> Open POS
+          </Link>
         </div>
       </section>
 
-      {/* Metric Grid */}
-      <section className="metric-grid">
-        <MetricCard
-          label="Today's revenue"
-          value={formatINR(totalRevenue)}
-          change={totalRevenue > 0 ? "Live" : "0%"}
-          note="incl. GST"
-          icon={<Wallet size={18} />}
-          tone="green"
-          spark={sparkSeries}
-        />
-        <MetricCard
-          label="Total orders"
-          value={String(orders.length)}
-          change={orders.length > 0 ? "Live" : "0%"}
-          note="all channels"
-          icon={<ShoppingBag size={18} />}
-          tone="peach"
-          spark={sparkSeries}
-        />
-        <MetricCard
-          label="Average order value"
-          value={formatINR(aov)}
-          change={aov > 0 ? "Live" : "0%"}
-          note="per ticket"
-          icon={<TrendingUp size={18} />}
-          tone="lavender"
-          spark={sparkSeries}
-        />
-        <MetricCard
-          label="Tables occupied"
-          value={`${occupiedTables} / ${tables.length}`}
-          change={`${Math.round((occupiedTables / Math.max(1, tables.length)) * 100)}%`}
-          note={`${tables.length - occupiedTables} available`}
-          icon={<Utensils size={18} />}
-          tone="blue"
-          spark={sparkSeries}
-        />
-      </section>
-
-      {/* Insights Grid */}
-      <section className="insights-grid">
-        <div className="dineos-panel">
-          <div className="panel-heading">
-            <div>
-              <h2>Sales overview</h2>
-            </div>
-            <div className="flex items-center gap-1">
-              <button
-                className="select-button"
-                onClick={() =>
-                  setPeriod(period === "This week" ? "This month" : "This week")
-                }
-              >
-                {period} <ChevronDown size={14} />
-              </button>
-              <Link href="/dashboard/analytics" className="icon-button">
-                <Ellipsis size={18} />
-              </Link>
-            </div>
-          </div>
-
-          <div className="chart-summary">
-            <strong>{formatINR(periodTotal)}</strong>
-            <span className="trend-pill">
-              <ArrowUpRight size={13} /> {periodTotal > 0 ? "Live" : "0%"}
-            </span>
-          </div>
-
-          <div className="chart-wrap">
-            <ResponsiveContainer width="100%" height={180} minWidth={0}>
-              <AreaChart
-                data={chartData}
-                margin={{ top: 10, right: 8, left: -16, bottom: 0 }}
-              >
-                <defs>
-                  <linearGradient id="salesFill" x1="0" y1="0" x2="0" y2="1">
-                    <stop offset="0%" stopColor="#2c8063" stopOpacity={0.22} />
-                    <stop offset="95%" stopColor="#2c8063" stopOpacity={0.01} />
-                  </linearGradient>
-                </defs>
-                <CartesianGrid stroke="#edf0eb" vertical={false} strokeDasharray="3 5" />
-                <XAxis
-                  dataKey="day"
-                  axisLine={false}
-                  tickLine={false}
-                  tick={{ fill: "#929b92", fontSize: 11 }}
-                  dy={8}
-                />
-                <YAxis
-                  axisLine={false}
-                  tickLine={false}
-                  tick={{ fill: "#929b92", fontSize: 11 }}
-                  domain={[0, (dataMax: number) => (dataMax > 0 ? Math.ceil(dataMax * 1.2) : 1000)]}
-                  tickFormatter={(v) =>
-                    v >= 1000 ? `₹${Math.round(v / 1000)}k` : `₹${v}`
-                  }
-                />
-                <Tooltip
-                  contentStyle={{
-                    border: "1px solid #e8ece6",
-                    borderRadius: 12,
-                    boxShadow: "0 8px 24px #243b2d12",
-                    fontSize: 12,
-                  }}
-                  formatter={(value) => [
-                    `₹${Number(value).toLocaleString("en-IN")}`,
-                    "Sales",
-                  ]}
-                />
-                <Area
-                  type="monotone"
-                  dataKey="sales"
-                  stroke="#287758"
-                  strokeWidth={2.6}
-                  fill="url(#salesFill)"
-                  isAnimationActive={false}
-                  dot={{ r: 3.5, fill: "#287758", stroke: "#fff", strokeWidth: 2 }}
-                  activeDot={{ r: 5, fill: "#287758", stroke: "#fff", strokeWidth: 3 }}
-                />
-              </AreaChart>
-            </ResponsiveContainer>
-          </div>
-
-          <div className="chart-foot">
-            <span>
-              <i className="legend-dot" /> Revenue
-            </span>
-            <span>Daily sales performance</span>
-          </div>
-        </div>
-
-        <div className="dineos-panel">
-          <div className="panel-heading">
-            <div>
-              <h2>Where orders come from</h2>
-            </div>
-            <Link href="/dashboard/orders" className="icon-button">
-              <Ellipsis size={18} />
-            </Link>
-          </div>
-
-          <div className="donut-area">
-            <div
-              className="donut"
-              style={{
-                background: `conic-gradient(#2c7957 0 ${dineInPct}%, #e9a36f ${dineInPct}% ${
-                  dineInPct + takeawayPct
-                }%, #8ba9c1 ${dineInPct + takeawayPct}% 100%)`,
-              }}
-            >
-              <div className="donut-center">
-                <strong>{orders.length}</strong>
-                <span>Total orders</span>
-              </div>
-            </div>
-          </div>
-
-          <div className="channel-legend">
-            <ChannelRow
-              color="channel-green"
-              label="Dine in"
-              value={`${dineInPct}%`}
-              count={`${dineInCount} orders`}
-            />
-            <ChannelRow
-              color="channel-orange"
-              label="Takeaway"
-              value={`${takeawayPct}%`}
-              count={`${takeawayCount} orders`}
-            />
-            <ChannelRow
-              color="channel-blue"
-              label="QR ordering"
-              value={`${qrPct}%`}
-              count={`${qrCount} orders`}
-            />
-          </div>
-        </div>
-      </section>
-
-      {/* Lower Grid */}
-      <section className="lower-grid">
+      {/* Content-First: Live Orders & Top Performers */}
+      <section className="lower-grid mb-4">
         <div className="dineos-panel">
           <div className="panel-heading">
             <div>
               <h2>
-                Recent orders{" "}
-                <span className="live-badge">
-                  <i /> LIVE
-                </span>
+                Recent orders
+                <span className="live-badge">LIVE</span>
               </h2>
             </div>
             <button
+              type="button"
               className="text-button"
               onClick={() => setShowAllOrders((p) => !p)}
             >
@@ -379,62 +185,70 @@ export default function DashboardOverviewPage() {
                 </tr>
               </thead>
               <tbody>
-                {(showAllOrders ? orders : orders.slice(0, 4)).map((order, idx) => {
-                  const guest = order.customer_name || "Walk-in Guest";
-                  const initials = guest
-                    .split(" ")
-                    .map((w) => w[0])
-                    .join("")
-                    .slice(0, 2)
-                    .toUpperCase();
-                  return (
-                    <tr key={order.id}>
-                      <td>
-                        <b className="order-id">{order.order_number}</b>
-                        <small>
-                          <TimeAgo iso={order.created_at} />
-                        </small>
-                      </td>
-                      <td>
-                        <div className="customer-cell">
-                          <span
-                            className={`customer-avatar ${
-                              avatarTones[idx % avatarTones.length]
-                            }`}
-                          >
-                            {initials}
+                {orders.length === 0 ? (
+                  <tr>
+                    <td colSpan={6} className="text-center py-8 text-xs text-[#6E7A73]">
+                      No orders yet. New POS and QR orders appear here live.
+                    </td>
+                  </tr>
+                ) : (
+                  (showAllOrders ? orders : orders.slice(0, 6)).map((order, idx) => {
+                    const guest = order.customer_name || "Walk-in Guest";
+                    const initials = guest
+                      .split(" ")
+                      .map((w) => w[0])
+                      .join("")
+                      .slice(0, 2)
+                      .toUpperCase();
+                    return (
+                      <tr key={order.id}>
+                        <td>
+                          <b className="order-id font-mono tabular-nums">{order.order_number}</b>
+                          <small>
+                            <TimeAgo iso={order.created_at} />
+                          </small>
+                        </td>
+                        <td>
+                          <div className="customer-cell">
+                            <span
+                              className={`customer-avatar ${
+                                avatarTones[idx % avatarTones.length]
+                              }`}
+                            >
+                              {initials}
+                            </span>
+                            <b>{guest}</b>
+                          </div>
+                        </td>
+                        <td>
+                          {order.source === "qr"
+                            ? `QR Table ${order.table_number || "T1"}`
+                            : order.table_number
+                            ? `Dine in ${order.table_number}`
+                            : order.order_type}
+                        </td>
+                        <td className="font-bold font-mono tabular-nums text-[#17211D]">
+                          {formatINR(order.total_amount)}
+                        </td>
+                        <td>
+                          <span className={`status-pill status-${order.status}`}>
+                            {order.status}
                           </span>
-                          <b>{guest}</b>
-                        </div>
-                      </td>
-                      <td>
-                        {order.source === "qr"
-                          ? `QR order · ${order.table_number || "T1"}`
-                          : order.table_number
-                          ? `Dine in · ${order.table_number}`
-                          : order.order_type}
-                      </td>
-                      <td className="font-bold text-[#435247]">
-                        {formatINR(order.total_amount)}
-                      </td>
-                      <td>
-                        <span className={`status-pill status-${order.status}`}>
-                          <i />
-                          {order.status}
-                        </span>
-                      </td>
-                      <td>
-                        <button
-                          className="row-more"
-                          title="Advance order status"
-                          onClick={() => cycleOrderStatus(order.id, order.status)}
-                        >
-                          <ChevronRight size={16} />
-                        </button>
-                      </td>
-                    </tr>
-                  );
-                })}
+                        </td>
+                        <td>
+                          <button
+                            type="button"
+                            className="row-more"
+                            title="Advance order status"
+                            onClick={() => cycleOrderStatus(order.id, order.status)}
+                          >
+                            <ChevronRight size={16} />
+                          </button>
+                        </td>
+                      </tr>
+                    );
+                  })
+                )}
               </tbody>
             </table>
           </div>
@@ -443,31 +257,34 @@ export default function DashboardOverviewPage() {
         <div className="dineos-panel">
           <div className="panel-heading">
             <div>
-              <h2>Top performers</h2>
+              <h2>Top dishes</h2>
             </div>
-            <Link href="/dashboard/menu" className="icon-button">
+            <Link href="/dashboard/menu" className="icon-button" aria-label="Menu">
               <Ellipsis size={18} />
             </Link>
           </div>
 
           <div className="product-list">
-            {topProducts.map((product, index) => (
-              <div className="product-row" key={product.name}>
-                <div className="product-emoji">
-                  {index === 0 ? "☕" : index === 1 ? "🥑" : "🍰"}
-                </div>
-                <div className="product-info">
-                  <b>{product.name}</b>
-                  <span>
-                    {product.category} · {product.sold} sold
-                  </span>
-                </div>
-                <div className="product-revenue">
-                  <b>{formatINR(product.revenue)}</b>
-                  <span>Revenue</span>
-                </div>
+            {topProducts.length === 0 ? (
+              <div className="py-8 text-center text-xs text-[#6E7A73]">
+                No dish sales recorded yet.
               </div>
-            ))}
+            ) : (
+              topProducts.map((product) => (
+                <div className="product-row" key={product.name}>
+                  <div className="product-info">
+                    <b>{product.name}</b>
+                    <span>
+                      {product.category} ({product.sold} sold)
+                    </span>
+                  </div>
+                  <div className="product-revenue">
+                    <b className="font-mono tabular-nums">{formatINR(product.revenue)}</b>
+                    <span>Revenue</span>
+                  </div>
+                </div>
+              ))
+            )}
           </div>
 
           <Link
@@ -478,73 +295,155 @@ export default function DashboardOverviewPage() {
           </Link>
         </div>
       </section>
-    </div>
-  );
-}
 
-function MetricCard({
-  label,
-  value,
-  change,
-  note,
-  icon,
-  tone,
-  spark,
-}: {
-  label: string;
-  value: string;
-  change: string;
-  note: string;
-  icon: React.ReactNode;
-  tone: string;
-  spark: number[];
-}) {
-  const points = spark.map((n, i) => `${i * 10},${42 - n * 0.52}`).join(" ");
-  return (
-    <div className="metric-card">
-      <div className="metric-top">
-        <span>{label}</span>
-        <div className={`metric-icon ${tone}`}>{icon}</div>
-      </div>
-      <div className="metric-value">{value}</div>
-      <div className="metric-bottom">
-        <span className="metric-change">
-          <ArrowUpRight size={13} />
-          {change}
-        </span>
-        <span className="metric-note">{note}</span>
-        <svg className="sparkline" viewBox="0 0 90 44" preserveAspectRatio="none">
-          <polyline
-            points={points}
-            fill="none"
-            stroke="#5b9a7b"
-            strokeWidth="2.5"
-            strokeLinecap="round"
-            strokeLinejoin="round"
-          />
-        </svg>
-      </div>
-    </div>
-  );
-}
+      {/* Sales Overview & Proportional Channel Breakdown */}
+      <section className="insights-grid">
+        <div className="dineos-panel">
+          <div className="panel-heading">
+            <div>
+              <h2>Sales overview</h2>
+            </div>
+            <div className="flex items-center gap-1">
+              <button
+                type="button"
+                className="select-button"
+                onClick={() =>
+                  setPeriod(period === "This week" ? "This month" : "This week")
+                }
+              >
+                {period} <ChevronDown size={14} />
+              </button>
+              <Link href="/dashboard/analytics" className="icon-button" aria-label="Analytics">
+                <Ellipsis size={18} />
+              </Link>
+            </div>
+          </div>
 
-function ChannelRow({
-  color,
-  label,
-  value,
-  count,
-}: {
-  color: string;
-  label: string;
-  value: string;
-  count: string;
-}) {
-  return (
-    <div className="channel-row">
-      <span className={`channel-dot ${color}`} />
-      <b>{label}</b>
-      <span className="channel-count">{count}</span>
-      <strong>{value}</strong>
+          <div className="chart-summary">
+            <strong className="font-mono tabular-nums">{formatINR(periodTotal)}</strong>
+            <span className="trend-pill">
+              <ArrowUpRight size={13} /> {periodTotal > 0 ? "Live" : "0%"}
+            </span>
+          </div>
+
+          <div className="chart-wrap">
+            <ResponsiveContainer width="100%" height={180} minWidth={0}>
+              <AreaChart
+                data={chartData}
+                margin={{ top: 10, right: 8, left: -16, bottom: 0 }}
+              >
+                <CartesianGrid stroke="#edf0eb" vertical={false} strokeDasharray="3 5" />
+                <XAxis
+                  dataKey="day"
+                  axisLine={false}
+                  tickLine={false}
+                  tick={{ fill: "#6E7A73", fontSize: 11 }}
+                  dy={8}
+                />
+                <YAxis
+                  axisLine={false}
+                  tickLine={false}
+                  tick={{ fill: "#6E7A73", fontSize: 11 }}
+                  domain={[0, (dataMax: number) => (dataMax > 0 ? Math.ceil(dataMax * 1.2) : 1000)]}
+                  tickFormatter={(v) =>
+                    v >= 1000 ? `₹${Math.round(v / 1000)}k` : `₹${v}`
+                  }
+                />
+                <Tooltip
+                  contentStyle={{
+                    border: "1px solid #e5e9e6",
+                    borderRadius: 8,
+                    boxShadow: "0 2px 8px rgba(0,0,0,0.08)",
+                    fontSize: 12,
+                  }}
+                  formatter={(value) => [
+                    `₹${Number(value).toLocaleString("en-IN")}`,
+                    "Sales",
+                  ]}
+                />
+                <Area
+                  type="monotone"
+                  dataKey="sales"
+                  stroke="#176B50"
+                  strokeWidth={2.2}
+                  fill="#176B50"
+                  fillOpacity={0.08}
+                  isAnimationActive={false}
+                  dot={{ r: 3, fill: "#176B50", stroke: "#fff", strokeWidth: 2 }}
+                  activeDot={{ r: 5, fill: "#176B50", stroke: "#fff", strokeWidth: 2 }}
+                />
+              </AreaChart>
+            </ResponsiveContainer>
+          </div>
+        </div>
+
+        <div className="dineos-panel flex flex-col justify-between">
+          <div className="panel-heading">
+            <div>
+              <h2>Order channels</h2>
+            </div>
+            <Link href="/dashboard/orders" className="icon-button" aria-label="Orders">
+              <Ellipsis size={18} />
+            </Link>
+          </div>
+
+          <div className="space-y-4 my-auto py-3">
+            {[
+              { label: "Dine in", count: dineInCount, pct: dineInPct, color: "#176B50" },
+              { label: "QR ordering", count: qrCount, pct: qrPct, color: "#3B6E8C" },
+              { label: "Takeaway", count: takeawayCount, pct: takeawayPct, color: "#C49A5A" },
+            ].map((ch) => (
+              <div key={ch.label} className="space-y-1.5">
+                <div className="flex items-center justify-between text-xs">
+                  <span className="font-semibold text-[#17211D]">{ch.label}</span>
+                  <span className="font-mono tabular-nums text-[#6E7A73]">
+                    {ch.count} orders ({ch.pct}%)
+                  </span>
+                </div>
+                <div className="h-2 w-full rounded bg-[#F1F4F2] overflow-hidden">
+                  <div
+                    className="h-full rounded transition-all duration-150"
+                    style={{ width: `${ch.pct}%`, backgroundColor: ch.color }}
+                  />
+                </div>
+              </div>
+            ))}
+          </div>
+
+          <div className="pt-3 border-t border-[#E5E9E6] flex items-center justify-between text-xs">
+            <span className="text-[#6E7A73]">Total orders</span>
+            <strong className="font-mono tabular-nums text-[#17211D]">{orders.length}</strong>
+          </div>
+        </div>
+      </section>
+
+      {/* Compact Operational Summary Strip */}
+      <section className="metric-grid">
+        <div className="metric-card">
+          <div className="text-xs font-semibold text-[#6E7A73]">Revenue (incl. GST)</div>
+          <div className="text-xl font-bold font-mono tabular-nums text-[#17211D] mt-1">
+            {formatINR(totalRevenue)}
+          </div>
+        </div>
+        <div className="metric-card">
+          <div className="text-xs font-semibold text-[#6E7A73]">Total orders</div>
+          <div className="text-xl font-bold font-mono tabular-nums text-[#17211D] mt-1">
+            {orders.length}
+          </div>
+        </div>
+        <div className="metric-card">
+          <div className="text-xs font-semibold text-[#6E7A73]">Average ticket</div>
+          <div className="text-xl font-bold font-mono tabular-nums text-[#17211D] mt-1">
+            {formatINR(aov)}
+          </div>
+        </div>
+        <div className="metric-card">
+          <div className="text-xs font-semibold text-[#6E7A73]">Tables occupied</div>
+          <div className="text-xl font-bold font-mono tabular-nums text-[#17211D] mt-1">
+            {occupiedTables} / {tables.length}
+          </div>
+        </div>
+      </section>
     </div>
   );
 }
