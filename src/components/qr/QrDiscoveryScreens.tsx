@@ -40,7 +40,7 @@ const HERO_COVER =
 function DietTag({ type }: { type: "veg" | "non_veg" | "egg" }) {
   const label = type === "veg" ? "Veg" : type === "egg" ? "Egg" : "Non-Veg";
   return (
-    <span className="px-1.5 py-0.5 rounded bg-white/95 border border-[#E5E7EB] text-[9px] font-semibold text-[#374151] leading-none">
+    <span className="px-1.5 py-0.5 rounded bg-white/95 border border-[#EAE7DE] text-[9px] font-semibold text-[#27332B]/80 leading-none">
       {label}
     </span>
   );
@@ -86,10 +86,10 @@ export function QrRegisterScreen({
   };
 
   return (
-    <div className="h-full w-full overflow-hidden flex flex-col justify-between bg-[#FAFAFA] px-4 py-3">
-      <header className="shrink-0 flex items-center justify-between gap-2 pb-2.5 border-b border-[#E5E7EB]">
+    <div className="h-full w-full overflow-hidden flex flex-col justify-between bg-[#F8F6F0] px-4 py-3">
+      <header className="shrink-0 flex items-center justify-between gap-2 pb-2.5 border-b border-[#EAE7DE]">
         <div className="flex items-center gap-2.5 min-w-0">
-          <div className="w-9 h-9 rounded-lg bg-[#111827] text-white font-semibold text-sm flex items-center justify-center shrink-0 overflow-hidden">
+          <div className="w-9 h-9 rounded-lg bg-[#214A35] text-white font-semibold text-sm flex items-center justify-center shrink-0 overflow-hidden">
             {org.logo_url ? (
               <img src={org.logo_url} alt={org.name} className="w-full h-full object-cover" />
             ) : (
@@ -97,8 +97,8 @@ export function QrRegisterScreen({
             )}
           </div>
           <div className="min-w-0">
-            <div className="text-sm font-semibold text-[#111827] truncate">{org.name}</div>
-            <div className="text-[11px] font-mono text-[#6B7280]">Table {tableNumber}</div>
+            <div className="text-sm font-semibold text-[#27332B] truncate">{org.name}</div>
+            <div className="text-[11px] font-mono text-[#27332B]/65">Table {tableNumber}</div>
           </div>
         </div>
         <img src="/findine-logo.png" alt="Findine" className="h-3.5 w-auto object-contain shrink-0" />
@@ -106,20 +106,20 @@ export function QrRegisterScreen({
 
       <div className="flex-1 min-h-0 flex flex-col justify-center gap-3 py-2">
         <div className="space-y-1">
-          <h1 className="text-xl font-bold text-[#111827] leading-tight">
+          <h1 className="text-xl font-bold text-[#27332B] leading-tight">
             Guest Check-in
           </h1>
-          <p className="text-xs text-[#6B7280]">
+          <p className="text-xs text-[#27332B]/65">
             Enter your details for member offers and order updates at {org.name}.
           </p>
         </div>
 
         <form
           onSubmit={handleSubmit}
-          className="rounded-xl bg-white border border-[#E5E7EB] p-4 space-y-3"
+          className="rounded-xl bg-white border border-[#EAE7DE] p-4 space-y-3"
         >
           <div>
-            <label className="block text-xs font-medium text-[#374151] mb-1">
+            <label className="block text-xs font-medium text-[#27332B]/80 mb-1">
               Full Name
             </label>
             <input
@@ -127,11 +127,11 @@ export function QrRegisterScreen({
               value={name}
               onChange={(e) => setName(e.target.value)}
               placeholder="Enter your full name"
-              className="w-full rounded-lg bg-white border border-[#D1D5DB] px-3 py-2 text-xs text-[#111827] focus:outline-2 focus:outline-[#111827]"
+              className="w-full rounded-lg bg-white border border-[#EAE7DE] px-3 py-2 text-xs text-[#27332B] focus:outline-2 focus:outline-[#214A35]"
             />
           </div>
           <div>
-            <label className="block text-xs font-medium text-[#374151] mb-1">
+            <label className="block text-xs font-medium text-[#27332B]/80 mb-1">
               Phone Number
             </label>
             <input
@@ -139,11 +139,11 @@ export function QrRegisterScreen({
               value={phone}
               onChange={(e) => setPhone(e.target.value)}
               placeholder="Enter 10-digit mobile number"
-              className="w-full rounded-lg bg-white border border-[#D1D5DB] px-3 py-2 text-xs text-[#111827] focus:outline-2 focus:outline-[#111827]"
+              className="w-full rounded-lg bg-white border border-[#EAE7DE] px-3 py-2 text-xs text-[#27332B] focus:outline-2 focus:outline-[#214A35]"
             />
           </div>
           <div>
-            <label className="block text-xs font-medium text-[#374151] mb-1">
+            <label className="block text-xs font-medium text-[#27332B]/80 mb-1">
               Email Address
             </label>
             <input
@@ -151,12 +151,12 @@ export function QrRegisterScreen({
               value={email}
               onChange={(e) => setEmail(e.target.value)}
               placeholder="Enter email address"
-              className="w-full rounded-lg bg-white border border-[#D1D5DB] px-3 py-2 text-xs text-[#111827] focus:outline-2 focus:outline-[#111827]"
+              className="w-full rounded-lg bg-white border border-[#EAE7DE] px-3 py-2 text-xs text-[#27332B] focus:outline-2 focus:outline-[#214A35]"
             />
           </div>
 
           {error && (
-            <div className="rounded-lg bg-[#F3F4F6] border border-[#D1D5DB] px-3 py-2 text-xs font-medium text-[#111827]">
+            <div className="rounded-lg bg-[#E8EFE5] border border-[#EAE7DE] px-3 py-2 text-xs font-medium text-[#27332B]">
               {error}
             </div>
           )}
@@ -164,7 +164,7 @@ export function QrRegisterScreen({
           <button
             type="submit"
             disabled={submitting}
-            className="w-full min-h-[44px] rounded-lg bg-[#111827] hover:bg-[#1F2937] text-white text-xs font-semibold flex items-center justify-center gap-2 disabled:opacity-60 transition-colors duration-150"
+            className="w-full min-h-[44px] rounded-lg bg-[#214A35] hover:bg-[#193A29] text-white text-xs font-semibold flex items-center justify-center gap-2 disabled:opacity-60 transition-colors duration-150"
           >
             {submitting ? "Opening Menu..." : "Continue to Menu"}
             <ArrowRight className="w-4 h-4" />
@@ -177,7 +177,7 @@ export function QrRegisterScreen({
           <button
             type="button"
             onClick={onSkipGuest}
-            className="w-full min-h-[42px] rounded-lg border border-[#D1D5DB] bg-white hover:bg-[#F3F4F6] text-xs font-semibold text-[#111827] transition-colors duration-150"
+            className="w-full min-h-[42px] rounded-lg border border-[#EAE7DE] bg-white hover:bg-[#E8EFE5] text-xs font-semibold text-[#27332B] transition-colors duration-150"
           >
             Browse Menu as Guest
           </button>
@@ -205,23 +205,23 @@ export function WelcomeScreen({
   onCancel: () => void;
 }) {
   return (
-    <div className="h-full w-full overflow-hidden flex flex-col justify-between bg-[#FAFAFA]">
-      <div className="relative h-44 shrink-0 bg-[#111827]">
+    <div className="h-full w-full overflow-hidden flex flex-col justify-between bg-[#F8F6F0]">
+      <div className="relative h-44 shrink-0 bg-[#214A35]">
         <img src={HERO_COVER} alt={org.name} className="w-full h-full object-cover opacity-75" />
         <div className="absolute top-3 left-3 right-3 flex items-center justify-between">
-          <div className="px-2.5 py-1 rounded-lg bg-white border border-[#E5E7EB] flex items-center">
+          <div className="px-2.5 py-1 rounded-lg bg-white border border-[#EAE7DE] flex items-center">
             <img src="/findine-logo.png" alt="Findine" className="h-3.5 w-auto object-contain" />
           </div>
           <button
             type="button"
             onClick={onCancel}
-            className="px-3 py-1 rounded-lg bg-white border border-[#E5E7EB] text-[11px] font-semibold text-[#111827]"
+            className="px-3 py-1 rounded-lg bg-white border border-[#EAE7DE] text-[11px] font-semibold text-[#27332B]"
           >
             Exit
           </button>
         </div>
         <div className="absolute bottom-3 left-4 right-4 flex items-end gap-3 text-white">
-          <div className="w-12 h-12 rounded-lg bg-[#111827] border border-white/60 overflow-hidden flex items-center justify-center shrink-0">
+          <div className="w-12 h-12 rounded-lg bg-[#214A35] border border-white/60 overflow-hidden flex items-center justify-center shrink-0">
             {org.logo_url ? (
               <img src={org.logo_url} alt={org.name} className="w-full h-full object-cover" />
             ) : (
@@ -229,7 +229,7 @@ export function WelcomeScreen({
             )}
           </div>
           <div className="min-w-0">
-            <span className="inline-block px-2 py-0.5 rounded bg-white text-[#111827] text-[10px] font-semibold font-mono mb-1">
+            <span className="inline-block px-2 py-0.5 rounded bg-white text-[#27332B] text-[10px] font-semibold font-mono mb-1">
               Table {tableNumber}
             </span>
             <h1 className="text-xl font-bold leading-tight truncate">{org.name}</h1>
@@ -239,29 +239,29 @@ export function WelcomeScreen({
       </div>
 
       <div className="flex-1 min-h-0 px-4 py-3 flex flex-col justify-center gap-3">
-        <div className="grid grid-cols-3 gap-2 rounded-xl bg-white border border-[#E5E7EB] p-3 text-center">
+        <div className="grid grid-cols-3 gap-2 rounded-xl bg-white border border-[#EAE7DE] p-3 text-center">
           <div>
-            <div className="text-xs font-semibold text-[#111827]">
+            <div className="text-xs font-semibold text-[#27332B]">
               {reviewCount > 0 ? "4.8" : "Verified"}
             </div>
-            <div className="text-[10px] text-[#6B7280] mt-0.5">
+            <div className="text-[10px] text-[#27332B]/65 mt-0.5">
               {reviewCount > 0 ? `${reviewCount} reviews` : "Menu"}
             </div>
           </div>
-          <div className="border-x border-[#E5E7EB]">
-            <div className="text-xs font-semibold text-[#111827]">Open</div>
-            <div className="text-[10px] text-[#6B7280] mt-0.5">Taking orders</div>
+          <div className="border-x border-[#EAE7DE]">
+            <div className="text-xs font-semibold text-[#27332B]">Open</div>
+            <div className="text-[10px] text-[#27332B]/65 mt-0.5">Taking orders</div>
           </div>
           <div>
-            <div className="text-xs font-semibold text-[#111827] truncate px-1">
+            <div className="text-xs font-semibold text-[#27332B] truncate px-1">
               {outlet.city || "Dine-in"}
             </div>
-            <div className="text-[10px] text-[#6B7280] mt-0.5">Table {tableNumber}</div>
+            <div className="text-[10px] text-[#27332B]/65 mt-0.5">Table {tableNumber}</div>
           </div>
         </div>
 
-        <div className="rounded-xl bg-white border border-[#E5E7EB] p-3.5 text-xs text-[#374151] leading-relaxed">
-          Browse <strong className="text-[#111827]">{org.name}</strong>&apos;s menu, customize your dishes, and send orders directly to the kitchen from Table <strong>{tableNumber}</strong>.
+        <div className="rounded-xl bg-white border border-[#EAE7DE] p-3.5 text-xs text-[#27332B]/80 leading-relaxed">
+          Browse <strong className="text-[#27332B]">{org.name}</strong>&apos;s menu, customize your dishes, and send orders directly to the kitchen from Table <strong>{tableNumber}</strong>.
         </div>
       </div>
 
@@ -269,7 +269,7 @@ export function WelcomeScreen({
         <button
           type="button"
           onClick={onOrderNow}
-          className="w-full min-h-[46px] rounded-lg bg-[#111827] hover:bg-[#1F2937] text-white text-sm font-semibold flex items-center justify-center gap-2 transition-colors duration-150"
+          className="w-full min-h-[46px] rounded-lg bg-[#214A35] hover:bg-[#193A29] text-white text-sm font-semibold flex items-center justify-center gap-2 transition-colors duration-150"
         >
           Browse Menu <ArrowRight className="w-4 h-4" />
         </button>
@@ -407,8 +407,8 @@ export function HomeMenuScreen({
           onClick={() => handleCategorySelect("all")}
           className={`px-3 py-1.5 rounded-lg text-xs font-semibold shrink-0 border transition-colors duration-150 ${
             selectedCat === "all" && dietFilter !== "combos"
-              ? "bg-[#111827] border-[#111827] text-white"
-              : "bg-white border-[#E5E7EB] text-[#374151] hover:bg-[#F3F4F6]"
+              ? "bg-[#214A35] border-[#214A35] text-white"
+              : "bg-white border-[#EAE7DE] text-[#27332B]/80 hover:bg-[#E8EFE5]"
           }`}
         >
           All ({menuItems.length})
@@ -422,8 +422,8 @@ export function HomeMenuScreen({
               onClick={() => handleCategorySelect(c.id)}
               className={`px-3 py-1.5 rounded-lg text-xs font-semibold shrink-0 border transition-colors duration-150 ${
                 active
-                  ? "bg-[#111827] border-[#111827] text-white"
-                  : "bg-white border-[#E5E7EB] text-[#374151] hover:bg-[#F3F4F6]"
+                  ? "bg-[#214A35] border-[#214A35] text-white"
+                  : "bg-white border-[#EAE7DE] text-[#27332B]/80 hover:bg-[#E8EFE5]"
               }`}
             >
               {c.name} ({c.count})
@@ -438,30 +438,30 @@ export function HomeMenuScreen({
           {resolvedBundles.map((rb) => (
             <div
               key={rb.bundle.id}
-              className="w-[78%] shrink-0 snap-start rounded-xl bg-white border border-[#E5E7EB] p-3.5 flex flex-col justify-between"
+              className="w-[78%] shrink-0 snap-start rounded-xl bg-white border border-[#EAE7DE] p-3.5 flex flex-col justify-between"
             >
               <div className="space-y-2">
                 <div className="flex items-center justify-between gap-2">
-                  <span className="text-sm font-semibold text-[#111827] truncate">
+                  <span className="text-sm font-semibold text-[#27332B] truncate">
                     {rb.bundle.name}
                   </span>
                   {rb.savings > 0 && (
-                    <span className="px-2 py-0.5 rounded bg-[#F3F4F6] border border-[#E5E7EB] text-[10px] font-semibold text-[#111827] shrink-0">
+                    <span className="px-2 py-0.5 rounded bg-[#E8EFE5] border border-[#EAE7DE] text-[10px] font-semibold text-[#27332B] shrink-0">
                       Save {formatINR(rb.savings)}
                     </span>
                   )}
                 </div>
-                <p className="text-xs text-[#6B7280] line-clamp-3">
+                <p className="text-xs text-[#27332B]/65 line-clamp-3">
                   {rb.items.map((i) => i.name).join(" + ")}
                 </p>
               </div>
-              <div className="flex items-center justify-between pt-2 border-t border-[#E5E7EB]">
+              <div className="flex items-center justify-between pt-2 border-t border-[#EAE7DE]">
                 <div>
-                  <div className="text-base font-bold font-mono tabular-nums text-[#111827]">
+                  <div className="text-base font-bold font-mono tabular-nums text-[#27332B]">
                     {formatINR(rb.bundle.bundle_price)}
                   </div>
                   {rb.savings > 0 && (
-                    <div className="text-[10px] line-through text-[#6B7280]">
+                    <div className="text-[10px] line-through text-[#27332B]/65">
                       {formatINR(rb.individualTotal)}
                     </div>
                   )}
@@ -469,7 +469,7 @@ export function HomeMenuScreen({
                 <button
                   type="button"
                   onClick={() => onAddBundle?.(rb)}
-                  className="min-h-[40px] px-4 rounded-lg bg-[#111827] hover:bg-[#1F2937] text-white text-xs font-semibold transition-colors duration-150"
+                  className="min-h-[40px] px-4 rounded-lg bg-[#214A35] hover:bg-[#193A29] text-white text-xs font-semibold transition-colors duration-150"
                 >
                   Add Combo
                 </button>
@@ -479,9 +479,9 @@ export function HomeMenuScreen({
         </div>
       ) : slides.length === 0 ? (
         <div className="flex-1 min-h-0 flex items-center justify-center">
-          <div className="rounded-xl bg-white border border-[#E5E7EB] p-6 text-center space-y-2 max-w-xs">
-            <div className="text-sm font-semibold text-[#111827]">No dishes found</div>
-            <p className="text-xs text-[#6B7280]">
+          <div className="rounded-xl bg-white border border-[#EAE7DE] p-6 text-center space-y-2 max-w-xs">
+            <div className="text-sm font-semibold text-[#27332B]">No dishes found</div>
+            <p className="text-xs text-[#27332B]/65">
               Try switching categories or clearing your dietary filter.
             </p>
             <button
@@ -490,7 +490,7 @@ export function HomeMenuScreen({
                 setSelectedCat("all");
                 setDietFilter("all");
               }}
-              className="px-4 py-2 rounded-lg bg-[#111827] text-white text-xs font-semibold"
+              className="px-4 py-2 rounded-lg bg-[#214A35] text-white text-xs font-semibold"
             >
               Show All Dishes
             </button>
@@ -534,12 +534,12 @@ export function HomeMenuScreen({
                       onClick={() => onSelectProduct(item)}
                       className={`min-h-0 rounded-lg bg-white border overflow-hidden flex flex-col cursor-pointer transition-colors duration-150 ${
                         itemAvailable
-                          ? "border-[#E5E7EB] hover:border-[#9CA3AF]"
-                          : "border-[#E5E7EB] opacity-55"
+                          ? "border-[#EAE7DE] hover:border-[#9CA3AF]"
+                          : "border-[#EAE7DE] opacity-55"
                       }`}
                     >
                       {/* Compact Food Image */}
-                      <div className="relative flex-1 min-h-0 bg-[#F3F4F6] overflow-hidden">
+                      <div className="relative flex-1 min-h-0 bg-[#E8EFE5] overflow-hidden">
                         {item.image_url ? (
                           <img
                             src={item.image_url}
@@ -548,7 +548,7 @@ export function HomeMenuScreen({
                             className="w-full h-full object-cover"
                           />
                         ) : (
-                          <div className="w-full h-full flex items-center justify-center text-[10px] font-medium text-[#6B7280]">
+                          <div className="w-full h-full flex items-center justify-center text-[10px] font-medium text-[#27332B]/65">
                             {org.name}
                           </div>
                         )}
@@ -556,7 +556,7 @@ export function HomeMenuScreen({
                           <DietTag type={item.veg_type} />
                         </div>
                         {!itemAvailable && (
-                          <span className="absolute bottom-1 left-1 px-1.5 py-0.5 rounded bg-[#111827] text-white text-[8px] font-semibold">
+                          <span className="absolute bottom-1 left-1 px-1.5 py-0.5 rounded bg-[#214A35] text-white text-[8px] font-semibold">
                             {!inWindow ? "Closed" : "Out"}
                           </span>
                         )}
@@ -564,16 +564,16 @@ export function HomeMenuScreen({
 
                       {/* Compact Card Body */}
                       <div className="shrink-0 p-1.5 flex flex-col gap-1 bg-white">
-                        <div className="text-[11px] font-semibold text-[#111827] truncate leading-tight">
+                        <div className="text-[11px] font-semibold text-[#27332B] truncate leading-tight">
                           {item.name}
                         </div>
                         <div className="flex items-center justify-between gap-1">
                           <div className="min-w-0">
-                            <span className="text-[11px] font-bold font-mono tabular-nums text-[#111827]">
+                            <span className="text-[11px] font-bold font-mono tabular-nums text-[#27332B]">
                               {formatINR(item.price)}
                             </span>
                             {hasCustomizations && itemAvailable && (
-                              <span className="block text-[8px] text-[#6B7280] leading-none">
+                              <span className="block text-[8px] text-[#27332B]/65 leading-none">
                                 Options
                               </span>
                             )}
@@ -590,7 +590,7 @@ export function HomeMenuScreen({
                                 onQuickAdd(item);
                               }
                             }}
-                            className="min-h-[26px] px-2 py-0.5 rounded bg-[#111827] hover:bg-[#1F2937] text-white text-[10px] font-semibold shrink-0 disabled:bg-[#D1D5DB] disabled:text-[#6B7280] transition-colors duration-150"
+                            className="min-h-[26px] px-2 py-0.5 rounded bg-[#214A35] hover:bg-[#193A29] text-white text-[10px] font-semibold shrink-0 disabled:bg-[#D1D5DB] disabled:text-[#27332B]/65 transition-colors duration-150"
                           >
                             {itemAvailable ? "Add" : "Out"}
                           </button>
@@ -610,7 +610,7 @@ export function HomeMenuScreen({
                 type="button"
                 onClick={() => scrollToSlide(currentPage - 1)}
                 disabled={currentPage === 0}
-                className="w-7 h-7 rounded-lg bg-white border border-[#E5E7EB] flex items-center justify-center disabled:opacity-35"
+                className="w-7 h-7 rounded-lg bg-white border border-[#EAE7DE] flex items-center justify-center disabled:opacity-35"
                 aria-label="Previous menu page"
               >
                 <ChevronLeft className="w-3.5 h-3.5" />
@@ -625,11 +625,11 @@ export function HomeMenuScreen({
                     className="h-1.5 rounded transition-all"
                     style={{
                       width: currentPage === idx ? 18 : 6,
-                      backgroundColor: currentPage === idx ? "#111827" : "#D1D5DB",
+                      backgroundColor: currentPage === idx ? "#214A35" : "#EAE7DE",
                     }}
                   />
                 ))}
-                <span className="text-[10px] font-medium font-mono text-[#6B7280] ml-1">
+                <span className="text-[10px] font-medium font-mono text-[#27332B]/65 ml-1">
                   {currentPage + 1}/{slides.length}
                 </span>
               </div>
@@ -637,7 +637,7 @@ export function HomeMenuScreen({
                 type="button"
                 onClick={() => scrollToSlide(currentPage + 1)}
                 disabled={currentPage >= slides.length - 1}
-                className="w-7 h-7 rounded-lg bg-white border border-[#E5E7EB] flex items-center justify-center disabled:opacity-35"
+                className="w-7 h-7 rounded-lg bg-white border border-[#EAE7DE] flex items-center justify-center disabled:opacity-35"
                 aria-label="Next menu page"
               >
                 <ChevronRight className="w-3.5 h-3.5" />
@@ -678,20 +678,20 @@ export function SearchScreen({
   return (
     <div className="h-full min-h-0 overflow-hidden flex flex-col p-3 gap-2.5">
       <div className="shrink-0 relative">
-        <Search className="w-4 h-4 text-[#6B7280] absolute left-3.5 top-1/2 -translate-y-1/2" />
+        <Search className="w-4 h-4 text-[#27332B]/65 absolute left-3.5 top-1/2 -translate-y-1/2" />
         <input
           autoFocus
           value={query}
           onChange={(e) => setQuery(e.target.value)}
           onBlur={() => query.trim() && onSaveSearch(query.trim())}
           placeholder="Search dishes, ingredients, or category"
-          className="w-full pl-10 pr-9 py-2.5 rounded-lg bg-white border border-[#D1D5DB] text-xs text-[#111827] focus:outline-2 focus:outline-[#111827]"
+          className="w-full pl-10 pr-9 py-2.5 rounded-lg bg-white border border-[#EAE7DE] text-xs text-[#27332B] focus:outline-2 focus:outline-[#214A35]"
         />
         {query && (
           <button
             type="button"
             onClick={() => setQuery("")}
-            className="absolute right-3 top-1/2 -translate-y-1/2 text-[#6B7280]"
+            className="absolute right-3 top-1/2 -translate-y-1/2 text-[#27332B]/65"
             aria-label="Clear search"
           >
             <X className="w-4 h-4" />
@@ -701,13 +701,13 @@ export function SearchScreen({
 
       {!query && recentSearches.length > 0 && (
         <div className="shrink-0 flex items-center gap-1.5 overflow-x-auto [&::-webkit-scrollbar]:hidden">
-          <span className="text-[11px] font-medium text-[#6B7280] shrink-0">Recent</span>
+          <span className="text-[11px] font-medium text-[#27332B]/65 shrink-0">Recent</span>
           {recentSearches.map((s) => (
             <button
               key={s}
               type="button"
               onClick={() => setQuery(s)}
-              className="px-2.5 py-1 rounded-lg bg-white border border-[#E5E7EB] text-[#111827] text-[11px] font-medium shrink-0"
+              className="px-2.5 py-1 rounded-lg bg-white border border-[#EAE7DE] text-[#27332B] text-[11px] font-medium shrink-0"
             >
               {s}
             </button>
@@ -717,7 +717,7 @@ export function SearchScreen({
 
       {results.length === 0 ? (
         <div className="flex-1 min-h-0 flex items-center justify-center">
-          <div className="rounded-xl bg-white border border-[#E5E7EB] p-6 text-center text-xs text-[#6B7280]">
+          <div className="rounded-xl bg-white border border-[#EAE7DE] p-6 text-center text-xs text-[#27332B]/65">
             No dishes match &ldquo;{query}&rdquo;.
           </div>
         </div>
@@ -731,9 +731,9 @@ export function SearchScreen({
                 if (query.trim()) onSaveSearch(query.trim());
                 onSelectProduct(item);
               }}
-              className="snap-start text-left rounded-xl bg-white border border-[#E5E7EB] p-2.5 flex items-center gap-2.5 overflow-hidden hover:border-[#9CA3AF] transition-colors duration-150"
+              className="snap-start text-left rounded-xl bg-white border border-[#EAE7DE] p-2.5 flex items-center gap-2.5 overflow-hidden hover:border-[#9CA3AF] transition-colors duration-150"
             >
-              <div className="w-16 h-16 rounded-lg overflow-hidden bg-[#F3F4F6] shrink-0">
+              <div className="w-16 h-16 rounded-lg overflow-hidden bg-[#E8EFE5] shrink-0">
                 {item.image_url ? (
                   <img
                     src={item.image_url}
@@ -741,21 +741,21 @@ export function SearchScreen({
                     className="w-full h-full object-cover"
                   />
                 ) : (
-                  <div className="w-full h-full flex items-center justify-center text-[10px] text-[#6B7280]">
+                  <div className="w-full h-full flex items-center justify-center text-[10px] text-[#27332B]/65">
                     Dish
                   </div>
                 )}
               </div>
               <div className="flex-1 min-w-0">
-                <div className="text-xs font-semibold text-[#111827] truncate">
+                <div className="text-xs font-semibold text-[#27332B] truncate">
                   {item.name}
                 </div>
                 {item.description && (
-                  <div className="text-[10px] text-[#6B7280] line-clamp-2 mt-0.5">
+                  <div className="text-[10px] text-[#27332B]/65 line-clamp-2 mt-0.5">
                     {item.description}
                   </div>
                 )}
-                <div className="text-xs font-bold font-mono tabular-nums text-[#111827] mt-1">
+                <div className="text-xs font-bold font-mono tabular-nums text-[#27332B] mt-1">
                   {formatINR(item.price)}
                 </div>
               </div>
@@ -810,20 +810,20 @@ export function ProductDetailScreen({
     : addons.filter((a) => a.is_active);
 
   return (
-    <div className="h-full min-h-0 overflow-hidden flex flex-col bg-[#FAFAFA]">
-      <div className="h-36 sm:h-44 w-full bg-[#F3F4F6] relative shrink-0">
+    <div className="h-full min-h-0 overflow-hidden flex flex-col bg-[#F8F6F0]">
+      <div className="h-36 sm:h-44 w-full bg-[#E8EFE5] relative shrink-0">
         {item.image_url ? (
           <img src={item.image_url} alt={item.name} className="w-full h-full object-cover" />
         ) : (
-          <div className="w-full h-full flex items-center justify-center text-xs text-[#6B7280]">
+          <div className="w-full h-full flex items-center justify-center text-xs text-[#27332B]/65">
             {item.name}
           </div>
         )}
         <div className="absolute top-3 left-3 flex items-center gap-1.5">
           <DietTag type={item.veg_type} />
           {item.prep_time_mins > 0 && (
-            <span className="px-2 py-0.5 rounded bg-white/95 border border-[#E5E7EB] text-[10px] font-semibold text-[#111827] inline-flex items-center gap-1">
-              <Clock className="w-3 h-3 text-[#6B7280]" /> {item.prep_time_mins}m
+            <span className="px-2 py-0.5 rounded bg-white/95 border border-[#EAE7DE] text-[10px] font-semibold text-[#27332B] inline-flex items-center gap-1">
+              <Clock className="w-3 h-3 text-[#27332B]/65" /> {item.prep_time_mins}m
             </span>
           )}
         </div>
@@ -832,13 +832,13 @@ export function ProductDetailScreen({
       <div className="flex-1 min-h-0 p-3.5 flex flex-col justify-between gap-2.5 overflow-hidden">
         <div className="shrink-0">
           <div className="flex items-start justify-between gap-2">
-            <h1 className="text-lg font-bold text-[#111827] leading-tight">{item.name}</h1>
-            <div className="text-base font-bold font-mono tabular-nums text-[#111827] shrink-0">
+            <h1 className="text-lg font-bold text-[#27332B] leading-tight">{item.name}</h1>
+            <div className="text-base font-bold font-mono tabular-nums text-[#27332B] shrink-0">
               {formatINR(unitPrice)}
             </div>
           </div>
           {item.description && (
-            <p className="text-xs text-[#6B7280] mt-1 line-clamp-2 leading-snug">
+            <p className="text-xs text-[#27332B]/65 mt-1 line-clamp-2 leading-snug">
               {item.description}
             </p>
           )}
@@ -846,8 +846,8 @@ export function ProductDetailScreen({
 
         <div className="flex-1 min-h-0 flex flex-col gap-2.5 overflow-hidden justify-center">
           {item.variants && item.variants.length > 0 && (
-            <div className="rounded-xl bg-white border border-[#E5E7EB] p-2.5 space-y-1.5">
-              <div className="text-xs font-semibold text-[#111827]">Size / Variant</div>
+            <div className="rounded-xl bg-white border border-[#EAE7DE] p-2.5 space-y-1.5">
+              <div className="text-xs font-semibold text-[#27332B]">Size / Variant</div>
               <div className="flex gap-1.5 overflow-x-auto [&::-webkit-scrollbar]:hidden">
                 {item.variants.map((v) => (
                   <button
@@ -856,8 +856,8 @@ export function ProductDetailScreen({
                     onClick={() => setSelectedVariant(v.name)}
                     className={`px-3 py-2 rounded-lg border text-xs font-semibold shrink-0 transition-colors duration-150 ${
                       selectedVariant === v.name
-                        ? "bg-[#111827] border-[#111827] text-white"
-                        : "bg-[#F9FAFB] border-[#E5E7EB] text-[#111827]"
+                        ? "bg-[#214A35] border-[#214A35] text-white"
+                        : "bg-[#F8F6F0] border-[#EAE7DE] text-[#27332B]"
                     }`}
                   >
                     {v.name}{" "}
@@ -869,8 +869,8 @@ export function ProductDetailScreen({
           )}
 
           {availableAddons.length > 0 && (
-            <div className="rounded-xl bg-white border border-[#E5E7EB] p-2.5 space-y-1.5">
-              <div className="text-xs font-semibold text-[#111827]">Add-ons</div>
+            <div className="rounded-xl bg-white border border-[#EAE7DE] p-2.5 space-y-1.5">
+              <div className="text-xs font-semibold text-[#27332B]">Add-ons</div>
               <div className="flex gap-1.5 overflow-x-auto [&::-webkit-scrollbar]:hidden">
                 {availableAddons.map((a) => {
                   const active = selectedAddonIds.includes(a.id);
@@ -885,8 +885,8 @@ export function ProductDetailScreen({
                       }
                       className={`px-3 py-2 rounded-lg border text-xs font-semibold shrink-0 transition-colors duration-150 ${
                         active
-                          ? "bg-[#111827] border-[#111827] text-white"
-                          : "bg-[#F9FAFB] border-[#E5E7EB] text-[#111827]"
+                          ? "bg-[#214A35] border-[#214A35] text-white"
+                          : "bg-[#F8F6F0] border-[#EAE7DE] text-[#27332B]"
                       }`}
                     >
                       {a.name} (+{formatINR(a.price)})
@@ -897,23 +897,23 @@ export function ProductDetailScreen({
             </div>
           )}
 
-          <div className="rounded-xl bg-white border border-[#E5E7EB] p-2.5 space-y-1">
-            <label className="block text-xs font-semibold text-[#111827]">
+          <div className="rounded-xl bg-white border border-[#EAE7DE] p-2.5 space-y-1">
+            <label className="block text-xs font-semibold text-[#27332B]">
               Special Instructions (Optional)
             </label>
             <input
               value={note}
               onChange={(e) => setNote(e.target.value)}
               placeholder="Add cooking or spice instructions"
-              className="w-full rounded-lg bg-[#FAFAFA] border border-[#D1D5DB] px-3 py-2 text-xs text-[#111827] focus:outline-2 focus:outline-[#111827]"
+              className="w-full rounded-lg bg-[#F8F6F0] border border-[#EAE7DE] px-3 py-2 text-xs text-[#27332B] focus:outline-2 focus:outline-[#214A35]"
             />
           </div>
         </div>
       </div>
 
       {/* Fixed Bottom Add Bar */}
-      <div className="shrink-0 bg-white border-t border-[#E5E7EB] px-3.5 py-2.5 flex items-center justify-between gap-3">
-        <div className="flex items-center gap-1.5 bg-[#F3F4F6] border border-[#E5E7EB] rounded-lg px-1.5 py-1">
+      <div className="shrink-0 bg-white border-t border-[#EAE7DE] px-3.5 py-2.5 flex items-center justify-between gap-3">
+        <div className="flex items-center gap-1.5 bg-[#E8EFE5] border border-[#EAE7DE] rounded-lg px-1.5 py-1">
           <button
             type="button"
             onClick={() => setQty((q) => Math.max(1, q - 1))}
@@ -954,7 +954,7 @@ export function ProductDetailScreen({
               special_instructions: note.trim() || undefined,
             })
           }
-          className="flex-1 min-h-[44px] rounded-lg bg-[#111827] hover:bg-[#1F2937] text-white text-xs font-semibold flex items-center justify-center gap-2 disabled:bg-[#D1D5DB] disabled:text-[#6B7280] transition-colors duration-150"
+          className="flex-1 min-h-[44px] rounded-lg bg-[#214A35] hover:bg-[#193A29] text-white text-xs font-semibold flex items-center justify-center gap-2 disabled:bg-[#D1D5DB] disabled:text-[#27332B]/65 transition-colors duration-150"
         >
           {!stockStatus.available
             ? "Currently Unavailable"

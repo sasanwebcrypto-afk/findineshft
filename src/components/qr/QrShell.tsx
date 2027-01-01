@@ -59,23 +59,23 @@ export function QrShell({
 
   return (
     <div
-      className="h-dvh w-full sm:max-w-md sm:mx-auto sm:border-x sm:border-[#E5E7EB] flex flex-col relative overflow-hidden select-none bg-[#FAFAFA] text-[#111827]"
+      className="h-dvh w-full sm:max-w-md sm:mx-auto sm:border-x sm:border-[#EAE7DE] flex flex-col relative overflow-hidden select-none bg-[#F8F6F0] text-[#27332B]"
       style={{ fontFamily: FONT_STACK }}
     >
       {showChrome && (
-        <header className="shrink-0 z-30 bg-white border-b border-[#E5E7EB] px-3.5 py-2.5 flex items-center justify-between gap-2 pt-[max(0.625rem,env(safe-area-inset-top))]">
+        <header className="shrink-0 z-30 bg-white border-b border-[#EAE7DE] px-3.5 py-2.5 flex items-center justify-between gap-2 pt-[max(0.625rem,env(safe-area-inset-top))]">
           <div className="flex items-center gap-2.5 min-w-0">
             {showBack ? (
               <button
                 type="button"
                 onClick={() => onNavigate("home")}
-                className="w-9 h-9 rounded-lg bg-[#F3F4F6] border border-[#E5E7EB] text-[#111827] flex items-center justify-center shrink-0 transition-colors duration-150 hover:bg-[#E5E7EB]"
+                className="w-9 h-9 rounded-lg bg-[#E8EFE5] border border-[#EAE7DE] text-[#27332B] flex items-center justify-center shrink-0 transition-colors duration-150 hover:bg-[#E5E7EB]"
                 aria-label="Back to menu"
               >
                 <ChevronLeft className="w-4 h-4" />
               </button>
             ) : (
-              <div className="w-9 h-9 rounded-lg bg-[#111827] text-white font-semibold text-sm flex items-center justify-center shrink-0 overflow-hidden border border-[#E5E7EB]">
+              <div className="w-9 h-9 rounded-lg bg-[#214A35] text-white font-semibold text-sm flex items-center justify-center shrink-0 overflow-hidden border border-[#EAE7DE]">
                 {logoUrl ? (
                   <img
                     src={logoUrl}
@@ -88,10 +88,10 @@ export function QrShell({
               </div>
             )}
             <div className="min-w-0">
-              <div className="text-sm font-semibold truncate text-[#111827]">
+              <div className="text-sm font-semibold truncate text-[#27332B]">
                 {restaurantName}
               </div>
-              <div className="text-[11px] font-medium font-mono tabular-nums text-[#6B7280]">
+              <div className="text-[11px] font-medium font-mono tabular-nums text-[#27332B]/65">
                 Table {tableNumber}
               </div>
             </div>
@@ -101,7 +101,7 @@ export function QrShell({
             <button
               type="button"
               onClick={() => onNavigate("search")}
-              className="w-9 h-9 rounded-lg bg-white border border-[#E5E7EB] text-[#111827] flex items-center justify-center transition-colors duration-150 hover:bg-[#F3F4F6]"
+              className="w-9 h-9 rounded-lg bg-white border border-[#EAE7DE] text-[#27332B] flex items-center justify-center transition-colors duration-150 hover:bg-[#E8EFE5]"
               aria-label="Search menu"
             >
               <Search className="w-4 h-4" />
@@ -117,11 +117,11 @@ export function QrShell({
 
       {/* Minimalist Bottom Cart Bar */}
       {showFloatingCart && (
-        <div className="shrink-0 px-3 pt-1.5 pb-1.5 bg-[#FAFAFA]">
+        <div className="shrink-0 px-3 pt-1.5 pb-1.5 bg-[#F8F6F0]">
           <button
             type="button"
             onClick={() => onNavigate("cart")}
-            className="w-full py-2.5 px-4 rounded-lg bg-[#111827] hover:bg-[#1F2937] text-white flex items-center justify-between transition-colors duration-150"
+            className="w-full py-2.5 px-4 rounded-lg bg-[#214A35] hover:bg-[#193A29] text-white flex items-center justify-between transition-colors duration-150"
           >
             <span className="flex items-center gap-2 text-xs font-semibold font-mono tabular-nums">
               <ShoppingBag className="w-4 h-4 text-[#D1D5DB]" />
@@ -136,7 +136,7 @@ export function QrShell({
 
       {/* Fixed Bottom Navigation */}
       {showChrome && (
-        <nav className="shrink-0 bg-white border-t border-[#E5E7EB] px-3 py-1.5 pb-[max(0.375rem,env(safe-area-inset-bottom))] flex items-center justify-around z-30">
+        <nav className="shrink-0 bg-white border-t border-[#EAE7DE] px-3 py-1.5 pb-[max(0.375rem,env(safe-area-inset-bottom))] flex items-center justify-around z-30">
           {MAIN_TABS.map((t) => {
             const Icon = t.icon;
             const active = screen === t.key;
@@ -146,12 +146,12 @@ export function QrShell({
                 type="button"
                 onClick={() => onNavigate(t.key)}
                 className={`relative flex flex-col items-center justify-center gap-0.5 min-w-[56px] min-h-[42px] px-2.5 py-1 rounded-lg transition-colors duration-150 ${
-                  active ? "text-[#111827] bg-[#F3F4F6]" : "text-[#6B7280] hover:text-[#111827]"
+                  active ? "text-[#27332B] bg-[#E8EFE5]" : "text-[#27332B]/65 hover:text-[#27332B]"
                 }`}
               >
                 <Icon className="w-4 h-4" />
                 {t.key === "cart" && cartCount > 0 && (
-                  <span className="absolute top-0.5 right-2 min-w-[16px] h-4 px-1 rounded bg-[#111827] text-white text-[9px] font-semibold font-mono flex items-center justify-center">
+                  <span className="absolute top-0.5 right-2 min-w-[16px] h-4 px-1 rounded bg-[#214A35] text-white text-[9px] font-semibold font-mono flex items-center justify-center">
                     {cartCount}
                   </span>
                 )}

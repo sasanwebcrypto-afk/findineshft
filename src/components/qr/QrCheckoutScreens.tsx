@@ -143,14 +143,14 @@ export function CartScreen({
   if (cart.length === 0) {
     return (
       <div className="h-full min-h-0 overflow-hidden flex flex-col items-center justify-center p-6 text-center gap-3">
-        <div className="text-base font-semibold text-[#111827]">Your cart is empty</div>
-        <p className="text-xs text-[#6B7280] max-w-xs">
+        <div className="text-base font-semibold text-[#27332B]">Your cart is empty</div>
+        <p className="text-xs text-[#27332B]/65 max-w-xs">
           Explore {org.name}&apos;s menu to add dishes and beverages.
         </p>
         <button
           type="button"
           onClick={() => onNavigate("home")}
-          className="min-h-[44px] px-6 rounded-lg bg-[#111827] hover:bg-[#1F2937] text-white text-xs font-semibold transition-colors duration-150"
+          className="min-h-[44px] px-6 rounded-lg bg-[#214A35] hover:bg-[#193A29] text-white text-xs font-semibold transition-colors duration-150"
         >
           Browse Menu
         </button>
@@ -162,11 +162,11 @@ export function CartScreen({
     <div className="h-full min-h-0 overflow-hidden flex flex-col p-3 gap-2">
       {/* Header */}
       <div className="shrink-0 flex items-center justify-between">
-        <h2 className="text-base font-bold text-[#111827]">Your Order ({cart.length})</h2>
+        <h2 className="text-base font-bold text-[#27332B]">Your Order ({cart.length})</h2>
         <button
           type="button"
           onClick={() => onNavigate("home")}
-          className="px-3 py-1.5 rounded-lg bg-white border border-[#D1D5DB] text-[#111827] text-xs font-semibold hover:bg-[#F3F4F6] transition-colors duration-150"
+          className="px-3 py-1.5 rounded-lg bg-white border border-[#EAE7DE] text-[#27332B] text-xs font-semibold hover:bg-[#E8EFE5] transition-colors duration-150"
         >
           Add more
         </button>
@@ -177,48 +177,48 @@ export function CartScreen({
         {cart.map((c) => (
           <div
             key={c.key}
-            className="w-[68%] shrink-0 snap-start rounded-xl bg-white border border-[#E5E7EB] p-2.5 flex flex-col justify-between gap-1.5"
+            className="w-[68%] shrink-0 snap-start rounded-xl bg-white border border-[#EAE7DE] p-2.5 flex flex-col justify-between gap-1.5"
           >
             <div className="flex items-start gap-2 min-w-0">
               {c.image_url && (
                 <img
                   src={c.image_url}
                   alt={c.name}
-                  className="w-10 h-10 rounded-lg object-cover shrink-0 bg-[#F3F4F6]"
+                  className="w-10 h-10 rounded-lg object-cover shrink-0 bg-[#E8EFE5]"
                 />
               )}
               <div className="min-w-0 flex-1">
                 <div className="flex items-start justify-between gap-1">
-                  <div className="text-[11px] font-semibold text-[#111827] truncate">{c.name}</div>
+                  <div className="text-[11px] font-semibold text-[#27332B] truncate">{c.name}</div>
                   <button
                     type="button"
                     onClick={() => onRemove(c.key)}
                     aria-label={`Remove ${c.name}`}
-                    className="text-[#6B7280] hover:text-[#111827] shrink-0"
+                    className="text-[#27332B]/65 hover:text-[#27332B] shrink-0"
                   >
                     <Trash2 className="w-3 h-3" />
                   </button>
                 </div>
                 {c.variant_name && (
-                  <div className="text-[10px] text-[#6B7280] truncate">{c.variant_name}</div>
+                  <div className="text-[10px] text-[#27332B]/65 truncate">{c.variant_name}</div>
                 )}
               </div>
             </div>
 
-            <div className="flex items-center justify-between pt-1 border-t border-[#E5E7EB]">
+            <div className="flex items-center justify-between pt-1 border-t border-[#EAE7DE]">
               <div className="flex items-center gap-1.5">
-                <span className="text-[11px] font-bold font-mono tabular-nums text-[#111827]">
+                <span className="text-[11px] font-bold font-mono tabular-nums text-[#27332B]">
                   {formatINR(c.unit_price * c.quantity)}
                 </span>
                 <button
                   type="button"
                   onClick={() => onEditItem(c)}
-                  className="text-[10px] font-medium underline text-[#6B7280]"
+                  className="text-[10px] font-medium underline text-[#27332B]/65"
                 >
                   Edit
                 </button>
               </div>
-              <div className="flex items-center gap-1 bg-[#F3F4F6] rounded-lg px-1 py-0.5 border border-[#E5E7EB]">
+              <div className="flex items-center gap-1 bg-[#E8EFE5] rounded-lg px-1 py-0.5 border border-[#EAE7DE]">
                 <button
                   type="button"
                   onClick={() => onUpdateQty(c.key, -1)}
@@ -248,15 +248,15 @@ export function CartScreen({
       <div className="flex-1 min-h-0" />
 
       {/* Dine-In / Takeaway + Instructions + Coupon */}
-      <div className="shrink-0 rounded-xl bg-white border border-[#E5E7EB] p-2.5 space-y-2">
+      <div className="shrink-0 rounded-xl bg-white border border-[#EAE7DE] p-2.5 space-y-2">
         <div className="grid grid-cols-2 gap-1.5">
           <button
             type="button"
             onClick={() => onSelectOrderType("dine_in")}
             className={`py-1.5 px-2.5 rounded-lg text-[11px] font-semibold border flex items-center justify-center gap-1 transition-colors duration-150 ${
               orderType === "dine_in"
-                ? "bg-[#111827] border-[#111827] text-white"
-                : "bg-[#FAFAFA] border-[#E5E7EB] text-[#111827]"
+                ? "bg-[#214A35] border-[#214A35] text-white"
+                : "bg-[#F8F6F0] border-[#EAE7DE] text-[#27332B]"
             }`}
           >
             <Lock className="w-3 h-3" /> Dine In (T{tableNumber})
@@ -266,8 +266,8 @@ export function CartScreen({
             onClick={() => onSelectOrderType("takeaway")}
             className={`py-1.5 px-2.5 rounded-lg text-[11px] font-semibold border flex items-center justify-center gap-1 transition-colors duration-150 ${
               orderType === "takeaway"
-                ? "bg-[#111827] border-[#111827] text-white"
-                : "bg-[#FAFAFA] border-[#E5E7EB] text-[#111827]"
+                ? "bg-[#214A35] border-[#214A35] text-white"
+                : "bg-[#F8F6F0] border-[#EAE7DE] text-[#27332B]"
             }`}
           >
             Takeaway
@@ -279,13 +279,13 @@ export function CartScreen({
             value={orderNotes}
             onChange={(e) => onChangeOrderNotes(e.target.value)}
             placeholder="Order instructions (optional)"
-            className="flex-1 rounded-lg bg-[#FAFAFA] border border-[#D1D5DB] px-3 py-1.5 text-xs text-[#111827] focus:outline-2 focus:outline-[#111827]"
+            className="flex-1 rounded-lg bg-[#F8F6F0] border border-[#EAE7DE] px-3 py-1.5 text-xs text-[#27332B] focus:outline-2 focus:outline-[#214A35]"
           />
           {appliedCoupon ? (
             <button
               type="button"
               onClick={() => onApplyCoupon(null)}
-              className="px-2.5 py-1.5 rounded-lg bg-[#F3F4F6] border border-[#D1D5DB] text-[#111827] text-[11px] font-semibold shrink-0"
+              className="px-2.5 py-1.5 rounded-lg bg-[#E8EFE5] border border-[#EAE7DE] text-[#27332B] text-[11px] font-semibold shrink-0"
             >
               {appliedCoupon} ✕
             </button>
@@ -293,7 +293,7 @@ export function CartScreen({
             <button
               type="button"
               onClick={() => onNavigate("coupons")}
-              className="px-2.5 py-1.5 rounded-lg bg-[#F3F4F6] border border-[#E5E7EB] text-[#111827] text-[11px] font-semibold inline-flex items-center gap-1 shrink-0"
+              className="px-2.5 py-1.5 rounded-lg bg-[#E8EFE5] border border-[#EAE7DE] text-[#27332B] text-[11px] font-semibold inline-flex items-center gap-1 shrink-0"
             >
               <TicketPercent className="w-3.5 h-3.5" /> Offers
             </button>
@@ -302,8 +302,8 @@ export function CartScreen({
       </div>
 
       {/* Compact Bill Summary + Download Bill */}
-      <div className="shrink-0 rounded-xl bg-white border border-[#E5E7EB] px-3 py-2 text-xs space-y-1">
-        <div className="flex items-center justify-between text-[11px] text-[#6B7280]">
+      <div className="shrink-0 rounded-xl bg-white border border-[#EAE7DE] px-3 py-2 text-xs space-y-1">
+        <div className="flex items-center justify-between text-[11px] text-[#27332B]/65">
           <span className="font-mono tabular-nums">
             Subtotal {formatINR(subtotal)}
             {discount > 0 ? ` - ${formatINR(discount)}` : ""} + GST {formatINR(gst)}
@@ -311,12 +311,12 @@ export function CartScreen({
           <button
             type="button"
             onClick={handleDownloadBill}
-            className="inline-flex items-center gap-1 text-[#111827] font-semibold underline"
+            className="inline-flex items-center gap-1 text-[#27332B] font-semibold underline"
           >
             <Download className="w-3 h-3" /> Bill
           </button>
         </div>
-        <div className="flex items-center justify-between text-sm font-bold text-[#111827]">
+        <div className="flex items-center justify-between text-sm font-bold text-[#27332B]">
           <span>Total Payable</span>
           <span className="font-mono tabular-nums">{formatINR(total)}</span>
         </div>
@@ -335,7 +335,7 @@ export function CartScreen({
             setPlacing(false);
           }
         }}
-        className="shrink-0 w-full min-h-[46px] rounded-lg bg-[#111827] hover:bg-[#1F2937] text-white text-xs font-semibold flex items-center justify-center gap-2 disabled:opacity-60 transition-colors duration-150"
+        className="shrink-0 w-full min-h-[46px] rounded-lg bg-[#214A35] hover:bg-[#193A29] text-white text-xs font-semibold flex items-center justify-center gap-2 disabled:opacity-60 transition-colors duration-150"
       >
         {placing ? "Sending to Kitchen..." : `Place Order (${formatINR(total)})`}
         <ArrowRight className="w-4 h-4" />
@@ -358,23 +358,23 @@ export function OrderTypeScreen({
   return (
     <div className="h-full min-h-0 overflow-hidden flex flex-col justify-between p-4 gap-3">
       <div className="space-y-3">
-        <h2 className="text-lg font-bold text-[#111827]">Select Order Type</h2>
+        <h2 className="text-lg font-bold text-[#27332B]">Select Order Type</h2>
         <button
           type="button"
           onClick={() => onSelectOrderType("dine_in")}
           className={`w-full text-left p-4 rounded-xl border transition-colors duration-150 ${
             orderType === "dine_in"
-              ? "bg-[#F3F4F6] border-[#111827]"
-              : "bg-white border-[#E5E7EB]"
+              ? "bg-[#E8EFE5] border-[#214A35]"
+              : "bg-white border-[#EAE7DE]"
           }`}
         >
           <div className="flex items-center justify-between">
-            <span className="text-sm font-semibold text-[#111827]">Dine In</span>
-            <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded bg-[#111827] text-white text-[10px] font-semibold font-mono">
+            <span className="text-sm font-semibold text-[#27332B]">Dine In</span>
+            <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded bg-[#214A35] text-white text-[10px] font-semibold font-mono">
               <Lock className="w-3 h-3" /> Table {tableNumber}
             </span>
           </div>
-          <p className="text-xs text-[#6B7280] mt-1">
+          <p className="text-xs text-[#27332B]/65 mt-1">
             Served directly to Table {tableNumber}.
           </p>
         </button>
@@ -384,15 +384,15 @@ export function OrderTypeScreen({
           onClick={() => onSelectOrderType("takeaway")}
           className={`w-full text-left p-4 rounded-xl border transition-colors duration-150 ${
             orderType === "takeaway"
-              ? "bg-[#F3F4F6] border-[#111827]"
-              : "bg-white border-[#E5E7EB]"
+              ? "bg-[#E8EFE5] border-[#214A35]"
+              : "bg-white border-[#EAE7DE]"
           }`}
         >
           <div className="flex items-center justify-between">
-            <span className="text-sm font-semibold text-[#111827]">Takeaway</span>
-            <span className="text-[11px] font-medium text-[#6B7280]">Pickup Counter</span>
+            <span className="text-sm font-semibold text-[#27332B]">Takeaway</span>
+            <span className="text-[11px] font-medium text-[#27332B]/65">Pickup Counter</span>
           </div>
-          <p className="text-xs text-[#6B7280] mt-1">
+          <p className="text-xs text-[#27332B]/65 mt-1">
             Collect your packed order from the counter.
           </p>
         </button>
@@ -401,7 +401,7 @@ export function OrderTypeScreen({
       <button
         type="button"
         onClick={onNext}
-        className="w-full min-h-[46px] rounded-lg bg-[#111827] hover:bg-[#1F2937] text-white text-xs font-semibold flex items-center justify-center gap-2 transition-colors duration-150"
+        className="w-full min-h-[46px] rounded-lg bg-[#214A35] hover:bg-[#193A29] text-white text-xs font-semibold flex items-center justify-center gap-2 transition-colors duration-150"
       >
         Continue <ArrowRight className="w-4 h-4" />
       </button>
@@ -437,16 +437,16 @@ export function CustomerInfoScreen({
     >
       <div className="space-y-3">
         <div>
-          <h2 className="text-lg font-bold text-[#111827]">Order Details</h2>
-          <p className="text-xs text-[#6B7280]">
+          <h2 className="text-lg font-bold text-[#27332B]">Order Details</h2>
+          <p className="text-xs text-[#27332B]/65">
             Confirm your table number and add any kitchen instructions.
           </p>
         </div>
 
-        <div className="space-y-3 rounded-xl bg-white border border-[#E5E7EB] p-4">
-          <div className="px-3.5 py-2.5 rounded-lg bg-[#F3F4F6] text-xs font-semibold text-[#111827] flex items-center justify-between">
+        <div className="space-y-3 rounded-xl bg-white border border-[#EAE7DE] p-4">
+          <div className="px-3.5 py-2.5 rounded-lg bg-[#E8EFE5] text-xs font-semibold text-[#27332B] flex items-center justify-between">
             <span className="flex items-center gap-1.5">
-              <Lock className="w-3.5 h-3.5 text-[#6B7280]" />
+              <Lock className="w-3.5 h-3.5 text-[#27332B]/65" />
               {orderType === "dine_in" ? "Table Number" : "Order Mode"}
             </span>
             <span className="font-mono">
@@ -455,7 +455,7 @@ export function CustomerInfoScreen({
           </div>
 
           <div>
-            <label className="block text-xs font-medium text-[#374151] mb-1">
+            <label className="block text-xs font-medium text-[#27332B]/80 mb-1">
               Order Instructions (Optional)
             </label>
             <textarea
@@ -463,7 +463,7 @@ export function CustomerInfoScreen({
               value={notes}
               onChange={(e) => setNotes(e.target.value)}
               placeholder="Enter any special cooking instructions"
-              className="w-full rounded-lg bg-[#FAFAFA] border border-[#D1D5DB] px-3 py-2 text-xs text-[#111827]"
+              className="w-full rounded-lg bg-[#F8F6F0] border border-[#EAE7DE] px-3 py-2 text-xs text-[#27332B]"
             />
           </div>
         </div>
@@ -471,7 +471,7 @@ export function CustomerInfoScreen({
 
       <button
         type="submit"
-        className="w-full min-h-[46px] rounded-lg bg-[#111827] hover:bg-[#1F2937] text-white text-xs font-semibold flex items-center justify-center gap-2 transition-colors duration-150"
+        className="w-full min-h-[46px] rounded-lg bg-[#214A35] hover:bg-[#193A29] text-white text-xs font-semibold flex items-center justify-center gap-2 transition-colors duration-150"
       >
         Place Order <ArrowRight className="w-4 h-4" />
       </button>
@@ -517,42 +517,42 @@ export function CouponsScreen({
 
   return (
     <div className="h-full min-h-0 overflow-hidden flex flex-col p-3.5 gap-3">
-      <h2 className="text-base font-bold text-[#111827] shrink-0">Offers &amp; Coupons</h2>
+      <h2 className="text-base font-bold text-[#27332B] shrink-0">Offers &amp; Coupons</h2>
 
       <div className="shrink-0 flex gap-2">
         <input
           value={manual}
           onChange={(e) => setManual(e.target.value)}
           placeholder="Enter promo code"
-          className="flex-1 rounded-lg bg-white border border-[#D1D5DB] px-3.5 py-2.5 text-xs uppercase"
+          className="flex-1 rounded-lg bg-white border border-[#EAE7DE] px-3.5 py-2.5 text-xs uppercase"
         />
         <button
           type="button"
           onClick={() => tryApply(manual)}
-          className="px-4 py-2.5 rounded-lg bg-[#111827] text-white text-xs font-semibold"
+          className="px-4 py-2.5 rounded-lg bg-[#214A35] text-white text-xs font-semibold"
         >
           Apply
         </button>
       </div>
 
-      {msg && <div className="shrink-0 text-xs text-[#111827] font-medium">{msg}</div>}
+      {msg && <div className="shrink-0 text-xs text-[#27332B] font-medium">{msg}</div>}
 
       {reviewOffer && (
-        <div className="shrink-0 rounded-xl bg-white border border-[#111827] p-3.5 space-y-2">
+        <div className="shrink-0 rounded-xl bg-white border border-[#214A35] p-3.5 space-y-2">
           <div className="flex items-center justify-between gap-2">
-            <span className="text-[11px] font-semibold text-[#111827]">
+            <span className="text-[11px] font-semibold text-[#27332B]">
               Google Review Reward
             </span>
-            <span className="text-xs font-mono font-bold text-[#111827]">
+            <span className="text-xs font-mono font-bold text-[#27332B]">
               {reviewOffer.coupon_code}
             </span>
           </div>
           <div className="flex items-center justify-between gap-2">
-            <span className="text-xs text-[#6B7280] truncate">{reviewOffer.headline}</span>
+            <span className="text-xs text-[#27332B]/65 truncate">{reviewOffer.headline}</span>
             <button
               type="button"
               onClick={() => tryApply(reviewOffer.coupon_code)}
-              className="px-3 py-1.5 rounded-lg bg-[#111827] text-white text-xs font-semibold shrink-0"
+              className="px-3 py-1.5 rounded-lg bg-[#214A35] text-white text-xs font-semibold shrink-0"
             >
               {appliedCoupon === reviewOffer.coupon_code.toUpperCase() ? "Applied" : "Apply"}
             </button>
@@ -562,18 +562,18 @@ export function CouponsScreen({
 
       <div className="flex-1 min-h-0 flex gap-2.5 overflow-x-auto snap-x snap-mandatory [&::-webkit-scrollbar]:hidden">
         {activeCoupons.length === 0 ? (
-          <div className="w-full rounded-xl bg-white border border-[#E5E7EB] p-6 flex items-center justify-center text-xs text-[#6B7280]">
+          <div className="w-full rounded-xl bg-white border border-[#EAE7DE] p-6 flex items-center justify-center text-xs text-[#27332B]/65">
             No active coupons right now.
           </div>
         ) : (
           activeCoupons.map((c) => (
             <div
               key={c.id}
-              className="w-[76%] shrink-0 snap-start rounded-xl bg-white border border-[#E5E7EB] p-4 flex flex-col justify-between"
+              className="w-[76%] shrink-0 snap-start rounded-xl bg-white border border-[#EAE7DE] p-4 flex flex-col justify-between"
             >
               <div>
-                <div className="text-sm font-bold font-mono text-[#111827]">{c.code}</div>
-                <div className="text-xs text-[#6B7280] mt-1">
+                <div className="text-sm font-bold font-mono text-[#27332B]">{c.code}</div>
+                <div className="text-xs text-[#27332B]/65 mt-1">
                   {c.discount_type === "percent"
                     ? `${c.discount_value}% OFF`
                     : `${formatINR(c.discount_value)} OFF`}{" "}
@@ -583,7 +583,7 @@ export function CouponsScreen({
               <button
                 type="button"
                 onClick={() => tryApply(c.code)}
-                className="w-full min-h-[40px] rounded-lg bg-[#111827] text-white text-xs font-semibold"
+                className="w-full min-h-[40px] rounded-lg bg-[#214A35] text-white text-xs font-semibold"
               >
                 {appliedCoupon === c.code ? "Applied" : "Apply Coupon"}
               </button>
@@ -761,30 +761,30 @@ export function PaymentScreen({
   return (
     <div className="h-full min-h-0 overflow-hidden flex flex-col justify-between p-3.5 gap-2">
       <div className="shrink-0 flex items-center justify-between">
-        <h2 className="text-base font-bold text-[#111827]">Checkout</h2>
-        <span className="text-[11px] font-mono text-[#6B7280]">
+        <h2 className="text-base font-bold text-[#27332B]">Checkout</h2>
+        <span className="text-[11px] font-mono text-[#27332B]/65">
           {orderType === "dine_in" ? `Table ${tableNumber}` : "Takeaway"}
         </span>
       </div>
 
-      <div className="shrink-0 rounded-xl bg-white border border-[#E5E7EB] p-3 space-y-1 text-xs">
-        <div className="flex justify-between text-[#6B7280]">
+      <div className="shrink-0 rounded-xl bg-white border border-[#EAE7DE] p-3 space-y-1 text-xs">
+        <div className="flex justify-between text-[#27332B]/65">
           <span>Subtotal</span>
           <span className="font-mono">{formatINR(subtotal)}</span>
         </div>
         {discount > 0 && (
-          <div className="flex justify-between text-[#111827] font-semibold">
+          <div className="flex justify-between text-[#27332B] font-semibold">
             <span>Discount</span>
             <span className="font-mono">-{formatINR(discount)}</span>
           </div>
         )}
-        <div className="flex justify-between text-[#6B7280]">
+        <div className="flex justify-between text-[#27332B]/65">
           <span>GST</span>
           <span className="font-mono">{formatINR(cgst + sgst)}</span>
         </div>
-        <div className="flex justify-between text-sm font-bold pt-1.5 border-t border-[#E5E7EB]">
+        <div className="flex justify-between text-sm font-bold pt-1.5 border-t border-[#EAE7DE]">
           <span>Payable</span>
-          <span className="font-mono text-[#111827]">{formatINR(total)}</span>
+          <span className="font-mono text-[#27332B]">{formatINR(total)}</span>
         </div>
       </div>
 
@@ -793,19 +793,19 @@ export function PaymentScreen({
           value={guestName}
           onChange={(e) => setGuestName(e.target.value)}
           placeholder="Name (optional)"
-          className="rounded-lg bg-white border border-[#D1D5DB] px-3 py-2 text-xs"
+          className="rounded-lg bg-white border border-[#EAE7DE] px-3 py-2 text-xs"
         />
         <input
           type="tel"
           value={guestPhone}
           onChange={(e) => setGuestPhone(e.target.value)}
           placeholder="Phone (optional)"
-          className="rounded-lg bg-white border border-[#D1D5DB] px-3 py-2 text-xs"
+          className="rounded-lg bg-white border border-[#EAE7DE] px-3 py-2 text-xs"
         />
       </div>
 
       {upiError && (
-        <div className="shrink-0 p-2.5 rounded-lg bg-[#F3F4F6] border border-[#D1D5DB] text-[11px] text-[#111827] font-medium flex items-center justify-between gap-2">
+        <div className="shrink-0 p-2.5 rounded-lg bg-[#E8EFE5] border border-[#EAE7DE] text-[11px] text-[#27332B] font-medium flex items-center justify-between gap-2">
           <span className="truncate">{upiError}</span>
           {status === "failed" && enableCounter && (
             <button
@@ -815,7 +815,7 @@ export function PaymentScreen({
                 setUpiError("");
                 onPlaceOrder("cash");
               }}
-              className="px-2.5 py-1 rounded bg-[#111827] text-white shrink-0"
+              className="px-2.5 py-1 rounded bg-[#214A35] text-white shrink-0"
             >
               Pay at Counter
             </button>
@@ -824,8 +824,8 @@ export function PaymentScreen({
       )}
 
       {status === "awaiting_upi" && youpiTx ? (
-        <div className="flex-1 min-h-0 rounded-xl bg-white border border-[#E5E7EB] p-3 flex flex-col items-center justify-between text-center">
-          <div className="inline-block p-2 rounded-lg border border-[#E5E7EB]">
+        <div className="flex-1 min-h-0 rounded-xl bg-white border border-[#EAE7DE] p-3 flex flex-col items-center justify-between text-center">
+          <div className="inline-block p-2 rounded-lg border border-[#EAE7DE]">
             <QRCodeSVG value={youpiTx.upi_uri} size={116} />
           </div>
           <div className="w-full space-y-1.5">
@@ -833,19 +833,19 @@ export function PaymentScreen({
               value={utr}
               onChange={(e) => setUtr(e.target.value)}
               placeholder="Enter 12-digit UTR reference"
-              className="w-full rounded-lg bg-[#FAFAFA] border border-[#D1D5DB] px-3 py-2 text-xs font-mono"
+              className="w-full rounded-lg bg-[#F8F6F0] border border-[#EAE7DE] px-3 py-2 text-xs font-mono"
             />
             <button
               type="button"
               onClick={handleConfirmUpiPaid}
-              className="w-full min-h-[42px] rounded-lg bg-[#111827] text-white text-xs font-semibold"
+              className="w-full min-h-[42px] rounded-lg bg-[#214A35] text-white text-xs font-semibold"
             >
               Confirm Paid &amp; Send to Kitchen
             </button>
             <button
               type="button"
               onClick={handleMarkUpiFailed}
-              className="w-full text-[11px] font-medium text-[#6B7280] underline"
+              className="w-full text-[11px] font-medium text-[#27332B]/65 underline"
             >
               Switch to Pay at Counter
             </button>
@@ -893,8 +893,8 @@ export function PaymentScreen({
                   onClick={() => setMethod(opt.key)}
                   className={`w-full px-3.5 py-2.5 rounded-lg border flex items-center justify-between text-xs font-semibold ${
                     method === opt.key
-                      ? "bg-[#111827] border-[#111827] text-white"
-                      : "bg-white border-[#E5E7EB] text-[#111827]"
+                      ? "bg-[#214A35] border-[#214A35] text-white"
+                      : "bg-white border-[#EAE7DE] text-[#27332B]"
                   }`}
                 >
                   <span className="flex items-center gap-2">
@@ -907,7 +907,7 @@ export function PaymentScreen({
             })}
           </div>
 
-          <div className="flex items-center gap-1.5 text-[11px] text-[#6B7280] justify-center">
+          <div className="flex items-center gap-1.5 text-[11px] text-[#27332B]/65 justify-center">
             <ShieldCheck className="w-3.5 h-3.5" /> Secured Checkout (Table {tableNumber})
           </div>
 
@@ -915,7 +915,7 @@ export function PaymentScreen({
             type="button"
             disabled={status === "processing"}
             onClick={handlePay}
-            className="w-full min-h-[46px] rounded-lg bg-[#111827] hover:bg-[#1F2937] text-white text-xs font-semibold disabled:opacity-60 transition-colors duration-150"
+            className="w-full min-h-[46px] rounded-lg bg-[#214A35] hover:bg-[#193A29] text-white text-xs font-semibold disabled:opacity-60 transition-colors duration-150"
           >
             {status === "processing"
               ? "Sending Order..."
@@ -948,31 +948,31 @@ export function ConfirmationScreen({
     <div className="h-full min-h-0 overflow-hidden flex flex-col justify-between p-4 gap-3">
       {/* Top Done Header */}
       <div className="shrink-0 text-center space-y-2 pt-4">
-        <div className="w-12 h-12 rounded-lg bg-[#111827] text-white flex items-center justify-center mx-auto">
+        <div className="w-12 h-12 rounded-lg bg-[#214A35] text-white flex items-center justify-center mx-auto">
           <CheckCircle2 className="w-6 h-6" />
         </div>
-        <h2 className="text-xl font-bold text-[#111827]">Order is Done</h2>
+        <h2 className="text-xl font-bold text-[#27332B]">Order is Done</h2>
       </div>
 
       {/* Order & Bill Summary */}
-      <div className="rounded-xl bg-white border border-[#E5E7EB] p-4 space-y-2 text-xs my-auto">
+      <div className="rounded-xl bg-white border border-[#EAE7DE] p-4 space-y-2 text-xs my-auto">
         <div className="flex justify-between">
-          <span className="text-[#6B7280]">Order Number</span>
+          <span className="text-[#27332B]/65">Order Number</span>
           <strong className="font-mono text-[#176B50]">{order.order_number}</strong>
         </div>
         <div className="flex justify-between">
-          <span className="text-[#6B7280]">Type</span>
+          <span className="text-[#27332B]/65">Type</span>
           <strong>
             {order.order_type === "dine_in"
               ? `Dine-In (Table ${order.table_number})`
               : "Takeaway"}
           </strong>
         </div>
-        <div className="flex justify-between pt-1.5 border-t border-[#E5E7EB]">
-          <span className="text-[#6B7280]">
+        <div className="flex justify-between pt-1.5 border-t border-[#EAE7DE]">
+          <span className="text-[#27332B]/65">
             {bill ? `Table Total (${bill.bill_number})` : "Total Bill"}
           </span>
-          <strong className="font-mono text-[#111827]">
+          <strong className="font-mono text-[#27332B]">
             {formatINR(bill ? bill.total_amount : order.total_amount)}
           </strong>
         </div>
@@ -983,7 +983,7 @@ export function ConfirmationScreen({
         <button
           type="button"
           onClick={onTrack}
-          className="min-h-[42px] rounded-lg bg-[#111827] text-white text-xs font-semibold"
+          className="min-h-[42px] rounded-lg bg-[#214A35] text-white text-xs font-semibold"
         >
           Live Tracker
         </button>
@@ -991,7 +991,7 @@ export function ConfirmationScreen({
           <button
             type="button"
             onClick={onDownloadBill}
-            className="min-h-[42px] rounded-lg bg-white border border-[#D1D5DB] text-[#111827] text-xs font-semibold inline-flex items-center justify-center gap-1"
+            className="min-h-[42px] rounded-lg bg-white border border-[#EAE7DE] text-[#27332B] text-xs font-semibold inline-flex items-center justify-center gap-1"
           >
             <Download className="w-3.5 h-3.5" /> Download Bill
           </button>
@@ -999,7 +999,7 @@ export function ConfirmationScreen({
           <button
             type="button"
             onClick={onBackHome}
-            className="min-h-[42px] rounded-lg bg-white border border-[#D1D5DB] text-[#111827] text-xs font-semibold"
+            className="min-h-[42px] rounded-lg bg-white border border-[#EAE7DE] text-[#27332B] text-xs font-semibold"
           >
             Order More
           </button>
@@ -1007,7 +1007,7 @@ export function ConfirmationScreen({
         <button
           type="button"
           onClick={onBackHome}
-          className="col-span-2 min-h-[40px] rounded-lg bg-white border border-[#E5E7EB] text-[#111827] text-xs font-semibold"
+          className="col-span-2 min-h-[40px] rounded-lg bg-white border border-[#EAE7DE] text-[#27332B] text-xs font-semibold"
         >
           Order More Items
         </button>
