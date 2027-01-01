@@ -5,7 +5,18 @@ import { useParams, useRouter } from "next/navigation";
 import { AnimatePresence, motion } from "framer-motion";
 import { useDineos } from "@/lib/store";
 import { downloadConsolidatedBill, downloadOrderInvoice } from "@/lib/invoice";
-import { computeCouponDiscount, computeOrderTotals } from "@/lib/billingEngine";
+import { computeCouponDiscount, computeOrderTotals, toPaise, fromPaise } from "@/lib/billingEngine";
+import {
+  computeAbVariant,
+  computeRealBestsellers,
+  computeSmartRecommendations,
+  isBeverageItem,
+  isDessertItem,
+  mergeGrowthConfig,
+  resolveEligibleBundles,
+  type ResolvedMealBundle,
+  type SmartRecommendation,
+} from "@/lib/qrGrowthEngine";
 import {
   DEFAULT_REVIEW_GREED,
   loadReviewGreedConfig,
@@ -13,12 +24,16 @@ import {
 } from "@/lib/reviewGreed";
 import type {
   Coupon,
+  Ingredient,
   MenuItem,
   Order,
   Organization,
   Outlet,
   PaymentMethod,
   DiningTable,
+  QrFunnelEventType,
+  QrGrowthConfig,
+  RecipeItem,
   TableBill,
   TableSession,
 } from "@/types/dineos";
@@ -36,6 +51,7 @@ import {
   OrderTypeScreen,
   CustomerInfoScreen,
   CouponsScreen,
+  PaymentScreen,
   ConfirmationScreen,
 } from "@/components/qr/QrCheckoutScreens";
 import {
@@ -59,6 +75,10 @@ function parseTokenMeta(rawToken: string): { tenantCode: string; tableNumber: st
   return { tenantCode, tableNumber: rawTbl };
 }
 
+function nextClientId(prefix: string): string {
+  return `${prefix}-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`;
+}
+
 export default function QrOrderingPage() {
   const params = useParams<{ token: string }>();
   const router = useRouter();
@@ -73,6 +93,9 @@ export default function QrOrderingPage() {
     orders,
     reviews,
     notifications,
+    recipes,
+    ingredients,
+    growthConfig: storeGrowthConfig,
     addCustomer,
   } = useDineos();
 
@@ -82,7 +105,7 @@ export default function QrOrderingPage() {
   const storageKey = `dineos_qr_session_${params?.token || "default"}`;
   const enteredKey = `dineos_qr_entered_${params?.token || "default"}`;
 
-  const [screen, setScreen] = useState<QrScreen>("register");
+  const [screen, setScreen] = useState<QrScreen>("home");
   const [redirecting, setRedirecting] = useState(true);
   const [selectedProduct, setSelectedProduct] = useState<MenuItem | null>(null);
   const [editingCartLine, setEditingCartLine] = useState<QrCartItem | null>(null);
@@ -105,6 +128,8 @@ export default function QrOrderingPage() {
   const [pendingIdempKey, setPendingIdempKey] = useState<string>("");
   const [submittingOrder, setSubmittingOrder] = useState(false);
   const [refreshTick, setRefreshTick] = useState(0);
+  const [dismissedRecIds, setDismissedRecIds] = useState<string[]>([]);
+  const [visitSessionKey, setVisitSessionKey] = useState<string>("");
   const [reviewGreed, setReviewGreed] = useState<ReviewGreedConfig>(DEFAULT_REVIEW_GREED);
   const [remoteMenu, setRemoteMenu] = useState<{
     org_id?: string;
@@ -116,13 +141,18 @@ export default function QrOrderingPage() {
   } | null>(null);
   const [remoteTenant, setRemoteTenant] = useState<{
     invalidQr?: boolean;
+    qrErrorReason?: "invalid" | "expired" | "disabled" | null;
     org?: Organization;
     outlets?: Outlet[];
     tables?: DiningTable[];
     categories?: typeof categories;
     menuItems?: typeof menuItems;
     addons?: typeof addons;
+    recipes?: RecipeItem[];
+    ingredients?: Ingredient[];
     coupons?: Coupon[];
+    growthConfig?: QrGrowthConfig;
+    bestsellerIds?: string[];
     orders?: Order[];
     sessionOrders?: Order[];
     activeSession?: TableSession | null;
@@ -132,6 +162,8 @@ export default function QrOrderingPage() {
 
   const menuEtagRef = useRef<string>("");
   const hasMenuRef = useRef(false);
+  const loggedDedupRef = useRef<Set<string>>(new Set());
+  const eventSeqRef = useRef<number>(0);
   const isTrackingActive =
     screen === "tracking" || screen === "confirmation" || screen === "table_bill";
 
@@ -217,13 +249,18 @@ export default function QrOrderingPage() {
               if (!cancelled && d?.found) {
                 setRemoteTenant({
                   invalidQr: Boolean(d.invalidQr),
+                  qrErrorReason: d.qrErrorReason || null,
                   org: d.org,
                   outlets: d.outlet ? [d.outlet] : undefined,
                   tables: d.table ? [d.table] : undefined,
                   categories: d.categories,
                   menuItems: d.menuItems,
                   addons: d.addons,
+                  recipes: Array.isArray(d.recipes) ? d.recipes : undefined,
+                  ingredients: Array.isArray(d.ingredients) ? d.ingredients : undefined,
                   coupons: d.coupons,
+                  growthConfig: d.growthConfig ? mergeGrowthConfig(d.growthConfig) : undefined,
+                  bestsellerIds: Array.isArray(d.bestsellerIds) ? d.bestsellerIds : undefined,
                   orders: Array.isArray(d.orders) ? d.orders : undefined,
                   sessionOrders: Array.isArray(d.sessionOrders) ? d.sessionOrders : undefined,
                   activeSession: d.activeSession || null,
@@ -325,15 +362,22 @@ export default function QrOrderingPage() {
       ? remoteTenant.addons
       : addons;
   const baseCoupons = remoteTenant?.coupons?.length ? remoteTenant.coupons : coupons;
+  const effectiveRecipes = remoteTenant?.recipes?.length ? remoteTenant.recipes : recipes;
+  const effectiveIngredients = remoteTenant?.ingredients?.length
+    ? remoteTenant.ingredients
+    : ingredients;
+  const effectiveGrowth = useMemo(
+    () => mergeGrowthConfig(remoteTenant?.growthConfig || storeGrowthConfig),
+    [remoteTenant?.growthConfig, storeGrowthConfig]
+  );
   const effectiveNotifications = remoteTenant?.notifications?.length
     ? remoteTenant.notifications
     : notifications;
 
-  // Check IP & phone session in backend: returning customers skip registration and go directly to order screen.
+  // Guest-first entry + optional member profile hydration
   useEffect(() => {
     let cancelled = false;
     let savedPhone = "";
-    let hasLocalCustomer = false;
     let parsedLocal: {
       cart?: QrCartItem[];
       favorites?: string[];
@@ -341,17 +385,22 @@ export default function QrOrderingPage() {
       customer?: QrCustomerProfile;
       appliedCoupon?: string | null;
       pendingIdempKey?: string;
+      dismissedRecIds?: string[];
     } | null = null;
     let alreadyReviewed = false;
+    let vKey = "";
 
     try {
+      const visitStorageKey = `findine_qr_visit_${rawToken || "default"}`;
+      vKey = sessionStorage.getItem(visitStorageKey) || "";
+      if (!vKey) {
+        vKey = `vs-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`;
+        sessionStorage.setItem(visitStorageKey, vKey);
+      }
       const raw = localStorage.getItem(storageKey);
       if (raw) {
         parsedLocal = JSON.parse(raw);
         if (parsedLocal?.customer?.phone) savedPhone = parsedLocal.customer.phone;
-        if (parsedLocal?.customer?.name && parsedLocal?.customer?.phone) {
-          hasLocalCustomer = true;
-        }
       }
       if (
         localStorage.getItem(`dineos_reviewed_org_${org.id}`) === "1" ||
@@ -368,6 +417,7 @@ export default function QrOrderingPage() {
 
     Promise.resolve().then(() => {
       if (cancelled) return;
+      setVisitSessionKey(vKey);
       setRedirecting(false);
       setReviewGreed(loadReviewGreedConfig(org.id));
       if (parsedLocal) {
@@ -377,9 +427,12 @@ export default function QrOrderingPage() {
         if (parsedLocal.customer) setCustomer(parsedLocal.customer);
         if (parsedLocal.appliedCoupon) setAppliedCoupon(parsedLocal.appliedCoupon);
         if (parsedLocal.pendingIdempKey) setPendingIdempKey(parsedLocal.pendingIdempKey);
+        if (Array.isArray(parsedLocal.dismissedRecIds)) {
+          setDismissedRecIds(parsedLocal.dismissedRecIds);
+        }
       }
       if (alreadyReviewed) setHasReviewed(true);
-      if (hasLocalCustomer) setScreen("home");
+      setScreen("home");
     });
 
     const sessionUrl = savedPhone
@@ -399,19 +452,14 @@ export default function QrOrderingPage() {
           if (data.customer.hasReviewed) {
             setHasReviewed(true);
           }
-          setScreen("home");
-        } else if (!hasLocalCustomer) {
-          setScreen("register");
         }
       })
-      .catch(() => {
-        if (!cancelled && !hasLocalCustomer) setScreen("register");
-      });
+      .catch(() => {});
 
     return () => {
       cancelled = true;
     };
-  }, [storageKey, org.id]);
+  }, [storageKey, rawToken, org.id]);
 
   useEffect(() => {
     try {
@@ -424,12 +472,22 @@ export default function QrOrderingPage() {
           customer,
           appliedCoupon,
           pendingIdempKey,
+          dismissedRecIds,
         })
       );
     } catch {
       // ignore
     }
-  }, [storageKey, cart, favorites, recentSearches, customer, appliedCoupon, pendingIdempKey]);
+  }, [
+    storageKey,
+    cart,
+    favorites,
+    recentSearches,
+    customer,
+    appliedCoupon,
+    pendingIdempKey,
+    dismissedRecIds,
+  ]);
 
   const combinedOrders = useMemo(() => {
     const map = new Map<string, Order>();
@@ -495,22 +553,196 @@ export default function QrOrderingPage() {
   const trackedOrder =
     combinedOrders.find((o) => o.id === trackingOrderId) || orgOrders[0];
 
+  const abVariant = useMemo(
+    () => computeAbVariant(visitSessionKey || rawToken || "default", effectiveGrowth),
+    [visitSessionKey, rawToken, effectiveGrowth]
+  );
+
+  const remoteBestsellerList = remoteTenant?.bestsellerIds;
+  const effectiveBestsellerIds = useMemo(() => {
+    if (Array.isArray(remoteBestsellerList) && remoteBestsellerList.length > 0) {
+      return new Set(remoteBestsellerList);
+    }
+    return computeRealBestsellers(
+      effectiveMenuItems,
+      combinedOrders,
+      effectiveGrowth.pinned_bestseller_ids
+    ).bestsellerIds;
+  }, [
+    remoteBestsellerList,
+    effectiveMenuItems,
+    combinedOrders,
+    effectiveGrowth.pinned_bestseller_ids,
+  ]);
+
+  const resolvedBundles = useMemo(
+    () =>
+      resolveEligibleBundles({
+        bundles: effectiveGrowth.bundles,
+        menuItems: effectiveMenuItems,
+        recipes: effectiveRecipes,
+        ingredients: effectiveIngredients,
+        timeWindows: effectiveGrowth.time_windows,
+      }),
+    [
+      effectiveGrowth.bundles,
+      effectiveGrowth.time_windows,
+      effectiveMenuItems,
+      effectiveRecipes,
+      effectiveIngredients,
+    ]
+  );
+
+  const smartRecommendations = useMemo(
+    () =>
+      computeSmartRecommendations({
+        menuItems: effectiveMenuItems,
+        categories: effectiveCategories,
+        orders: combinedOrders,
+        recipes: effectiveRecipes,
+        ingredients: effectiveIngredients,
+        growthConfig: effectiveGrowth,
+        cartItemIds: cart.map((c) => c.menu_item_id),
+        sessionOrderIds: tableSessionOrders.flatMap((o) =>
+          (o.items || []).map((it) => it.menu_item_id)
+        ),
+        dismissedIds: dismissedRecIds,
+        abVariant,
+      }),
+    [
+      effectiveMenuItems,
+      effectiveCategories,
+      combinedOrders,
+      effectiveRecipes,
+      effectiveIngredients,
+      effectiveGrowth,
+      cart,
+      tableSessionOrders,
+      dismissedRecIds,
+      abVariant,
+    ]
+  );
+
+  const activeEffectiveTc =
+    tokenTenantCode || remoteMenu?.tenant_code || effectiveOrg.tenant_code || "";
+  const isInvalidOrExpiredQr = Boolean(remoteTenant?.invalidQr || remoteTenant?.qrErrorReason);
+
+  const logFunnelEvent = (
+    eventType: QrFunnelEventType,
+    opts?: {
+      item?: MenuItem;
+      bundleId?: string;
+      ruleId?: string;
+      orderId?: string;
+      addonCount?: number;
+      revenueAmount?: number;
+      dedupSuffix?: string;
+    }
+  ) => {
+    if (!visitSessionKey || isInvalidOrExpiredQr) return;
+    if (!activeEffectiveTc || activeEffectiveTc === "FN-000000") return;
+    const dedupKey = `${visitSessionKey}:${eventType}:${opts?.dedupSuffix || opts?.item?.id || opts?.bundleId || opts?.orderId || "once"}`;
+    if (loggedDedupRef.current.has(dedupKey)) return;
+    loggedDedupRef.current.add(dedupKey);
+
+    fetch("/api/qr/analytics", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        tenant_code: activeEffectiveTc,
+        qr_token: rawToken,
+        event: {
+          organization_id: effectiveOrg.id,
+          outlet_id: effectiveOutlet.id,
+          table_id: table.id,
+          table_number: table.table_number,
+          session_key: visitSessionKey,
+          table_session_id: activeTableSession?.id || null,
+          order_id: opts?.orderId || null,
+          event_type: eventType,
+          item_id: opts?.item?.id || null,
+          item_name: opts?.item?.name || null,
+          bundle_id: opts?.bundleId || null,
+          rule_id: opts?.ruleId || null,
+          is_beverage: opts?.item ? isBeverageItem(opts.item, effectiveCategories) : false,
+          is_dessert: opts?.item ? isDessertItem(opts.item, effectiveCategories) : false,
+          addon_count: opts?.addonCount || 0,
+          revenue_amount: opts?.revenueAmount || 0,
+          ab_variant: abVariant,
+          dedup_key: dedupKey,
+        },
+      }),
+    }).catch(() => {});
+  };
+
+  // Emit deduplicated qr_scan & menu_view telemetry cleanly once per visit
+  useEffect(() => {
+    if (redirecting || isInvalidOrExpiredQr || !visitSessionKey) return;
+    if (!activeEffectiveTc || activeEffectiveTc === "FN-000000") return;
+    const emitOnce = (type: QrFunnelEventType) => {
+      const dk = `${visitSessionKey}:${type}:entry`;
+      if (loggedDedupRef.current.has(dk)) return;
+      loggedDedupRef.current.add(dk);
+      fetch("/api/qr/analytics", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          tenant_code: activeEffectiveTc,
+          qr_token: rawToken,
+          event: {
+            organization_id: effOrgId,
+            outlet_id: effectiveOutlet.id,
+            table_id: table.id,
+            table_number: table.table_number,
+            session_key: visitSessionKey,
+            ab_variant: abVariant,
+            event_type: type,
+            dedup_key: dk,
+          },
+        }),
+      }).catch(() => {});
+    };
+    emitOnce("qr_scan");
+    emitOnce("menu_view");
+  }, [
+    redirecting,
+    isInvalidOrExpiredQr,
+    visitSessionKey,
+    activeEffectiveTc,
+    rawToken,
+    effOrgId,
+    effectiveOutlet.id,
+    table.id,
+    table.table_number,
+    abVariant,
+  ]);
+
   if (redirecting) {
     return null;
   }
 
-  if (remoteTenant?.invalidQr) {
+  if (isInvalidOrExpiredQr) {
+    const reason = remoteTenant?.qrErrorReason;
+    const title =
+      reason === "expired"
+        ? "Table QR Expired"
+        : reason === "disabled"
+        ? "Table QR Temporarily Paused"
+        : "Unrecognized Table QR";
+    const desc =
+      reason === "expired"
+        ? `This QR code for Table ${table.table_number} has expired. Please scan the updated QR card on your table or ask our staff.`
+        : reason === "disabled"
+        ? `Ordering on this table QR is temporarily paused at ${effectiveOrg.name}. Please speak with our team for assistance.`
+        : `This table QR code could not be matched to an active dining table at ${effectiveOrg.name}. Please scan the table tent QR again or ask our staff.`;
     return (
       <div
         className="min-h-dvh w-full bg-[#F8F6F0] text-[#27332B] flex flex-col items-center justify-center p-6 text-center sm:max-w-md sm:mx-auto"
         style={{ fontFamily: "var(--font-inter), Inter, system-ui, sans-serif" }}
       >
         <div className="rounded-3xl bg-white border border-[#EAE7DE] p-7 space-y-3 shadow-sm max-w-sm">
-          <div className="text-lg font-bold text-[#214A35]">Unrecognized Table QR</div>
-          <p className="text-xs text-[#27332B]/70 leading-relaxed">
-            This table QR code could not be matched to an active dining table at{" "}
-            <strong>{effectiveOrg.name}</strong>. Please scan the table tent QR again or ask our staff for assistance.
-          </p>
+          <div className="text-lg font-bold text-[#214A35]">{title}</div>
+          <p className="text-xs text-[#27332B]/70 leading-relaxed">{desc}</p>
           <button
             onClick={() => setRefreshTick((t) => t + 1)}
             className="w-full py-2.5 rounded-xl bg-[#214A35] text-white text-xs font-bold"
@@ -564,6 +796,13 @@ export default function QrOrderingPage() {
       }
       return [...prev, line];
     });
+    const matchedMenu = effectiveMenuItems.find((m) => m.id === line.menu_item_id);
+    eventSeqRef.current += 1;
+    logFunnelEvent("add_to_cart", {
+      item: matchedMenu,
+      addonCount: line.addons?.length || 0,
+      dedupSuffix: `${line.menu_item_id}_${eventSeqRef.current}`,
+    });
     setEditingCartLine(null);
     setScreen("home");
   };
@@ -582,17 +821,63 @@ export default function QrOrderingPage() {
     });
   };
 
-  const handlePlaceOrder = async (method: PaymentMethod = "cash") => {
+  const handleAddBundle = (rb: ResolvedMealBundle) => {
+    const indivP = toPaise(rb.individualTotal);
+    const bundleP = toPaise(rb.bundle.bundle_price);
+    const ratio = indivP > 0 && bundleP > 0 ? bundleP / indivP : 1;
+    let allocatedP = 0;
+
+    setCart((prev) => {
+      const next = [...prev];
+      rb.items.forEach((m, idx) => {
+        const isLast = idx === rb.items.length - 1;
+        const unitP = isLast
+          ? Math.max(0, bundleP - allocatedP)
+          : Math.round(toPaise(m.price) * ratio);
+        allocatedP += unitP;
+        const discountedUnit = fromPaise(unitP);
+        const key = `${m.id}_bundle_${rb.bundle.id}`;
+        const existingIdx = next.findIndex((x) => x.key === key);
+        if (existingIdx >= 0) {
+          next[existingIdx] = {
+            ...next[existingIdx],
+            quantity: next[existingIdx].quantity + 1,
+          };
+        } else {
+          next.push({
+            key,
+            menu_item_id: m.id,
+            name: m.name,
+            image_url: m.image_url,
+            veg_type: m.veg_type,
+            base_price: m.price,
+            unit_price: discountedUnit,
+            quantity: 1,
+            variant_name: rb.bundle.name,
+            addons: [],
+          });
+        }
+      });
+      return next;
+    });
+
+    eventSeqRef.current += 1;
+    logFunnelEvent("bundle_accepted", {
+      bundleId: rb.bundle.id,
+      dedupSuffix: `${rb.bundle.id}_${eventSeqRef.current}`,
+    });
+    setScreen("cart");
+  };
+
+  const handlePlaceOrder = async (method: PaymentMethod = "cash", paymentTxId?: string) => {
     if (cart.length === 0 || submittingOrder) return;
     setSubmittingOrder(true);
     try {
       const now = new Date().toISOString();
-      const idempKey =
-        pendingIdempKey ||
-        `qridemp-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
+      const idempKey = pendingIdempKey || nextClientId("qridemp");
       if (!pendingIdempKey) setPendingIdempKey(idempKey);
 
-      const orderId = `ord-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`;
+      const orderId = nextClientId("ord");
       const totals = computeOrderTotals({
         items: cart.map((c) => ({ unit_price: c.unit_price, quantity: c.quantity })),
         discountAmount: discount,
@@ -626,13 +911,14 @@ export default function QrOrderingPage() {
         sgst_amount: totals.sgst_amount,
         igst_amount: totals.igst_amount,
         total_amount: totals.total_amount,
-        payment_status: "unpaid",
+        payment_status: paymentTxId && method === "upi" ? "paid" : "unpaid",
         payment_method: method,
+        payment_transaction_id: paymentTxId || null,
         special_instructions: customer.order_notes || undefined,
         is_held: false,
         idempotency_key: idempKey,
         items: cart.map((c, idx) => ({
-          id: `oi-${Date.now()}-${idx}`,
+          id: `${orderId}-item-${idx}`,
           order_id: orderId,
           menu_item_id: c.menu_item_id,
           name: c.name,
@@ -736,6 +1022,11 @@ export default function QrOrderingPage() {
       setAppliedCoupon(null);
       setPendingIdempKey("");
       setRefreshTick((t) => t + 1);
+      logFunnelEvent("order_confirmed", {
+        orderId: ord.id,
+        revenueAmount: ord.total_amount,
+        dedupSuffix: ord.id,
+      });
       setScreen("confirmation");
     } catch {
       alert("Network error while sending order. Your cart is safe — please try again.");
@@ -792,17 +1083,38 @@ export default function QrOrderingPage() {
     router.push("/");
   };
 
+  const checkoutTotals = computeOrderTotals({
+    items: cart.map((c) => ({ unit_price: c.unit_price, quantity: c.quantity })),
+    discountAmount: discount,
+    taxInclusive: effectiveOutlet.tax_inclusive,
+    cgstRate: effectiveOutlet.cgst_rate,
+    sgstRate: effectiveOutlet.sgst_rate,
+  });
+
   return (
     <QrShell
       restaurantName={effectiveOrg.name}
       logoUrl={effectiveOrg.logo_url}
       tableNumber={table.table_number}
       screen={screen}
-      onNavigate={setScreen}
+      onNavigate={(nextScreen) => {
+        if (nextScreen === "cart" && smartRecommendations.length > 0) {
+          for (const rec of smartRecommendations) {
+            logFunnelEvent("recommendation_shown", {
+              item: rec.item,
+              ruleId: rec.ruleId,
+              dedupSuffix: `shown_${rec.item.id}`,
+            });
+          }
+        }
+        setScreen(nextScreen);
+      }}
       onCancel={handleCancel}
       cartCount={cartCount}
       cartSubtotal={cartSubtotal}
       activeBill={activeTableBill}
+      theme={effectiveGrowth.theme}
+      isGuest={!customer.phone?.trim()}
     >
       <AnimatePresence mode="wait">
         <motion.div
@@ -816,6 +1128,7 @@ export default function QrOrderingPage() {
             <QrRegisterScreen
               org={effectiveOrg}
               tableNumber={table.table_number}
+              onSkipGuest={() => setScreen("home")}
               onRegister={async (name, phone, email) => {
                 setCustomer((prev) => ({ ...prev, name, phone, email }));
                 addCustomer({ name, phone, email, tags: ["QR Member"] });
@@ -871,6 +1184,19 @@ export default function QrOrderingPage() {
               menuItems={effectiveMenuItems}
               favorites={favorites}
               activeBill={activeTableBill}
+              theme={effectiveGrowth.theme}
+              bestsellerIds={effectiveBestsellerIds}
+              recipes={effectiveRecipes}
+              ingredients={effectiveIngredients}
+              growthConfig={effectiveGrowth}
+              sessionOrders={tableSessionOrders}
+              resolvedBundles={resolvedBundles}
+              showBundlesOnHome={
+                !effectiveGrowth.ab_test.enabled ||
+                abVariant === "A" ||
+                effectiveGrowth.ab_test.variant_b_show_bundles_on_home
+              }
+              onAddBundle={handleAddBundle}
               onToggleFavorite={(id) =>
                 setFavorites((p) =>
                   p.includes(id) ? p.filter((x) => x !== id) : [...p, id]
@@ -879,6 +1205,7 @@ export default function QrOrderingPage() {
               onSelectProduct={(item) => {
                 setSelectedProduct(item);
                 setEditingCartLine(null);
+                logFunnelEvent("product_view", { item, dedupSuffix: `pv_${item.id}` });
                 setScreen("product");
               }}
               onQuickAdd={handleQuickAdd}
@@ -898,6 +1225,7 @@ export default function QrOrderingPage() {
               onSelectProduct={(item) => {
                 setSelectedProduct(item);
                 setEditingCartLine(null);
+                logFunnelEvent("product_view", { item, dedupSuffix: `pv_${item.id}` });
                 setScreen("product");
               }}
             />
@@ -907,6 +1235,8 @@ export default function QrOrderingPage() {
             <ProductDetailScreen
               item={selectedProduct}
               addons={effectiveAddons}
+              recipes={effectiveRecipes}
+              ingredients={effectiveIngredients}
               initialCartItem={editingCartLine}
               onAddToCart={handleAddOrUpdateCart}
             />
@@ -923,6 +1253,26 @@ export default function QrOrderingPage() {
               coupons={effectiveCoupons}
               appliedCoupon={appliedCoupon}
               menuItems={effectiveMenuItems}
+              recommendations={smartRecommendations}
+              onAcceptRecommendation={(rec: SmartRecommendation) => {
+                logFunnelEvent("recommendation_accepted", {
+                  item: rec.item,
+                  ruleId: rec.ruleId,
+                  dedupSuffix: `acc_${rec.item.id}`,
+                });
+                handleQuickAdd(rec.item);
+                setScreen("cart");
+              }}
+              onDismissRecommendation={(rec: SmartRecommendation) => {
+                logFunnelEvent("recommendation_rejected", {
+                  item: rec.item,
+                  ruleId: rec.ruleId,
+                  dedupSuffix: `rej_${rec.item.id}`,
+                });
+                setDismissedRecIds((prev) =>
+                  prev.includes(rec.item.id) ? prev : [...prev, rec.item.id]
+                );
+              }}
               onSelectOrderType={(t) =>
                 setOrderType(t === "delivery" ? "takeaway" : t)
               }
@@ -949,8 +1299,42 @@ export default function QrOrderingPage() {
               }}
               onQuickAdd={handleQuickAdd}
               onApplyCoupon={setAppliedCoupon}
+              onProceedCheckout={() => {
+                eventSeqRef.current += 1;
+                logFunnelEvent("checkout_start", {
+                  dedupSuffix: `chk_${cart.length}_${eventSeqRef.current}`,
+                });
+                setScreen("payment");
+              }}
               onPlaceOrder={() => handlePlaceOrder("cash")}
               onNavigate={setScreen}
+            />
+          )}
+
+          {screen === "payment" && (
+            <PaymentScreen
+              subtotal={checkoutTotals.subtotal}
+              discount={checkoutTotals.discount_amount}
+              cgst={checkoutTotals.cgst_amount}
+              sgst={checkoutTotals.sgst_amount}
+              total={checkoutTotals.total_amount}
+              tableNumber={table.table_number}
+              orderType={orderType}
+              orgId={effectiveOrg.id}
+              tenantCode={activeEffectiveTc}
+              qrToken={rawToken}
+              customer={customer}
+              onSaveCustomer={setCustomer}
+              theme={effectiveGrowth.theme}
+              idempotencyKey={
+                pendingIdempKey ||
+                `${visitSessionKey}_${cart.map((c) => c.key).join("_")}`
+              }
+              onLogEvent={(ev) => {
+                eventSeqRef.current += 1;
+                logFunnelEvent(ev, { dedupSuffix: `${ev}_${eventSeqRef.current}` });
+              }}
+              onPlaceOrder={(method, txId) => handlePlaceOrder(method, txId)}
             />
           )}
 

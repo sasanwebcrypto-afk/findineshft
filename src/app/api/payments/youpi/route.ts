@@ -10,6 +10,7 @@ const TX_FILE = path.join(os.tmpdir(), "findine_payments_tx.json");
 
 export interface YoupiTransaction {
   id: string;
+  idempotency_key?: string;
   org_id: string;
   tenant_code?: string;
   order_ref: string;
@@ -163,9 +164,18 @@ export async function POST(req: NextRequest) {
     const tenantCode = String(body?.tenant_code || "").trim().toUpperCase();
     const qrToken = String(body?.qr_token || "").trim();
     const orderRef = String(body?.order_ref || `ORD-${Date.now().toString().slice(-6)}`);
+    const idempotencyKey = body?.idempotency_key ? String(body.idempotency_key).trim() : "";
 
     if (!amount || amount <= 0) {
       return NextResponse.json({ ok: false, error: "Valid amount is required." }, { status: 400 });
+    }
+
+    // Duplicate UPI initiation prevention via idempotency_key
+    if (idempotencyKey) {
+      const existing = readAllYoupiTx().find((t) => t.idempotency_key === idempotencyKey);
+      if (existing) {
+        return NextResponse.json({ ok: true, transaction: existing, duplicate: true });
+      }
     }
 
     const cfg = await findPaymentConfigDb({
@@ -228,6 +238,7 @@ export async function POST(req: NextRequest) {
     const now = new Date().toISOString();
     const record: YoupiTransaction = {
       id: txId,
+      idempotency_key: idempotencyKey || undefined,
       org_id: cfg.org_id,
       tenant_code: cfg.tenant_code || tenantCode || undefined,
       order_ref: orderRef,
@@ -272,10 +283,13 @@ export async function PATCH(req: NextRequest) {
     const id = String(body?.id || "").trim();
     const utr = body?.utr ? String(body.utr).trim() : undefined;
     const requestedStatus = body?.status as YoupiTransaction["status"] | undefined;
-    // Unauthenticated callers can never self-mark a transaction VERIFIED
+    // Unauthenticated callers can log failure recovery ("FAILED") or submit UTR ("MANUAL_REVIEW"),
+    // but can never self-mark a transaction "VERIFIED" without staff/admin auth.
     const status =
       isStaff || adminOk
         ? requestedStatus
+        : requestedStatus === "FAILED"
+        ? "FAILED"
         : utr
         ? "MANUAL_REVIEW"
         : undefined;

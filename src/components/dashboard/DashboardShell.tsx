@@ -32,6 +32,7 @@ import {
   MoreHorizontal,
   LogOut,
   Lock,
+  Sparkles,
 } from "lucide-react";
 import { useDineos } from "@/lib/store";
 import { getGoogleReviewWriteUrl, loadReviewGreedConfig } from "@/lib/reviewGreed";
@@ -359,6 +360,7 @@ export function DashboardShell({ children }: { children: React.ReactNode }) {
       "/dashboard/customers",
       "/dashboard/coupons",
       "/dashboard/reviews",
+      "/dashboard/growth",
       "/dashboard/analytics",
       "/dashboard/staff",
       "/dashboard/outlets",
@@ -497,6 +499,7 @@ export function DashboardShell({ children }: { children: React.ReactNode }) {
     { label: "Customers", href: "/dashboard/customers", icon: Users, group: "GROW" },
     { label: "Coupons", href: "/dashboard/coupons", icon: TicketPercent, group: "GROW" },
     { label: "Reviews", href: "/dashboard/reviews", icon: Star, group: "GROW" },
+    { label: "QR Growth Studio", href: "/dashboard/growth", icon: Sparkles, group: "GROW" },
     { label: "Analytics", href: "/dashboard/analytics", icon: BarChart3, group: "GROW" },
 
     { label: "Staff & roles", href: "/dashboard/staff", icon: Users, group: "PREFERENCES" },

@@ -16,14 +16,24 @@ import {
 } from "lucide-react";
 import { formatINR } from "@/lib/utils";
 import type {
+  Ingredient,
   MenuCategory,
   MenuItem,
+  Order,
   OrderType,
   Organization,
   Outlet,
   ProductAddon,
+  QrBrandTheme,
+  QrGrowthConfig,
+  RecipeItem,
   TableBill,
 } from "@/types/dineos";
+import {
+  checkItemStockAvailability,
+  isItemWithinTimeWindow,
+  type ResolvedMealBundle,
+} from "@/lib/qrGrowthEngine";
 import type { QrCartItem, QrScreen } from "./QrTypes";
 
 const HERO_COVER =
@@ -33,10 +43,12 @@ export function QrRegisterScreen({
   org,
   tableNumber,
   onRegister,
+  onSkipGuest,
 }: {
   org: Organization;
   tableNumber: string;
   onRegister: (name: string, phone: string, email: string) => void | Promise<void>;
+  onSkipGuest?: () => void;
 }) {
   const [name, setName] = useState("");
   const [phone, setPhone] = useState("");
@@ -157,6 +169,16 @@ export function QrRegisterScreen({
           >
             {submitting ? "Unlocking Discounts..." : "Register & Unlock Discount"} <ArrowRight className="w-4 h-4 text-[#C49A5A]" />
           </button>
+
+          {onSkipGuest && (
+            <button
+              type="button"
+              onClick={onSkipGuest}
+              className="w-full py-2.5 rounded-xl bg-[#F8F6F0] border border-[#EAE7DE] text-xs font-bold text-[#27332B] hover:bg-[#efeadd] transition"
+            >
+              Browse &amp; Order as Guest (Skip Registration)
+            </button>
+          )}
         </form>
       </div>
 
@@ -268,6 +290,15 @@ export function HomeMenuScreen({
   menuItems,
   favorites,
   activeBill,
+  theme,
+  bestsellerIds,
+  recipes,
+  ingredients,
+  growthConfig,
+  sessionOrders,
+  resolvedBundles,
+  showBundlesOnHome = true,
+  onAddBundle,
   onToggleFavorite,
   onSelectProduct,
   onQuickAdd,
@@ -281,21 +312,84 @@ export function HomeMenuScreen({
   menuItems: MenuItem[];
   favorites: string[];
   activeBill?: TableBill | null;
+  theme?: QrBrandTheme;
+  bestsellerIds?: Set<string>;
+  recipes?: RecipeItem[];
+  ingredients?: Ingredient[];
+  growthConfig?: QrGrowthConfig;
+  sessionOrders?: Order[];
+  resolvedBundles?: ResolvedMealBundle[];
+  showBundlesOnHome?: boolean;
+  onAddBundle?: (rb: ResolvedMealBundle) => void;
   onToggleFavorite: (id: string) => void;
   onSelectProduct: (item: MenuItem) => void;
   onQuickAdd: (item: MenuItem) => void;
   onNavigate: (s: QrScreen) => void;
 }) {
   const [selectedCat, setSelectedCat] = useState("all");
+  const [dietFilter, setDietFilter] = useState<"all" | "veg" | "egg" | "non_veg" | "quick">("all");
+  const [sortBy, setSortBy] = useState<"featured" | "price_asc" | "price_desc">("featured");
+  const [searchInline, setSearchInline] = useState("");
+  const [visibleLimit, setVisibleLimit] = useState(24);
   const [expandedImageByCat, setExpandedImageByCat] = useState<Record<string, string>>({});
 
-  const visibleItems = menuItems.filter((m) => {
-    if (!m.is_available) return false;
-    if (selectedCat !== "all" && m.category_id !== selectedCat) return false;
-    return true;
-  });
+  const primaryColor = theme?.primary_color || "#214A35";
+  const accentColor = theme?.accent_color || "#C49A5A";
+  const heroCover = theme?.hero_image_url || HERO_COVER;
+  const timeWindows = growthConfig?.time_windows || [];
 
-  const featured = menuItems.filter((m) => m.is_available && m.is_featured);
+  const sortedAndFiltered = menuItems
+    .filter((m) => {
+      if (selectedCat !== "all" && m.category_id !== selectedCat) return false;
+      if (dietFilter === "veg" && m.veg_type !== "veg") return false;
+      if (dietFilter === "egg" && m.veg_type !== "egg") return false;
+      if (dietFilter === "non_veg" && m.veg_type !== "non_veg") return false;
+      if (dietFilter === "quick" && (m.prep_time_mins || 15) > 15) return false;
+      if (
+        searchInline.trim() &&
+        !m.name.toLowerCase().includes(searchInline.trim().toLowerCase()) &&
+        !(m.description || "").toLowerCase().includes(searchInline.trim().toLowerCase())
+      ) {
+        return false;
+      }
+      return true;
+    })
+    .sort((a, b) => {
+      // Available items first, unavailable/sold-out pushed gently down
+      const aOk = checkItemStockAvailability({ item: a, recipes, ingredients }).available;
+      const bOk = checkItemStockAvailability({ item: b, recipes, ingredients }).available;
+      if (aOk !== bOk) return aOk ? -1 : 1;
+      if (sortBy === "price_asc") return a.price - b.price;
+      if (sortBy === "price_desc") return b.price - a.price;
+      const aPin = bestsellerIds?.has(a.id) || a.is_featured ? 1 : 0;
+      const bPin = bestsellerIds?.has(b.id) || b.is_featured ? 1 : 0;
+      return bPin - aPin;
+    });
+
+  const visibleItems = sortedAndFiltered.slice(0, visibleLimit);
+  const hasMoreItems = sortedAndFiltered.length > visibleItems.length;
+
+  const bestsellers = menuItems.filter(
+    (m) =>
+      checkItemStockAvailability({ item: m, recipes, ingredients }).available &&
+      isItemWithinTimeWindow(m.time_window_ids, timeWindows) &&
+      (bestsellerIds?.has(m.id) || m.is_bestseller || m.is_featured)
+  );
+  const chefPicks = menuItems.filter(
+    (m) =>
+      checkItemStockAvailability({ item: m, recipes, ingredients }).available &&
+      (m.is_chef_recommended || growthConfig?.chef_recommended_ids?.includes(m.id))
+  );
+  const recentSessionItemIds = Array.from(
+    new Set(
+      (sessionOrders || []).flatMap((o) => (o.items || []).map((it) => it.menu_item_id))
+    )
+  );
+  const recentItems = menuItems.filter(
+    (m) =>
+      recentSessionItemIds.includes(m.id) &&
+      checkItemStockAvailability({ item: m, recipes, ingredients }).available
+  );
 
   // Group visible items by category so each category initially expands ONLY its first item's image.
   const groupedSections: { id: string; name: string; items: MenuItem[] }[] = [];
@@ -325,31 +419,47 @@ export function HomeMenuScreen({
       {activeBill && activeBill.total_amount > 0 && (
         <button
           onClick={() => onNavigate("table_bill")}
-          className="w-full rounded-2xl bg-[#E8EFE5] border border-[#214A35]/20 px-4 py-3 flex items-center justify-between text-left hover:bg-[#dfe9dc] transition"
+          className="w-full rounded-2xl bg-[#E8EFE5] border px-4 py-3 flex items-center justify-between text-left transition"
+          style={{ borderColor: `${primaryColor}33` }}
         >
           <div>
-            <div className="text-[11px] font-bold uppercase tracking-wider text-[#214A35]">
+            <div
+              className="text-[11px] font-bold uppercase tracking-wider"
+              style={{ color: primaryColor }}
+            >
               Active Table Bill · {activeBill.bill_number}
             </div>
-            <div className="text-xs text-[#27332B]/80 mt-0.5">
+            <div className="text-xs opacity-80 mt-0.5">
               Table {tableNumber} • {activeBill.submission_count || 1} round{(activeBill.submission_count || 1) === 1 ? "" : "s"} • New orders add to this bill
             </div>
           </div>
           <div className="text-right shrink-0">
-            <div className="text-sm font-bold text-[#214A35]">{formatINR(activeBill.total_amount)}</div>
-            <div className="text-[10px] font-semibold text-[#214A35] underline">View Bill →</div>
+            <div className="text-sm font-bold" style={{ color: primaryColor }}>
+              {formatINR(activeBill.total_amount)}
+            </div>
+            <div className="text-[10px] font-semibold underline" style={{ color: primaryColor }}>
+              View Bill →
+            </div>
           </div>
         </button>
       )}
 
-      {/* Editorial Banner */}
+      {/* Branded Editorial Hero */}
       <div className="relative rounded-2xl overflow-hidden border border-[#EAE7DE] bg-white shadow-sm">
-        <div className="h-32 w-full relative">
-          <img src={HERO_COVER} alt={org.name} className="w-full h-full object-cover" />
-          <div className="absolute inset-0 bg-gradient-to-r from-[#214A35]/90 via-[#214A35]/60 to-transparent" />
+        <div className="h-36 w-full relative">
+          <img src={heroCover} alt={org.name} className="w-full h-full object-cover" />
+          <div
+            className="absolute inset-0"
+            style={{
+              background: `linear-gradient(90deg, ${primaryColor}EA 0%, ${primaryColor}99 55%, transparent 100%)`,
+            }}
+          />
           <div className="absolute inset-0 p-4 flex flex-col justify-between text-white">
             <div className="flex items-center justify-between">
-              <span className="px-2.5 py-0.5 rounded-full bg-[#C49A5A] text-[10px] font-bold uppercase">
+              <span
+                className="px-2.5 py-0.5 rounded-full text-[10px] font-bold uppercase"
+                style={{ backgroundColor: accentColor }}
+              >
                 {orderType === "dine_in" ? `Dine-In • Table ${tableNumber}` : "Takeaway"}
               </span>
               <button
@@ -361,18 +471,15 @@ export function HomeMenuScreen({
               </button>
             </div>
             <div>
-              <h2
-                className="text-xl font-bold"
-                style={{ fontFamily: "var(--font-inter), Inter, system-ui, sans-serif" }}
-              >
-                {outlet.name}
-              </h2>
-              <div className="text-[11px] text-white/85 flex items-center gap-3 mt-0.5">
-                <span>★ 4.9</span>
-                <span>• Prep ~12 mins</span>
+              <h2 className="text-xl font-bold">{outlet.name}</h2>
+              {theme?.hero_tagline && (
+                <p className="text-[11px] text-white/90 line-clamp-1 mt-0.5">{theme.hero_tagline}</p>
+              )}
+              <div className="text-[11px] text-white/85 flex items-center gap-3 mt-1">
+                <span>• Fresh kitchen &amp; bar</span>
                 <button
                   onClick={() => onNavigate("checkout_type")}
-                  className="underline text-[#E8EFE5] font-semibold"
+                  className="underline font-semibold"
                 >
                   Change mode
                 </button>
@@ -382,15 +489,73 @@ export function HomeMenuScreen({
         </div>
       </div>
 
-      {/* Horizontal Category Pills (No scrollbar) */}
+      {/* Inline Search + Dietary Filter + Sort */}
+      <div className="space-y-2.5">
+        <div className="flex gap-2">
+          <div className="relative flex-1">
+            <Search className="w-3.5 h-3.5 opacity-50 absolute left-3 top-1/2 -translate-y-1/2" />
+            <input
+              value={searchInline}
+              onChange={(e) => setSearchInline(e.target.value)}
+              placeholder="Search dishes, drinks, combos"
+              className="w-full pl-8 pr-8 py-2 rounded-xl bg-white border border-[#EAE7DE] text-xs focus:outline-none"
+            />
+            {searchInline && (
+              <button
+                type="button"
+                onClick={() => setSearchInline("")}
+                className="absolute right-2.5 top-1/2 -translate-y-1/2 opacity-50"
+              >
+                <X className="w-3.5 h-3.5" />
+              </button>
+            )}
+          </div>
+          <select
+            value={sortBy}
+            onChange={(e) => setSortBy(e.target.value as typeof sortBy)}
+            className="rounded-xl bg-white border border-[#EAE7DE] px-2.5 py-2 text-[11px] font-semibold"
+          >
+            <option value="featured">Featured</option>
+            <option value="price_asc">Price: Low–High</option>
+            <option value="price_desc">Price: High–Low</option>
+          </select>
+        </div>
+
+        <div className="flex gap-1.5 overflow-x-auto pb-0.5 [&::-webkit-scrollbar]:hidden">
+          {[
+            { id: "all" as const, label: "All Dishes" },
+            { id: "veg" as const, label: "Pure Veg" },
+            { id: "egg" as const, label: "Egg" },
+            { id: "non_veg" as const, label: "Non-Veg" },
+            { id: "quick" as const, label: "Under 15m" },
+          ].map((f) => (
+            <button
+              key={f.id}
+              type="button"
+              onClick={() => setDietFilter(f.id)}
+              className="px-3 py-1 rounded-full text-[11px] font-semibold shrink-0 border transition"
+              style={
+                dietFilter === f.id
+                  ? { backgroundColor: primaryColor, borderColor: primaryColor, color: "#fff" }
+                  : { backgroundColor: "#fff", borderColor: "#EAE7DE" }
+              }
+            >
+              {f.label}
+            </button>
+          ))}
+        </div>
+      </div>
+
+      {/* Horizontal Category Pills */}
       <div className="flex gap-2 overflow-x-auto pb-1 [&::-webkit-scrollbar]:hidden [-ms-overflow-style:none] [scrollbar-width:none]">
         <button
           onClick={() => setSelectedCat("all")}
-          className={`px-4 py-2 rounded-full text-xs font-semibold shrink-0 transition ${
+          className="px-4 py-2 rounded-full text-xs font-semibold shrink-0 border transition"
+          style={
             selectedCat === "all"
-              ? "bg-[#214A35] text-white"
-              : "bg-white border border-[#EAE7DE] text-[#27332B]"
-          }`}
+              ? { backgroundColor: primaryColor, borderColor: primaryColor, color: "#fff" }
+              : { backgroundColor: "#fff", borderColor: "#EAE7DE" }
+          }
         >
           All
         </button>
@@ -398,36 +563,123 @@ export function HomeMenuScreen({
           <button
             key={c.id}
             onClick={() => setSelectedCat(c.id)}
-            className={`px-4 py-2 rounded-full text-xs font-semibold shrink-0 transition ${
+            className="px-4 py-2 rounded-full text-xs font-semibold shrink-0 border transition"
+            style={
               selectedCat === c.id
-                ? "bg-[#214A35] text-white"
-                : "bg-white border border-[#EAE7DE] text-[#27332B]"
-            }`}
+                ? { backgroundColor: primaryColor, borderColor: primaryColor, color: "#fff" }
+                : { backgroundColor: "#fff", borderColor: "#EAE7DE" }
+            }
           >
             {c.name}
           </button>
         ))}
       </div>
 
-      {/* Chef's Specials / Bestsellers */}
-      {selectedCat === "all" && featured.length > 0 && (
+      {/* Meal Combos / Value Bundles */}
+      {showBundlesOnHome && resolvedBundles && resolvedBundles.length > 0 && selectedCat === "all" && (
         <div className="space-y-2.5">
           <div className="flex items-center justify-between">
-            <h3
-              className="text-base font-bold text-[#27332B] flex items-center gap-1.5"
-              style={{ fontFamily: "var(--font-inter), Inter, system-ui, sans-serif" }}
-            >
-              <Sparkles className="w-4 h-4 text-[#C49A5A]" /> Chef&apos;s Specials
+            <h3 className="text-base font-bold flex items-center gap-1.5">
+              <Sparkles className="w-4 h-4" style={{ color: accentColor }} /> Popular Combos
+            </h3>
+          </div>
+          <div className="flex gap-3 overflow-x-auto pb-1 [&::-webkit-scrollbar]:hidden">
+            {resolvedBundles.map((rb) => (
+              <div
+                key={rb.bundle.id}
+                className="w-60 shrink-0 rounded-2xl bg-white border border-[#EAE7DE] p-3.5 shadow-sm flex flex-col justify-between space-y-2.5"
+              >
+                <div>
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="text-xs font-bold truncate">{rb.bundle.name}</span>
+                    {rb.savings > 0 && (
+                      <span
+                        className="px-2 py-0.5 rounded-full text-[9px] font-bold text-white shrink-0"
+                        style={{ backgroundColor: accentColor }}
+                      >
+                        Save {formatINR(rb.savings)}
+                      </span>
+                    )}
+                  </div>
+                  <p className="text-[11px] opacity-70 mt-1 line-clamp-2">
+                    {rb.items.map((i) => i.name).join(" + ")}
+                  </p>
+                </div>
+                <div className="flex items-center justify-between pt-1">
+                  <div>
+                    <span className="text-sm font-bold" style={{ color: primaryColor }}>
+                      {formatINR(rb.bundle.bundle_price)}
+                    </span>
+                    {rb.savings > 0 && (
+                      <span className="text-[10px] line-through opacity-50 ml-1.5">
+                        {formatINR(rb.individualTotal)}
+                      </span>
+                    )}
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => onAddBundle?.(rb)}
+                    className="px-3 py-1.5 rounded-xl text-white text-[11px] font-bold"
+                    style={{ backgroundColor: primaryColor }}
+                  >
+                    + Add Combo
+                  </button>
+                </div>
+              </div>
+            ))}
+          </div>
+        </div>
+      )}
+
+      {/* Recently Ordered at Table (One-Tap Repeat) */}
+      {recentItems.length > 0 && selectedCat === "all" && (
+        <div className="space-y-2">
+          <h3 className="text-sm font-bold flex items-center gap-1.5">
+            Order Again From Earlier Round
+          </h3>
+          <div className="flex gap-2.5 overflow-x-auto pb-1 [&::-webkit-scrollbar]:hidden">
+            {recentItems.slice(0, 5).map((item) => (
+              <div
+                key={`recent-${item.id}`}
+                className="w-44 shrink-0 rounded-xl bg-white border border-[#EAE7DE] p-2.5 flex items-center justify-between gap-2"
+              >
+                <div className="min-w-0">
+                  <div className="text-xs font-bold truncate">{item.name}</div>
+                  <div className="text-[11px] font-bold" style={{ color: primaryColor }}>
+                    {formatINR(item.price)}
+                  </div>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => onQuickAdd(item)}
+                  className="px-2.5 py-1 rounded-lg text-[10px] font-bold text-white shrink-0"
+                  style={{ backgroundColor: primaryColor }}
+                >
+                  + Add
+                </button>
+              </div>
+            ))}
+          </div>
+        </div>
+      )}
+
+      {/* Bestsellers & Chef's Recommendations Carousel */}
+      {selectedCat === "all" && (bestsellers.length > 0 || chefPicks.length > 0) && (
+        <div className="space-y-2.5">
+          <div className="flex items-center justify-between">
+            <h3 className="text-base font-bold flex items-center gap-1.5">
+              <Sparkles className="w-4 h-4" style={{ color: accentColor }} /> Bestsellers &amp; Chef&apos;s Picks
             </h3>
             <button
               onClick={() => onNavigate("coupons")}
-              className="text-xs font-bold text-[#214A35] underline"
+              className="text-xs font-bold underline"
+              style={{ color: primaryColor }}
             >
               View Offers
             </button>
           </div>
           <div className="flex gap-3 overflow-x-auto pb-1 [&::-webkit-scrollbar]:hidden [-ms-overflow-style:none] [scrollbar-width:none]">
-            {featured.map((item) => (
+            {(bestsellers.length > 0 ? bestsellers : chefPicks).map((item) => (
               <div
                 key={`feat-${item.id}`}
                 onClick={() => onSelectProduct(item)}
@@ -438,17 +690,41 @@ export function HomeMenuScreen({
                     <img
                       src={item.image_url}
                       alt={item.name}
+                      loading="lazy"
                       className="w-full h-full object-cover"
                     />
                   )}
-                  <span className="absolute top-2 left-2 px-2 py-0.5 rounded-full bg-[#214A35] text-white text-[9px] font-bold">
-                    Bestseller
+                  <span
+                    className="absolute top-2 left-2 px-2 py-0.5 rounded-full text-white text-[9px] font-bold"
+                    style={{
+                      backgroundColor:
+                        item.is_chef_recommended || growthConfig?.chef_recommended_ids?.includes(item.id)
+                          ? accentColor
+                          : primaryColor,
+                    }}
+                  >
+                    {item.is_chef_recommended || growthConfig?.chef_recommended_ids?.includes(item.id)
+                      ? "Chef's Pick"
+                      : "Bestseller"}
                   </span>
                 </div>
                 <div className="p-2.5">
                   <div className="text-xs font-bold truncate">{item.name}</div>
-                  <div className="text-xs font-bold text-[#214A35] mt-1">
-                    {formatINR(item.price)}
+                  <div className="flex items-center justify-between mt-1">
+                    <span className="text-xs font-bold" style={{ color: primaryColor }}>
+                      {formatINR(item.price)}
+                    </span>
+                    <button
+                      type="button"
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        onQuickAdd(item);
+                      }}
+                      className="px-2 py-0.5 rounded-lg text-[10px] font-bold bg-[#E8EFE5]"
+                      style={{ color: primaryColor }}
+                    >
+                      + Add
+                    </button>
                   </div>
                 </div>
               </div>
@@ -496,6 +772,9 @@ export function HomeMenuScreen({
                 {section.items.map((item) => {
                   const isFav = favorites.includes(item.id);
                   const isImageOpen = activeItemId === item.id;
+                  const stockInfo = checkItemStockAvailability({ item, recipes, ingredients });
+                  const inWindow = isItemWithinTimeWindow(item.time_window_ids, timeWindows);
+                  const itemAvailable = stockInfo.available && inWindow;
                   const hasCustomizations = Boolean(
                     (item.variants && item.variants.length > 0) ||
                       (item.addon_ids && item.addon_ids.length > 0)
@@ -511,7 +790,11 @@ export function HomeMenuScreen({
                         }))
                       }
                       className={`rounded-2xl bg-white border overflow-hidden shadow-sm flex flex-col cursor-pointer transition-all ${
-                        isImageOpen ? "border-[#214A35]/35" : "border-[#EAE7DE]"
+                        !itemAvailable
+                          ? "opacity-65 border-[#EAE7DE]"
+                          : isImageOpen
+                          ? "border-[#214A35]/35"
+                          : "border-[#EAE7DE]"
                       }`}
                     >
                       {isImageOpen && (
@@ -526,6 +809,7 @@ export function HomeMenuScreen({
                             <img
                               src={item.image_url}
                               alt={item.name}
+                              loading="lazy"
                               className="w-full h-full object-cover"
                             />
                           ) : (
@@ -544,9 +828,17 @@ export function HomeMenuScreen({
                               }`}
                             />
                           </span>
-                          {item.is_featured && (
-                            <span className="absolute bottom-3 left-3 px-2.5 py-0.5 rounded-full bg-[#C49A5A] text-white text-[10px] font-bold">
-                              Chef&apos;s Special
+                          {!itemAvailable && (
+                            <span className="absolute bottom-3 left-3 px-2.5 py-0.5 rounded-full bg-red-600 text-white text-[10px] font-bold">
+                              {!inWindow ? "Outside Serving Hours" : "Sold Out"}
+                            </span>
+                          )}
+                          {itemAvailable && bestsellerIds?.has(item.id) && (
+                            <span
+                              className="absolute bottom-3 left-3 px-2.5 py-0.5 rounded-full text-white text-[10px] font-bold"
+                              style={{ backgroundColor: accentColor }}
+                            >
+                              Bestseller
                             </span>
                           )}
                           <button
@@ -582,10 +874,7 @@ export function HomeMenuScreen({
                                 />
                               </span>
                             )}
-                            <div
-                              className="text-sm font-bold text-[#27332B] truncate"
-                              style={{ fontFamily: "var(--font-inter), Inter, system-ui, sans-serif" }}
-                            >
+                            <div className="text-sm font-bold text-[#27332B] truncate">
                               {item.name}
                             </div>
                           </div>
@@ -595,17 +884,23 @@ export function HomeMenuScreen({
                             </p>
                           )}
                           <div className="flex items-center gap-2.5 mt-1.5">
-                            <span className="text-sm font-bold text-[#214A35]">
+                            <span className="text-sm font-bold" style={{ color: primaryColor }}>
                               {formatINR(item.price)}
                             </span>
-                            {hasCustomizations && (
+                            {item.prep_time_mins > 0 && (
+                              <span className="text-[10px] opacity-55 inline-flex items-center gap-0.5">
+                                <Clock className="w-2.5 h-2.5" /> {item.prep_time_mins}m
+                              </span>
+                            )}
+                            {hasCustomizations && itemAvailable && (
                               <button
                                 type="button"
                                 onClick={(e) => {
                                   e.stopPropagation();
                                   onSelectProduct(item);
                                 }}
-                                className="text-[10px] font-semibold text-[#C49A5A] underline"
+                                className="text-[10px] font-semibold underline"
+                                style={{ color: accentColor }}
                               >
                                 Customize
                               </button>
@@ -614,17 +909,20 @@ export function HomeMenuScreen({
                         </div>
 
                         <button
+                          disabled={!itemAvailable}
                           onClick={(e) => {
                             e.stopPropagation();
+                            if (!itemAvailable) return;
                             if (hasCustomizations) {
                               onSelectProduct(item);
                             } else {
                               onQuickAdd(item);
                             }
                           }}
-                          className="px-4 py-2 rounded-xl bg-[#214A35] text-white text-xs font-bold shrink-0 hover:bg-[#193A29] transition"
+                          className="px-4 py-2 rounded-xl text-white text-xs font-bold shrink-0 transition disabled:opacity-40 disabled:bg-gray-400"
+                          style={itemAvailable ? { backgroundColor: primaryColor } : undefined}
                         >
-                          + Add
+                          {!itemAvailable ? "Unavailable" : "+ Add"}
                         </button>
                       </div>
                     </div>
@@ -634,6 +932,17 @@ export function HomeMenuScreen({
             </div>
           );
         })}
+
+        {hasMoreItems && (
+          <button
+            type="button"
+            onClick={() => setVisibleLimit((v) => v + 24)}
+            className="w-full py-3 rounded-2xl bg-white border border-[#EAE7DE] text-xs font-bold"
+            style={{ color: primaryColor }}
+          >
+            Show More Dishes ({sortedAndFiltered.length - visibleItems.length} remaining)
+          </button>
+        )}
       </div>
     </div>
   );
@@ -762,11 +1071,15 @@ export function SearchScreen({
 export function ProductDetailScreen({
   item,
   addons,
+  recipes,
+  ingredients,
   initialCartItem,
   onAddToCart,
 }: {
   item: MenuItem;
   addons: ProductAddon[];
+  recipes?: RecipeItem[];
+  ingredients?: Ingredient[];
   initialCartItem?: QrCartItem | null;
   onAddToCart: (line: QrCartItem) => void;
 }) {
@@ -778,6 +1091,13 @@ export function ProductDetailScreen({
   );
   const [qty, setQty] = useState(initialCartItem?.quantity || 1);
   const [note, setNote] = useState(initialCartItem?.special_instructions || "");
+
+  const stockStatus = checkItemStockAvailability({
+    item,
+    quantityRequested: qty,
+    recipes,
+    ingredients,
+  });
 
   const variantObj = item.variants?.find((v) => v.name === selectedVariant);
   const chosenAddons = addons.filter((a) => selectedAddonIds.includes(a.id));
@@ -899,7 +1219,9 @@ export function ProductDetailScreen({
         </div>
 
         <button
+          disabled={!stockStatus.available}
           onClick={() =>
+            stockStatus.available &&
             onAddToCart({
               key:
                 initialCartItem?.key ||
@@ -916,9 +1238,11 @@ export function ProductDetailScreen({
               special_instructions: note.trim() || undefined,
             })
           }
-          className="flex-1 py-3 rounded-xl bg-[#214A35] text-white text-xs font-bold flex items-center justify-center gap-2"
+          className="flex-1 py-3 rounded-xl bg-[#214A35] text-white text-xs font-bold flex items-center justify-center gap-2 disabled:bg-gray-400"
         >
-          {initialCartItem ? "Update Item" : "Add to Cart"} • {formatINR(unitPrice * qty)}
+          {!stockStatus.available
+            ? "Currently Unavailable"
+            : `${initialCartItem ? "Update Item" : "Add to Cart"} • ${formatINR(unitPrice * qty)}`}
         </button>
       </div>
     </div>

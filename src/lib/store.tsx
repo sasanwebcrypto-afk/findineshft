@@ -23,6 +23,8 @@ import type {
   PlatformFeeEntry,
   ProductAddon,
   PurchaseOrder,
+  QrFunnelEvent,
+  QrGrowthConfig,
   RecipeItem,
   Review,
   StaffMember,
@@ -31,6 +33,7 @@ import type {
   TableSession,
   TableStatus,
 } from "@/types/dineos";
+import { DEFAULT_QR_GROWTH_CONFIG, mergeGrowthConfig } from "@/lib/qrGrowthEngine";
 import {
   applyPaymentToBill,
   canTransitionOrderStatus,
@@ -93,6 +96,8 @@ interface DineosState {
   reviews: Review[];
   notificationRecipients: NotificationRecipient[];
   notifications: AppNotification[];
+  growthConfig: QrGrowthConfig;
+  qrFunnelEvents: QrFunnelEvent[];
   deletedIds?: {
     categories?: string[];
     menuItems?: string[];
@@ -212,6 +217,10 @@ function mergeClientAndRemoteState(local: DineosState, remote: DineosState): Din
       remote.inventoryTransactions,
       local.inventoryTransactions
     ),
+    growthConfig: mergeGrowthConfig(
+      (local.growthConfig || remote.growthConfig) as Partial<QrGrowthConfig>
+    ),
+    qrFunnelEvents: mergeByIdClient(remote.qrFunnelEvents, local.qrFunnelEvents).slice(-1500),
     deletedIds: {
       categories: delCat,
       menuItems: delMenu,
@@ -268,6 +277,8 @@ interface DineosContextValue extends DineosState {
   // Tables
   addTable: (table_number: string, floor_name: string, capacity: number) => void;
   updateTableStatus: (id: string, status: TableStatus) => void;
+  updateTableMeta: (id: string, patch: Partial<DiningTable>) => void;
+  updateGrowthConfig: (patch: Partial<QrGrowthConfig>) => void;
   // Orders, KDS & Billing
   createOrder: (input: CreateOrderInput) => Order;
   updateOrder: (orderId: string, patch: Partial<Order>) => void;
@@ -501,6 +512,8 @@ export function createEmptyWorkspaceState(info?: {
     reviews: [],
     notificationRecipients: [],
     notifications: [],
+    growthConfig: mergeGrowthConfig(null),
+    qrFunnelEvents: [],
     billingCycleStart: new Date().toISOString(),
   };
 }
@@ -530,6 +543,8 @@ function getInitialState(): DineosState {
     reviews: [],
     notificationRecipients: [],
     notifications: [],
+    growthConfig: mergeGrowthConfig(null),
+    qrFunnelEvents: [],
   };
 }
 
@@ -1293,6 +1308,43 @@ export function DineosProvider({ children }: { children: React.ReactNode }) {
       return next;
     });
   }, [persistTenantStateNow]);
+
+  const updateTableMeta = useCallback(
+    (id: string, patch: Partial<DiningTable>) => {
+      setState((s) => {
+        const next: DineosState = {
+          ...s,
+          tables: s.tables.map((t) => (t.id === id ? { ...t, ...patch } : t)),
+        };
+        persistTenantStateNow(next);
+        return next;
+      });
+    },
+    [persistTenantStateNow]
+  );
+
+  const updateGrowthConfig = useCallback(
+    (patch: Partial<QrGrowthConfig>) => {
+      setState((s) => {
+        const merged = mergeGrowthConfig({
+          ...(s.growthConfig || DEFAULT_QR_GROWTH_CONFIG),
+          ...patch,
+          theme: {
+            ...(s.growthConfig?.theme || DEFAULT_QR_GROWTH_CONFIG.theme),
+            ...(patch.theme || {}),
+          },
+          ab_test: {
+            ...(s.growthConfig?.ab_test || DEFAULT_QR_GROWTH_CONFIG.ab_test),
+            ...(patch.ab_test || {}),
+          },
+        });
+        const next: DineosState = { ...s, growthConfig: merged };
+        persistTenantStateNow(next);
+        return next;
+      });
+    },
+    [persistTenantStateNow]
+  );
 
   const createOrder = useCallback((input: CreateOrderInput): Order => {
     const snap = stateRef.current;
@@ -2747,6 +2799,8 @@ export function DineosProvider({ children }: { children: React.ReactNode }) {
       receivePurchaseOrder,
       addTable,
       updateTableStatus,
+      updateTableMeta,
+      updateGrowthConfig,
       createOrder,
       updateOrder,
       deleteOrder,
@@ -2816,6 +2870,8 @@ export function DineosProvider({ children }: { children: React.ReactNode }) {
       receivePurchaseOrder,
       addTable,
       updateTableStatus,
+      updateTableMeta,
+      updateGrowthConfig,
       createOrder,
       updateOrder,
       deleteOrder,

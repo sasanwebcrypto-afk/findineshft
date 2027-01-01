@@ -18,10 +18,15 @@ import {
   Smartphone,
   Banknote,
   ShieldCheck,
+  Sparkles,
+  X,
+  RefreshCw,
 } from "lucide-react";
 import { formatINR } from "@/lib/utils";
 import { downloadOrderInvoice } from "@/lib/invoice";
+import { computeCouponDiscount, computeOrderTotals } from "@/lib/billingEngine";
 import type { ReviewGreedConfig } from "@/lib/reviewGreed";
+import type { SmartRecommendation } from "@/lib/qrGrowthEngine";
 import type {
   Coupon,
   MenuItem,
@@ -30,6 +35,7 @@ import type {
   Organization,
   Outlet,
   PaymentMethod,
+  QrBrandTheme,
   TableBill,
 } from "@/types/dineos";
 import type { QrCartItem, QrCustomerProfile, QrScreen } from "./QrTypes";
@@ -44,6 +50,9 @@ export function CartScreen({
   coupons,
   appliedCoupon,
   menuItems,
+  recommendations,
+  onAcceptRecommendation,
+  onDismissRecommendation,
   onSelectOrderType,
   onChangeOrderNotes,
   onUpdateQty,
@@ -51,6 +60,7 @@ export function CartScreen({
   onEditItem,
   onQuickAdd,
   onApplyCoupon,
+  onProceedCheckout,
   onPlaceOrder,
   onNavigate,
 }: {
@@ -63,6 +73,9 @@ export function CartScreen({
   coupons: Coupon[];
   appliedCoupon: string | null;
   menuItems: MenuItem[];
+  recommendations?: SmartRecommendation[];
+  onAcceptRecommendation?: (rec: SmartRecommendation) => void;
+  onDismissRecommendation?: (rec: SmartRecommendation) => void;
   onSelectOrderType: (t: OrderType) => void;
   onChangeOrderNotes: (notes: string) => void;
   onUpdateQty: (key: string, delta: number) => void;
@@ -70,36 +83,31 @@ export function CartScreen({
   onEditItem: (line: QrCartItem) => void;
   onQuickAdd: (item: MenuItem) => void;
   onApplyCoupon: (code: string | null) => void;
+  onProceedCheckout?: () => void;
   onPlaceOrder: () => void;
   onNavigate: (s: QrScreen) => void;
 }) {
   const [placing, setPlacing] = useState(false);
-  const subtotal = cart.reduce((s, c) => s + c.unit_price * c.quantity, 0);
   const cpn = coupons.find((c) => c.code === appliedCoupon && c.is_active);
-  const discount =
-    cpn && subtotal >= cpn.min_order_amount
-      ? cpn.discount_type === "percent"
-        ? Math.min((subtotal * cpn.discount_value) / 100, cpn.max_discount || 9999)
-        : cpn.discount_value
-      : 0;
-  const taxable = Math.max(0, subtotal - discount);
-  const gst = outlet.tax_inclusive
-    ? 0
-    : Number(((taxable * (outlet.cgst_rate + outlet.sgst_rate)) / 100).toFixed(2));
-  const total = Number((taxable + gst).toFixed(2));
+  const rawSub = cart.reduce((s, c) => s + c.unit_price * c.quantity, 0);
+  const discount = computeCouponDiscount(rawSub, cpn);
+  const totals = computeOrderTotals({
+    items: cart.map((c) => ({ unit_price: c.unit_price, quantity: c.quantity })),
+    discountAmount: discount,
+    taxInclusive: outlet.tax_inclusive,
+    cgstRate: outlet.cgst_rate,
+    sgstRate: outlet.sgst_rate,
+  });
+  const subtotal = totals.subtotal;
+  const gst = totals.cgst_amount + totals.sgst_amount + totals.igst_amount;
+  const total = totals.total_amount;
 
-  const upsells = menuItems
+  const fallbackUpsells = menuItems
     .filter((m) => m.is_available && !cart.some((c) => c.menu_item_id === m.id))
     .slice(0, 3);
 
   const handleDownloadBill = () => {
     const now = new Date().toISOString();
-    const cgst = outlet.tax_inclusive
-      ? 0
-      : Number(((taxable * outlet.cgst_rate) / 100).toFixed(2));
-    const sgst = outlet.tax_inclusive
-      ? 0
-      : Number(((taxable * outlet.sgst_rate) / 100).toFixed(2));
     const draftOrder: Order = {
       id: `bill-preview-${tableNumber}`,
       organization_id: org.id,
@@ -113,8 +121,8 @@ export function CartScreen({
       subtotal,
       discount_amount: discount,
       coupon_code: appliedCoupon,
-      cgst_amount: cgst,
-      sgst_amount: sgst,
+      cgst_amount: totals.cgst_amount,
+      sgst_amount: totals.sgst_amount,
       igst_amount: 0,
       total_amount: total,
       payment_status: "unpaid",
@@ -247,32 +255,81 @@ export function CartScreen({
         ))}
       </div>
 
-      {/* Complementary Pairings */}
-      {upsells.length > 0 && (
+      {/* Smart Order Growth Recommendations */}
+      {((recommendations && recommendations.length > 0) || fallbackUpsells.length > 0) && (
         <div className="space-y-2">
-          <div className="text-[10px] font-bold uppercase tracking-wider text-[#27332B]/60">
-            Suggested Pairings
+          <div className="text-[10px] font-bold uppercase tracking-wider text-[#27332B]/65 flex items-center gap-1">
+            <Sparkles className="w-3 h-3 text-[#C49A5A]" /> Complete Your Meal
           </div>
           <div className="flex gap-2.5 overflow-x-auto pb-1 [&::-webkit-scrollbar]:hidden [-ms-overflow-style:none] [scrollbar-width:none]">
-            {upsells.map((u) => (
-              <div
-                key={u.id}
-                className="w-40 shrink-0 rounded-xl bg-white border border-[#EAE7DE] p-2.5 flex items-center justify-between gap-2"
-              >
-                <div className="min-w-0">
-                  <div className="text-[11px] font-bold truncate">{u.name}</div>
-                  <div className="text-[10px] text-[#214A35] font-bold">
-                    {formatINR(u.price)}
+            {recommendations && recommendations.length > 0
+              ? recommendations.map((rec) => (
+                  <div
+                    key={rec.item.id}
+                    className="w-56 shrink-0 rounded-xl bg-white border border-[#EAE7DE] p-2.5 space-y-2 relative"
+                  >
+                    {onDismissRecommendation && (
+                      <button
+                        type="button"
+                        onClick={() => onDismissRecommendation(rec)}
+                        aria-label={`Dismiss ${rec.item.name}`}
+                        className="absolute top-2 right-2 w-5 h-5 rounded-full bg-[#F8F6F0] flex items-center justify-center text-[#27332B]/50 hover:text-red-600"
+                      >
+                        <X className="w-3 h-3" />
+                      </button>
+                    )}
+                    <div className="flex items-center gap-2 pr-5">
+                      {rec.item.image_url && (
+                        <img
+                          src={rec.item.image_url}
+                          alt={rec.item.name}
+                          className="w-10 h-10 rounded-lg object-cover shrink-0"
+                        />
+                      )}
+                      <div className="min-w-0">
+                        <div className="text-[11px] font-bold truncate">{rec.item.name}</div>
+                        <div className="text-[9px] text-[#C49A5A] font-semibold truncate">
+                          {rec.reason}
+                        </div>
+                      </div>
+                    </div>
+                    <div className="flex items-center justify-between pt-0.5">
+                      <span className="text-xs font-bold text-[#214A35]">
+                        {formatINR(rec.item.price)}
+                      </span>
+                      <button
+                        type="button"
+                        onClick={() =>
+                          onAcceptRecommendation
+                            ? onAcceptRecommendation(rec)
+                            : onQuickAdd(rec.item)
+                        }
+                        className="px-2.5 py-1 rounded-lg bg-[#214A35] text-white text-[10px] font-bold"
+                      >
+                        + Add
+                      </button>
+                    </div>
                   </div>
-                </div>
-                <button
-                  onClick={() => onQuickAdd(u)}
-                  className="px-2 py-1 rounded-lg bg-[#E8EFE5] text-[#214A35] text-[10px] font-bold"
-                >
-                  + Add
-                </button>
-              </div>
-            ))}
+                ))
+              : fallbackUpsells.map((u) => (
+                  <div
+                    key={u.id}
+                    className="w-40 shrink-0 rounded-xl bg-white border border-[#EAE7DE] p-2.5 flex items-center justify-between gap-2"
+                  >
+                    <div className="min-w-0">
+                      <div className="text-[11px] font-bold truncate">{u.name}</div>
+                      <div className="text-[10px] text-[#214A35] font-bold">
+                        {formatINR(u.price)}
+                      </div>
+                    </div>
+                    <button
+                      onClick={() => onQuickAdd(u)}
+                      className="px-2 py-1 rounded-lg bg-[#E8EFE5] text-[#214A35] text-[10px] font-bold"
+                    >
+                      + Add
+                    </button>
+                  </div>
+                ))}
           </div>
         </div>
       )}
@@ -392,19 +449,30 @@ export function CartScreen({
       </div>
 
       <div className="grid grid-cols-1 gap-2">
-        <button
-          type="button"
-          disabled={placing}
-          onClick={() => {
-            setPlacing(true);
-            onPlaceOrder();
-            setTimeout(() => setPlacing(false), 400);
-          }}
-          className="w-full py-3.5 rounded-2xl bg-[#214A35] text-white text-xs font-bold flex items-center justify-center gap-2 shadow-lg disabled:opacity-60"
-        >
-          {placing ? "SENDING TO KITCHEN..." : `PLACE ORDER • ${formatINR(total)}`}{" "}
-          <ArrowRight className="w-4 h-4 text-[#C49A5A]" />
-        </button>
+        {onProceedCheckout ? (
+          <button
+            type="button"
+            onClick={onProceedCheckout}
+            className="w-full py-3.5 rounded-2xl bg-[#214A35] text-white text-xs font-bold flex items-center justify-center gap-2 shadow-lg"
+          >
+            PROCEED TO CHECKOUT • {formatINR(total)}{" "}
+            <ArrowRight className="w-4 h-4 text-[#C49A5A]" />
+          </button>
+        ) : (
+          <button
+            type="button"
+            disabled={placing}
+            onClick={() => {
+              setPlacing(true);
+              onPlaceOrder();
+              setTimeout(() => setPlacing(false), 400);
+            }}
+            className="w-full py-3.5 rounded-2xl bg-[#214A35] text-white text-xs font-bold flex items-center justify-center gap-2 shadow-lg disabled:opacity-60"
+          >
+            {placing ? "SENDING TO KITCHEN..." : `PLACE ORDER • ${formatINR(total)}`}{" "}
+            <ArrowRight className="w-4 h-4 text-[#C49A5A]" />
+          </button>
+        )}
       </div>
     </div>
   );
@@ -667,24 +735,46 @@ export function CouponsScreen({
 }
 
 export function PaymentScreen({
+  subtotal,
+  discount,
+  cgst,
+  sgst,
   total,
+  tableNumber,
+  orderType,
   orgId,
   tenantCode,
   qrToken,
-  customerName,
-  customerPhone,
+  customer,
+  onSaveCustomer,
+  theme,
+  idempotencyKey,
+  onLogEvent,
   onPlaceOrder,
 }: {
+  subtotal: number;
+  discount: number;
+  cgst: number;
+  sgst: number;
   total: number;
+  tableNumber: string;
+  orderType: OrderType;
   orgId?: string;
   tenantCode?: string;
   qrToken?: string;
-  customerName?: string;
-  customerPhone?: string;
-  onPlaceOrder: (method: PaymentMethod) => void;
+  customer: QrCustomerProfile;
+  onSaveCustomer?: (c: QrCustomerProfile) => void;
+  theme?: QrBrandTheme;
+  idempotencyKey?: string;
+  onLogEvent?: (type: "payment_attempt" | "payment_failed") => void;
+  onPlaceOrder: (method: PaymentMethod, paymentTxId?: string) => void;
 }) {
-  const [method, setMethod] = useState<PaymentMethod>("cash");
-  const [status, setStatus] = useState<"idle" | "processing" | "awaiting_upi">("idle");
+  const enableCounter = theme?.enable_pay_at_counter !== false;
+  const enableUpi = theme?.enable_upi_now !== false;
+  const [method, setMethod] = useState<PaymentMethod>(enableCounter ? "cash" : "upi");
+  const [status, setStatus] = useState<"idle" | "processing" | "awaiting_upi" | "failed">("idle");
+  const [guestName, setGuestName] = useState(customer.name || "");
+  const [guestPhone, setGuestPhone] = useState(customer.phone || "");
   const [upiConfig, setUpiConfig] = useState<{
     enabled: boolean;
     upi_vpa: string;
@@ -718,11 +808,22 @@ export function PaymentScreen({
       .catch(() => {});
   }, [qrToken, orgId, tenantCode]);
 
+  const syncOptionalGuest = () => {
+    if (onSaveCustomer && (guestName.trim() !== customer.name || guestPhone.trim() !== customer.phone)) {
+      onSaveCustomer({ ...customer, name: guestName.trim(), phone: guestPhone.trim() });
+    }
+  };
+
   const handlePay = async () => {
+    syncOptionalGuest();
     setUpiError("");
+    onLogEvent?.("payment_attempt");
+
     if (method === "upi") {
       if (!upiConfig) {
-        setUpiError("Restaurant has not connected YouPI-PG UPI yet. Please select Pay at Counter.");
+        setUpiError("Restaurant UPI ID is not configured yet. Please use Pay at Counter.");
+        setStatus("failed");
+        onLogEvent?.("payment_failed");
         return;
       }
       setStatus("processing");
@@ -735,30 +836,31 @@ export function PaymentScreen({
             org_id: orgId,
             tenant_code: tenantCode,
             qr_token: qrToken,
-            customer_name: customerName,
-            customer_phone: customerPhone,
+            customer_name: guestName.trim() || customer.name || "QR Guest",
+            customer_phone: guestPhone.trim() || customer.phone || "",
+            idempotency_key: idempotencyKey ? `upi_${idempotencyKey}` : undefined,
           }),
         });
         const data = await res.json();
         if (!res.ok || !data?.ok || !data.transaction) {
           setUpiError(data?.error || "Could not start YouPI-PG UPI session.");
-          setStatus("idle");
+          setStatus("failed");
+          onLogEvent?.("payment_failed");
           return;
         }
         setYoupiTx(data.transaction);
         setStatus("awaiting_upi");
       } catch {
-        setUpiError("Network error starting UPI payment.");
-        setStatus("idle");
+        setUpiError("Network error starting UPI payment. Retry or pay at counter.");
+        setStatus("failed");
+        onLogEvent?.("payment_failed");
       }
       return;
     }
 
     setStatus("processing");
-    setTimeout(() => {
-      onPlaceOrder(method);
-      setStatus("idle");
-    }, 350);
+    onPlaceOrder(method);
+    setStatus("idle");
   };
 
   const handleConfirmUpiPaid = async () => {
@@ -774,31 +876,108 @@ export function PaymentScreen({
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ id: youpiTx.id, utr: utr.trim() }),
     }).catch(() => {});
-    onPlaceOrder("upi");
+    onPlaceOrder("upi", youpiTx.id);
     setStatus("idle");
+  };
+
+  const handleMarkUpiFailed = async () => {
+    onLogEvent?.("payment_failed");
+    if (youpiTx) {
+      await fetch("/api/payments/youpi", {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ id: youpiTx.id, status: "FAILED" }),
+      }).catch(() => {});
+    }
+    setYoupiTx(null);
+    setStatus("failed");
+    setUpiError("UPI payment did not complete. Retry UPI or switch cleanly to Pay at Counter.");
   };
 
   return (
     <div className="p-4 space-y-4">
-      <h2
-        className="text-xl font-bold"
-        style={{ fontFamily: "var(--font-inter), Inter, system-ui, sans-serif" }}
-      >
-        Checkout &amp; Payment
-      </h2>
+      <h2 className="text-xl font-bold">Checkout &amp; Verification</h2>
 
-      <div className="rounded-2xl bg-white border border-[#EAE7DE] p-4 flex items-center justify-between">
-        <span className="text-xs font-semibold text-[#27332B]/70">Final Payable</span>
-        <span className="text-xl font-bold text-[#214A35]">{formatINR(total)}</span>
+      {/* Table Verification + Full GST Breakdown */}
+      <div className="rounded-2xl bg-white border border-[#EAE7DE] p-4 space-y-2 text-xs">
+        <div className="flex items-center justify-between pb-2 border-b border-[#EAE7DE]">
+          <span className="font-bold text-[#214A35] flex items-center gap-1.5">
+            <Lock className="w-3.5 h-3.5" />{" "}
+            {orderType === "dine_in" ? `Table ${tableNumber} Verified` : "Takeaway Pickup"}
+          </span>
+          <span className="text-[11px] font-semibold opacity-70">Guest Checkout</span>
+        </div>
+        <div className="flex justify-between opacity-75">
+          <span>Items Subtotal</span>
+          <span>{formatINR(subtotal)}</span>
+        </div>
+        {discount > 0 && (
+          <div className="flex justify-between text-emerald-700 font-semibold">
+            <span>Promo Discount</span>
+            <span>-{formatINR(discount)}</span>
+          </div>
+        )}
+        <div className="flex justify-between opacity-75">
+          <span>CGST + SGST</span>
+          <span>{formatINR(cgst + sgst)}</span>
+        </div>
+        <div className="flex justify-between text-base font-bold pt-2 border-t border-[#EAE7DE]">
+          <span>Payable</span>
+          <span className="text-[#214A35]">{formatINR(total)}</span>
+        </div>
       </div>
 
-      <div className="rounded-2xl bg-[#E8EFE5]/70 border border-[#214A35]/15 px-3.5 py-2.5 text-[11px] text-[#214A35] font-semibold">
-        Payment in this mobile app is optional — you can pay now via UPI or choose Pay Later at Counter.
+      {/* Optional Guest Details (Never blocks checkout) */}
+      <div className="rounded-2xl bg-white border border-[#EAE7DE] p-4 space-y-2.5">
+        <div className="text-[10px] font-bold uppercase tracking-wider opacity-65">
+          Guest Details (Optional)
+        </div>
+        <div className="grid grid-cols-2 gap-2">
+          <input
+            value={guestName}
+            onChange={(e) => setGuestName(e.target.value)}
+            placeholder="Name (Optional)"
+            className="rounded-xl bg-[#F8F6F0] border border-[#EAE7DE] px-3 py-2 text-xs"
+          />
+          <input
+            type="tel"
+            value={guestPhone}
+            onChange={(e) => setGuestPhone(e.target.value)}
+            placeholder="Phone (Optional)"
+            className="rounded-xl bg-[#F8F6F0] border border-[#EAE7DE] px-3 py-2 text-xs"
+          />
+        </div>
       </div>
 
       {upiError && (
-        <div className="p-3 rounded-xl bg-red-50 border border-red-200 text-xs text-red-700 font-semibold">
-          {upiError}
+        <div className="p-3 rounded-xl bg-red-50 border border-red-200 text-xs text-red-700 space-y-2 font-semibold">
+          <div>{upiError}</div>
+          {status === "failed" && enableCounter && (
+            <div className="flex gap-2">
+              <button
+                type="button"
+                onClick={() => {
+                  setStatus("idle");
+                  setUpiError("");
+                  setMethod("cash");
+                  onPlaceOrder("cash");
+                }}
+                className="px-3 py-1.5 rounded-lg bg-[#214A35] text-white text-[11px] font-bold"
+              >
+                Switch to Pay at Counter &amp; Place Order
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  setStatus("idle");
+                  setUpiError("");
+                }}
+                className="px-3 py-1.5 rounded-lg bg-white border border-red-200 text-red-700 text-[11px] font-bold inline-flex items-center gap-1"
+              >
+                <RefreshCw className="w-3 h-3" /> Retry
+              </button>
+            </div>
+          )}
         </div>
       )}
 
@@ -851,24 +1030,48 @@ export function PaymentScreen({
           >
             Confirm Paid &amp; Send Order to Kitchen
           </button>
+
+          <button
+            type="button"
+            onClick={handleMarkUpiFailed}
+            className="w-full py-2 rounded-xl text-[11px] font-semibold text-red-600 underline"
+          >
+            Payment failed or cancelled? Switch to Pay at Counter
+          </button>
         </div>
       ) : (
         <>
           <div className="space-y-2.5">
             {[
-              {
-                key: "cash" as const,
-                label: "Pay Later / Cash at Counter (Optional)",
-                icon: Banknote,
-              },
-              {
-                key: "upi" as const,
-                label: upiConfig
-                  ? `UPI Now via YouPI-PG (${upiConfig.upi_vpa})`
-                  : "UPI Now (YouPI-PG — Optional)",
-                icon: Smartphone,
-              },
-              { key: "card" as const, label: "Card at Counter (Pay Later)", icon: CreditCard },
+              ...(enableCounter
+                ? [
+                    {
+                      key: "cash" as const,
+                      label: "Pay at Counter / Add to Table Bill",
+                      icon: Banknote,
+                    },
+                  ]
+                : []),
+              ...(enableUpi
+                ? [
+                    {
+                      key: "upi" as const,
+                      label: upiConfig
+                        ? `Pay Now with UPI (${upiConfig.upi_vpa})`
+                        : "Pay Now with UPI (YouPI-PG)",
+                      icon: Smartphone,
+                    },
+                  ]
+                : []),
+              ...(enableCounter
+                ? [
+                    {
+                      key: "card" as const,
+                      label: "Card at Counter (Pay Later)",
+                      icon: CreditCard,
+                    },
+                  ]
+                : []),
             ].map((opt) => {
               const Icon = opt.icon;
               return (
@@ -892,7 +1095,7 @@ export function PaymentScreen({
           </div>
 
           <div className="flex items-center gap-2 text-[11px] text-[#27332B]/60 justify-center">
-            <ShieldCheck className="w-4 h-4 text-[#214A35]" /> Powered by YouPI-PG Direct UPI
+            <ShieldCheck className="w-4 h-4 text-[#214A35]" /> Secured Checkout · Table {tableNumber}
           </div>
 
           <button
@@ -901,10 +1104,10 @@ export function PaymentScreen({
             className="w-full py-4 rounded-2xl bg-[#214A35] text-white text-sm font-bold shadow-lg disabled:opacity-60"
           >
             {status === "processing"
-              ? "Preparing Checkout..."
+              ? "Sending Order..."
               : method === "upi"
-              ? `Pay ${formatINR(total)} via YouPI-PG UPI`
-              : `Place Order (${formatINR(total)})`}
+              ? `Pay ${formatINR(total)} via UPI`
+              : `Confirm Order (${formatINR(total)})`}
           </button>
         </>
       )}

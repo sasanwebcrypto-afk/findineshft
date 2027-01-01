@@ -19,7 +19,7 @@ import {
   mutateTableSessionAction,
   TenantStateBlob,
 } from "@/lib/tenantStateMerge";
-import type { PaymentMethod, TableBill, TableSession } from "@/types/dineos";
+import type { PaymentMethod, QrFunnelEvent, TableBill, TableSession } from "@/types/dineos";
 
 export const TENANT_STATE_FILE = path.join(
   os.tmpdir(),
@@ -430,4 +430,34 @@ export async function pushCustomerAtomic(
     };
   });
   return Boolean(res);
+}
+
+export async function appendQrFunnelEventsAtomic(
+  tenantCode: string,
+  incomingEvents: QrFunnelEvent[]
+): Promise<{ ok: boolean; inserted: number }> {
+  let inserted = 0;
+  const res = await mutateTenantStateAtomic(tenantCode, (serverState) => {
+    if (!serverState) return null;
+    const prev = Array.isArray(serverState.qrFunnelEvents)
+      ? (serverState.qrFunnelEvents as QrFunnelEvent[])
+      : [];
+    const seen = new Set(prev.map((e) => e.dedup_key));
+    const added: QrFunnelEvent[] = [];
+    for (const ev of incomingEvents) {
+      if (!ev?.dedup_key || seen.has(ev.dedup_key)) continue;
+      seen.add(ev.dedup_key);
+      added.push(ev);
+    }
+    inserted = added.length;
+    if (added.length === 0) return null;
+    return {
+      nextState: {
+        ...serverState,
+        qrFunnelEvents: [...prev, ...added].slice(-2000),
+      },
+      meta: true,
+    };
+  });
+  return { ok: true, inserted: res ? inserted : 0 };
 }

@@ -3,7 +3,8 @@ import { getTenantStateCached, normalizeTenantCode } from "@/lib/tenantStateStor
 import { getSupabaseAdmin } from "@/lib/supabase/admin";
 import { safeHttpsUrl } from "@/lib/authStore";
 import { findActiveBillForTable, findActiveSessionForTable } from "@/lib/billingEngine";
-import type { TableBill, TableSession } from "@/types/dineos";
+import { computeRealBestsellers, mergeGrowthConfig } from "@/lib/qrGrowthEngine";
+import type { MenuItem, Order, QrGrowthConfig, TableBill, TableSession } from "@/types/dineos";
 
 async function resolveTenantCode(
   tenantCodeParam: string,
@@ -100,8 +101,21 @@ export async function GET(req: NextRequest) {
     ? tables.find((t) => String(t?.qr_token || "").toLowerCase() === qrToken.toLowerCase()) || null
     : null;
 
-  // When qr_token is passed but matches NO table in this restaurant, mark invalidQr explicitly
+  // When qr_token is passed: validate match, enabled flag, and optional expiry
   const invalidQr = Boolean(qrToken && tables.length > 0 && !matchedTable);
+  const expiredQr = Boolean(
+    matchedTable?.qr_expires_at &&
+      Number.isFinite(new Date(String(matchedTable.qr_expires_at)).getTime()) &&
+      Date.now() > new Date(String(matchedTable.qr_expires_at)).getTime()
+  );
+  const disabledQr = Boolean(matchedTable && matchedTable.qr_enabled === false);
+  const qrErrorReason = invalidQr
+    ? "invalid"
+    : expiredQr
+    ? "expired"
+    : disabledQr
+    ? "disabled"
+    : null;
 
   const activeOutlet =
     (matchedTable?.outlet_id
@@ -177,11 +191,21 @@ export async function GET(req: NextRequest) {
 
   const allCoupons = Array.isArray(st.coupons) ? (st.coupons as Record<string, unknown>[]) : [];
   const publicCoupons = allCoupons.filter((c) => c?.is_active !== false);
+  const growthConfig = mergeGrowthConfig(
+    st.growthConfig as Partial<QrGrowthConfig> | undefined
+  );
+  const rawMenuItems = Array.isArray(st.menuItems) ? (st.menuItems as MenuItem[]) : [];
+  const { bestsellerIds } = computeRealBestsellers(
+    rawMenuItems,
+    allOrders as unknown as Order[],
+    growthConfig.pinned_bestseller_ids
+  );
 
   return NextResponse.json(
     {
       found: true,
-      invalidQr,
+      invalidQr: Boolean(qrErrorReason),
+      qrErrorReason,
       tenant_code: code,
       org: publicOrg,
       outlet: publicOutlet,
@@ -190,9 +214,20 @@ export async function GET(req: NextRequest) {
       activeBill,
       sessionOrders,
       categories: Array.isArray(st.categories) ? st.categories : [],
-      menuItems: Array.isArray(st.menuItems) ? st.menuItems : [],
+      menuItems: rawMenuItems,
       addons: Array.isArray(st.addons) ? st.addons : [],
+      recipes: Array.isArray(st.recipes) ? st.recipes : [],
+      ingredients: Array.isArray(st.ingredients)
+        ? (st.ingredients as Record<string, unknown>[]).map((i) => ({
+            id: i.id,
+            name: i.name,
+            unit: i.unit,
+            current_stock: i.current_stock,
+          }))
+        : [],
       coupons: publicCoupons,
+      growthConfig,
+      bestsellerIds: Array.from(bestsellerIds),
       orders: guestOrders,
       reviewGreed: st.reviewGreed || null,
       updated_at: res.updated_at,

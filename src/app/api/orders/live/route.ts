@@ -11,6 +11,8 @@ import {
 } from "@/lib/tenantStateStore";
 import { LooseKot, LooseOrder } from "@/lib/tenantStateMerge";
 import { computeCouponDiscount, computeOrderTotals, mulMoney, addMoney } from "@/lib/billingEngine";
+import { validateOrderInventory } from "@/lib/qrGrowthEngine";
+import type { Ingredient, MenuItem, RecipeItem } from "@/types/dineos";
 import { SESSION_COOKIE_NAME, verifySessionToken } from "@/lib/sessionCookie";
 
 const MENU_FILE = path.join(os.tmpdir(), "findine_menu.json");
@@ -133,6 +135,22 @@ export async function POST(req: NextRequest) {
         );
       }
 
+      if (matchedTable) {
+        if (matchedTable.qr_enabled === false) {
+          return NextResponse.json(
+            { ok: false, error: "QR_DISABLED: This table QR code is disabled. Please ask staff for assistance." },
+            { status: 410 }
+          );
+        }
+        const exp = matchedTable.qr_expires_at ? new Date(String(matchedTable.qr_expires_at)).getTime() : NaN;
+        if (Number.isFinite(exp) && Date.now() > exp) {
+          return NextResponse.json(
+            { ok: false, error: "QR_EXPIRED: This table QR code has expired. Please scan the updated table QR." },
+            { status: 410 }
+          );
+        }
+      }
+
       const menuItems = Array.isArray(st.menuItems)
         ? (st.menuItems as {
             id?: string;
@@ -178,12 +196,31 @@ export async function POST(req: NextRequest) {
         const totalLine = mulMoney(unitPrice, qty);
         return {
           ...it,
+          menu_item_id: String(it.menu_item_id || ""),
           name: menuRec?.name || String(it.name || "Item"),
           quantity: qty,
           unit_price: unitPrice,
           total_price: totalLine,
         };
       });
+
+      // Validate product availability & linked recipe inventory BEFORE confirming order
+      const stockCheck = validateOrderInventory({
+        orderItems: itemsList.map((x) => ({
+          menu_item_id: x.menu_item_id,
+          name: x.name,
+          quantity: x.quantity,
+        })),
+        menuItems: menuItems as unknown as MenuItem[],
+        recipes: Array.isArray(st.recipes) ? (st.recipes as RecipeItem[]) : [],
+        ingredients: Array.isArray(st.ingredients) ? (st.ingredients as Ingredient[]) : [],
+      });
+      if (!stockCheck.ok) {
+        return NextResponse.json(
+          { ok: false, error: stockCheck.reason, unavailableItems: stockCheck.unavailableItems },
+          { status: 409 }
+        );
+      }
 
       const baseTotals = computeOrderTotals({
         items: itemsList.map((x) => ({ unit_price: x.unit_price, quantity: x.quantity })),
@@ -214,12 +251,19 @@ export async function POST(req: NextRequest) {
         taxInclusive,
       });
 
+      const paymentTxId = rawOrder.payment_transaction_id
+        ? String(rawOrder.payment_transaction_id)
+        : null;
+      const clientPayStatus =
+        paymentTxId && String(rawOrder.payment_status || "") === "paid" ? "paid" : "unpaid";
+
       safeOrder = {
         ...rawOrder,
         source: "qr",
         status: "new",
-        payment_status: "unpaid",
-        payment_method: "cash",
+        payment_status: clientPayStatus,
+        payment_method: clientPayStatus === "paid" ? "upi" : "cash",
+        payment_transaction_id: paymentTxId,
         table_id: matchedTable ? String(matchedTable.id) : rawOrder.table_id || null,
         table_number: matchedTable ? String(matchedTable.table_number) : rawOrder.table_number || null,
         outlet_id: matchedTable?.outlet_id ? String(matchedTable.outlet_id) : outlet ? String(outlet.id) : rawOrder.outlet_id,

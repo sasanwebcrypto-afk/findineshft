@@ -845,3 +845,32 @@ CREATE TABLE IF NOT EXISTS inventory_transactions (
   idempotency_key TEXT NOT NULL UNIQUE,
   created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
 );
+
+-- ============================================================================
+-- SECTION 12: NEXT-GEN QR ORDERING FUNNEL ANALYTICS & QR LIFECYCLE
+-- ============================================================================
+CREATE TABLE IF NOT EXISTS qr_funnel_events (
+  id TEXT PRIMARY KEY,
+  organization_id TEXT NOT NULL,
+  outlet_id TEXT,
+  table_id TEXT,
+  table_number TEXT,
+  session_key TEXT NOT NULL,
+  table_session_id TEXT,
+  order_id TEXT,
+  event_type TEXT NOT NULL,
+  item_id TEXT,
+  item_name TEXT,
+  bundle_id TEXT,
+  rule_id TEXT,
+  is_beverage BOOLEAN NOT NULL DEFAULT FALSE,
+  is_dessert BOOLEAN NOT NULL DEFAULT FALSE,
+  addon_count INTEGER NOT NULL DEFAULT 0,
+  revenue_amount NUMERIC(10,2) NOT NULL DEFAULT 0,
+  ab_variant TEXT NOT NULL DEFAULT 'A',
+  dedup_key TEXT NOT NULL UNIQUE,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+
+CREATE INDEX IF NOT EXISTS idx_qr_funnel_org_created
+  ON qr_funnel_events (organization_id, created_at DESC);

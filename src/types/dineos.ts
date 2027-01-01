@@ -118,6 +118,11 @@ export interface MenuItem {
   prep_time_mins: number;
   is_available: boolean;
   is_featured?: boolean;
+  is_bestseller?: boolean;
+  is_chef_recommended?: boolean;
+  is_beverage?: boolean;
+  is_dessert?: boolean;
+  time_window_ids?: string[];
   variants?: ProductVariant[];
   addon_ids?: string[];
 }
@@ -176,6 +181,8 @@ export interface DiningTable {
   capacity: number;
   status: TableStatus;
   qr_token: string;
+  qr_enabled?: boolean;
+  qr_expires_at?: string | null;
 }
 
 export interface Customer {
@@ -249,6 +256,7 @@ export interface Order {
   payment_method: PaymentMethod;
   special_instructions?: string;
   is_held?: boolean;
+  payment_transaction_id?: string | null;
   items: OrderItem[];
   completed_at?: string | null;
   created_at: string;
@@ -404,5 +412,119 @@ export interface AppNotification {
   action_url?: string;
   action_label?: string;
   is_read: boolean;
+  created_at: string;
+}
+
+// ─── Next-Gen QR Ordering, Branding, Growth Studio & Funnel Analytics ──────
+
+export type QrFontChoice = "inter" | "jakarta" | "serif";
+
+export interface QrBrandTheme {
+  primary_color: string;
+  accent_color: string;
+  bg_color: string;
+  surface_color: string;
+  text_color: string;
+  font_family: QrFontChoice;
+  hero_tagline?: string;
+  hero_image_url?: string | null;
+  card_radius: "md" | "xl" | "2xl";
+  enable_pay_at_counter: boolean;
+  enable_upi_now: boolean;
+  guest_registration_optional: boolean;
+}
+
+export interface ProductPairingRule {
+  id: string;
+  name: string;
+  source_type: "item" | "category";
+  source_id: string;
+  target_item_ids: string[];
+  reason_label?: string;
+  is_active: boolean;
+  priority: number;
+}
+
+export interface MealBundle {
+  id: string;
+  outlet_id?: string | null;
+  name: string;
+  description?: string;
+  item_ids: string[];
+  bundle_price: number;
+  image_url?: string | null;
+  is_active: boolean;
+  time_window_ids?: string[];
+}
+
+export interface MenuTimeWindow {
+  id: string;
+  name: string;
+  start_hour: number;
+  start_minute: number;
+  end_hour: number;
+  end_minute: number;
+  days_of_week?: number[];
+  is_active: boolean;
+}
+
+export interface QrAbTestConfig {
+  enabled: boolean;
+  experiment_name: string;
+  variant_a_label: string;
+  variant_b_label: string;
+  variant_b_max_recommendations: number;
+  variant_b_show_bundles_on_home: boolean;
+}
+
+export interface QrGrowthConfig {
+  theme: QrBrandTheme;
+  smart_recommendations_enabled: boolean;
+  fbt_enabled: boolean;
+  beverage_attach_enabled: boolean;
+  dessert_attach_enabled: boolean;
+  max_recommendations_per_view: number;
+  pinned_bestseller_ids: string[];
+  chef_recommended_ids: string[];
+  pairing_rules: ProductPairingRule[];
+  bundles: MealBundle[];
+  time_windows: MenuTimeWindow[];
+  ab_test: QrAbTestConfig;
+}
+
+export type QrFunnelEventType =
+  | "qr_scan"
+  | "menu_view"
+  | "product_view"
+  | "add_to_cart"
+  | "recommendation_shown"
+  | "recommendation_accepted"
+  | "recommendation_rejected"
+  | "bundle_accepted"
+  | "checkout_start"
+  | "payment_attempt"
+  | "payment_failed"
+  | "order_confirmed";
+
+export interface QrFunnelEvent {
+  id: string;
+  organization_id: string;
+  outlet_id: string;
+  table_id?: string | null;
+  table_number?: string | null;
+  session_key: string;
+  table_session_id?: string | null;
+  order_id?: string | null;
+  event_type: QrFunnelEventType;
+  item_id?: string | null;
+  item_name?: string | null;
+  bundle_id?: string | null;
+  rule_id?: string | null;
+  is_beverage?: boolean;
+  is_dessert?: boolean;
+  addon_count?: number;
+  revenue_amount?: number;
+  ab_variant?: "A" | "B";
+  dedup_key: string;
   created_at: string;
 }

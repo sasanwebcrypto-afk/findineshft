@@ -1,7 +1,7 @@
 "use client";
 
-import React from "react";
-import { Download, Printer } from "lucide-react";
+import React, { useEffect, useState } from "react";
+import { Download, Printer, Sparkles, BarChart3 } from "lucide-react";
 import {
   BarChart,
   Bar,
@@ -13,16 +13,69 @@ import {
 } from "recharts";
 import { useDineos } from "@/lib/store";
 import { formatINR } from "@/lib/utils";
+import { computeQrFunnelReport, type QrFunnelReport } from "@/lib/qrGrowthEngine";
 
 export default function AnalyticsPage() {
   const {
+    org,
+    activeOutlet,
     branchOrders: orders,
     branchTableBills: tableBills,
     branchIngredients: ingredients,
     branchMenuItems: menuItems,
+    branchCategories: categories,
     branchLedger: ledger,
+    qrFunnelEvents,
     recipes,
   } = useDineos();
+
+  const [view, setView] = useState<"sales" | "qr_funnel">("sales");
+  const [serverFunnel, setServerFunnel] = useState<QrFunnelReport | null>(null);
+
+  useEffect(() => {
+    if (view !== "qr_funnel" || !org.tenant_code || org.tenant_code === "FN-000000") return;
+    let cancelled = false;
+    fetch(
+      `/api/qr/analytics?tenant_code=${encodeURIComponent(org.tenant_code)}&outlet_id=${encodeURIComponent(
+        activeOutlet.id
+      )}`,
+      { cache: "no-store" }
+    )
+      .then((r) => (r.ok ? r.json().catch(() => null) : null))
+      .then((d) => {
+        if (!cancelled && d?.ok && d.report) {
+          setServerFunnel(d.report as QrFunnelReport);
+        }
+      })
+      .catch(() => {});
+    return () => {
+      cancelled = true;
+    };
+  }, [view, org.tenant_code, activeOutlet.id]);
+
+  const localFunnel = computeQrFunnelReport({
+    events: qrFunnelEvents || [],
+    orders,
+    tableBills,
+    menuItems,
+    categories,
+    outletId: activeOutlet.id,
+  });
+  const funnel =
+    serverFunnel &&
+    (serverFunnel.scans + serverFunnel.ordersConfirmed >=
+      localFunnel.scans + localFunnel.ordersConfirmed)
+      ? serverFunnel
+      : localFunnel;
+
+  const funnelStages = [
+    { stage: "QR Scans", count: funnel.scans },
+    { stage: "Menu Views", count: funnel.menuViews },
+    { stage: "Item Views", count: funnel.productViews },
+    { stage: "Add Cart", count: funnel.addToCartCount },
+    { stage: "Checkout", count: funnel.checkoutStarts },
+    { stage: "Confirmed", count: funnel.ordersConfirmed },
+  ];
 
   const nonHeldOrders = orders.filter((o) => !o.is_held);
   const validOrders = nonHeldOrders.filter(
@@ -185,23 +238,169 @@ export default function AnalyticsPage() {
     <div className="space-y-5">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
-          <h1 className="text-lg font-bold text-[#24342a]">Sales, GST &amp; Inventory Analytics</h1>
+          <h1 className="text-lg font-bold text-[#24342a]">Sales, GST &amp; QR Funnel Analytics</h1>
           <p className="text-xs text-[#6f7b72]">
-            Traceable consolidated bills, collections, recipe COGS, GST, and stock valuation.
+            Traceable consolidated bills, collections, recipe COGS, GST, stock valuation, and QR conversion funnel.
           </p>
         </div>
-        <div className="flex gap-2 no-print">
-          <button onClick={exportCsv} className="dineos-btn dineos-btn-primary">
+        <div className="flex flex-wrap gap-2 no-print">
+          <button
+            type="button"
+            onClick={() => setView("sales")}
+            className={`dineos-btn ${
+              view === "sales" ? "dineos-btn-primary" : "dineos-btn-secondary"
+            }`}
+          >
+            <BarChart3 className="w-3.5 h-3.5" /> Sales &amp; GST
+          </button>
+          <button
+            type="button"
+            onClick={() => setView("qr_funnel")}
+            className={`dineos-btn ${
+              view === "qr_funnel" ? "dineos-btn-primary" : "dineos-btn-secondary"
+            }`}
+          >
+            <Sparkles className="w-3.5 h-3.5" /> QR Funnel &amp; Growth
+          </button>
+          <button onClick={exportCsv} className="dineos-btn dineos-btn-secondary">
             <Download className="w-3.5 h-3.5" /> Export CSV
           </button>
           <button
             onClick={() => window.print()}
             className="dineos-btn dineos-btn-secondary"
           >
-            <Printer className="w-3.5 h-3.5" /> Print PDF Report
+            <Printer className="w-3.5 h-3.5" /> Print PDF
           </button>
         </div>
       </div>
+
+      {view === "qr_funnel" ? (
+        <div className="space-y-5">
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3.5">
+            <div className="metric-card">
+              <div className="metric-top">QR SCANS &amp; SESSIONS</div>
+              <div className="metric-value text-[#1f694c]">{funnel.scans}</div>
+              <div className="text-[11px] text-[#6f7b72] mt-0.5">
+                {funnel.uniqueSessions} unique session(s) · {funnel.menuEngagementRate}% menu engaged
+              </div>
+            </div>
+            <div className="metric-card">
+              <div className="metric-top">CART &amp; CHECKOUT CONVERSION</div>
+              <div className="metric-value text-[#246c4f]">{funnel.cartToOrderRate}%</div>
+              <div className="text-[11px] text-[#b77a42] mt-0.5">
+                Checkout abandonment: {funnel.checkoutAbandonmentRate}% · Failures: {funnel.paymentFailures}
+              </div>
+            </div>
+            <div className="metric-card">
+              <div className="metric-top">SESSION ECONOMICS</div>
+              <div className="metric-value">{formatINR(funnel.averageOrderValue)} AOV</div>
+              <div className="text-[11px] text-[#6f7b72] mt-0.5">
+                {funnel.ordersPerSession} orders/ses · {funnel.itemsPerOrder} items/order · Rev/ses {formatINR(funnel.revenuePerSession)}
+              </div>
+            </div>
+            <div className="metric-card">
+              <div className="metric-top">REPEAT SESSION RATE</div>
+              <div className="metric-value text-[#1f694c]">{funnel.repeatOrderRate}%</div>
+              <div className="text-[11px] text-[#6f7b72] mt-0.5">
+                {funnel.ordersConfirmed} QR orders confirmed
+              </div>
+            </div>
+          </div>
+
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3.5">
+            <div className="metric-card">
+              <div className="metric-top">RECOMMENDATION ACCEPT RATE</div>
+              <div className="metric-value text-[#246c4f]">{funnel.recAcceptRate}%</div>
+              <div className="text-[11px] text-[#6f7b72] mt-0.5">
+                {funnel.recsAccepted} accepted / {funnel.recsRejected} dismissed ({funnel.recsShown} shown)
+              </div>
+            </div>
+            <div className="metric-card">
+              <div className="metric-top">BEVERAGE ATTACHMENT</div>
+              <div className="metric-value">{funnel.beverageAttachmentRate}%</div>
+            </div>
+            <div className="metric-card">
+              <div className="metric-top">DESSERT ATTACHMENT</div>
+              <div className="metric-value">{funnel.dessertAttachmentRate}%</div>
+            </div>
+            <div className="metric-card">
+              <div className="metric-top">ADD-ON &amp; BUNDLE RATES</div>
+              <div className="metric-value">{funnel.addonAttachmentRate}% add-ons</div>
+              <div className="text-[11px] text-[#6f7b72] mt-0.5">
+                Bundle conversion: {funnel.bundleConversionRate}%
+              </div>
+            </div>
+          </div>
+
+          <div className="dineos-panel">
+            <h2 className="text-sm font-bold text-[#24342a] mb-4">
+              QR Customer Conversion Funnel ({activeOutlet.name})
+            </h2>
+            <div className="h-64">
+              <ResponsiveContainer width="100%" height={256} minWidth={0}>
+                <BarChart data={funnelStages}>
+                  <CartesianGrid stroke="#edf0eb" vertical={false} strokeDasharray="3 5" />
+                  <XAxis dataKey="stage" stroke="#929b92" fontSize={11} />
+                  <YAxis stroke="#929b92" fontSize={11} />
+                  <Tooltip
+                    contentStyle={{
+                      backgroundColor: "#ffffff",
+                      border: "1px solid #e8ece6",
+                      borderRadius: "10px",
+                      fontSize: "12px",
+                    }}
+                  />
+                  <Bar
+                    dataKey="count"
+                    fill="#246c4f"
+                    radius={[6, 6, 0, 0]}
+                    barSize={44}
+                    isAnimationActive={false}
+                  />
+                </BarChart>
+              </ResponsiveContainer>
+            </div>
+          </div>
+
+          <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
+            <div className="dineos-panel space-y-2 text-xs">
+              <div className="panel-kicker">A/B VARIANT A (CONTROL)</div>
+              <div className="flex justify-between">
+                <span>Sessions</span>
+                <strong>{funnel.abVariants.A.sessions}</strong>
+              </div>
+              <div className="flex justify-between">
+                <span>Confirmed Orders</span>
+                <strong>{funnel.abVariants.A.orders}</strong>
+              </div>
+              <div className="flex justify-between">
+                <span>Revenue / AOV</span>
+                <strong>
+                  {formatINR(funnel.abVariants.A.revenue)} / {formatINR(funnel.abVariants.A.aov)}
+                </strong>
+              </div>
+            </div>
+            <div className="dineos-panel space-y-2 text-xs">
+              <div className="panel-kicker">A/B VARIANT B (GROWTH EXPERIMENT)</div>
+              <div className="flex justify-between">
+                <span>Sessions</span>
+                <strong>{funnel.abVariants.B.sessions}</strong>
+              </div>
+              <div className="flex justify-between">
+                <span>Confirmed Orders</span>
+                <strong>{funnel.abVariants.B.orders}</strong>
+              </div>
+              <div className="flex justify-between">
+                <span>Revenue / AOV</span>
+                <strong>
+                  {formatINR(funnel.abVariants.B.revenue)} / {formatINR(funnel.abVariants.B.aov)}
+                </strong>
+              </div>
+            </div>
+          </div>
+        </div>
+      ) : (
+        <>
 
       {/* Primary KPIs */}
       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3.5">
@@ -324,6 +523,8 @@ export default function AnalyticsPage() {
           ))}
         </div>
       </div>
+      </>
+      )}
     </div>
   );
 }

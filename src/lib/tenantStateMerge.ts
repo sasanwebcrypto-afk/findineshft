@@ -603,6 +603,8 @@ export function mergeTenantStateForDashboardWrite(
     tables: tablesWithActiveSessions,
     customers: mergeById(serverState.customers, clientState.customers),
     reviews: mergeById(serverState.reviews, clientState.reviews),
+    growthConfig: clientState.growthConfig || serverState.growthConfig,
+    qrFunnelEvents: mergeById(serverState.qrFunnelEvents, clientState.qrFunnelEvents).slice(-1500),
   };
 }
 
