@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useState } from "react";
+import React, { useMemo, useRef, useState } from "react";
 import {
   Star,
   Clock,
@@ -13,6 +13,9 @@ import {
   Minus,
   Info,
   X,
+  ChevronLeft,
+  ChevronRight,
+  SlidersHorizontal,
 } from "lucide-react";
 import { formatINR } from "@/lib/utils";
 import type {
@@ -38,6 +41,21 @@ import type { QrCartItem, QrScreen } from "./QrTypes";
 
 const HERO_COVER =
   "https://images.unsplash.com/photo-1554118811-1e0d58224f24?w=900&q=80";
+
+function VegIndicator({ type }: { type: "veg" | "non_veg" | "egg" }) {
+  const color =
+    type === "veg" ? "border-[#176B50]" : type === "egg" ? "border-amber-600" : "border-red-600";
+  const dot =
+    type === "veg" ? "bg-[#176B50]" : type === "egg" ? "bg-amber-600" : "bg-red-600";
+  return (
+    <span
+      className={`w-3.5 h-3.5 rounded-[4px] border bg-white/95 flex items-center justify-center shrink-0 ${color}`}
+      aria-label={type}
+    >
+      <span className={`w-1.5 h-1.5 rounded-full ${dot}`} />
+    </span>
+  );
+}
 
 export function QrRegisterScreen({
   org,
@@ -79,112 +97,110 @@ export function QrRegisterScreen({
   };
 
   return (
-    <div className="min-h-dvh w-full flex flex-col justify-between bg-[#F8F6F0]">
-      <header className="sticky top-0 z-20 bg-[#F8F6F0]/95 backdrop-blur border-b border-[#EAE7DE] px-4 py-3 flex items-center gap-2.5">
-        <div className="w-8 h-8 rounded-xl bg-[#214A35] text-[#F8F6F0] font-bold text-sm flex items-center justify-center shrink-0 overflow-hidden">
-          {org.logo_url ? (
-            <img src={org.logo_url} alt={org.name} className="w-full h-full object-cover" />
-          ) : (
-            org.name.charAt(0).toUpperCase()
-          )}
-        </div>
-        <div className="min-w-0">
-          <div
-            className="text-sm font-bold text-[#27332B] truncate"
-            style={{ fontFamily: "var(--font-inter), Inter, system-ui, sans-serif" }}
-          >
-            {org.name}
+    <div className="h-full w-full overflow-hidden flex flex-col justify-between bg-[#F6F7F5] px-4 py-3">
+      <header className="shrink-0 flex items-center justify-between gap-2 pb-2 border-b border-[#E4E8E5]">
+        <div className="flex items-center gap-2 min-w-0">
+          <div className="w-9 h-9 rounded-xl bg-[#176B50] text-white font-bold text-sm flex items-center justify-center shrink-0 overflow-hidden">
+            {org.logo_url ? (
+              <img src={org.logo_url} alt={org.name} className="w-full h-full object-cover" />
+            ) : (
+              org.name.charAt(0).toUpperCase()
+            )}
           </div>
-          <div className="text-[10px] font-semibold uppercase tracking-wider text-[#214A35]">
-            Table {tableNumber} • QR Ordering
+          <div className="min-w-0">
+            <div className="text-sm font-bold text-[#17211D] truncate">{org.name}</div>
+            <div className="text-[10px] font-bold uppercase tracking-wider text-[#176B50]">
+              Table {tableNumber} • QR Ordering
+            </div>
           </div>
         </div>
+        <img src="/findine-logo.png" alt="Findine" className="h-4 w-auto object-contain shrink-0" />
       </header>
 
-      <div className="flex-1 px-4 py-4 space-y-5">
-        <div className="space-y-2">
-          <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-[#E8EFE5] text-[#214A35] text-[10px] font-bold uppercase tracking-wider">
-            <Sparkles className="w-3 h-3 text-[#C49A5A]" /> Table {tableNumber} • Exclusive Member Offer
+      <div className="flex-1 min-h-0 flex flex-col justify-center gap-3 py-2">
+        <div className="space-y-1">
+          <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-[#E6F1EC] text-[#176B50] text-[10px] font-bold uppercase tracking-wider">
+            <Sparkles className="w-3 h-3 text-[#C49A5A]" /> Table {tableNumber} • Member Perks
           </span>
-          <h1
-            className="text-2xl sm:text-3xl font-bold text-[#27332B] leading-tight"
-            style={{ fontFamily: "var(--font-inter), Inter, system-ui, sans-serif" }}
-          >
-            Register for Maximum Discount
+          <h1 className="text-xl font-bold text-[#17211D] leading-tight">
+            Unlock Table Discounts
           </h1>
-          <p className="text-xs text-[#27332B]/70 leading-relaxed">
-            Unlock exclusive table discounts, special offers, and instant order updates at {org.name}.
+          <p className="text-[11px] text-[#748078]">
+            Get instant order updates and member offers at {org.name}.
           </p>
         </div>
 
-        <form onSubmit={handleSubmit} className="rounded-2xl bg-white border border-[#EAE7DE] p-5 space-y-4 shadow-sm">
-          {error && (
-            <div className="p-3 rounded-xl bg-red-50 border border-red-200 text-xs text-red-700 font-semibold">
-              {error}
-            </div>
-          )}
-
+        <form
+          onSubmit={handleSubmit}
+          className="rounded-2xl bg-white border border-[#E4E8E5] p-3.5 space-y-2.5 shadow-sm"
+        >
           <div>
-            <label className="block text-[10px] font-bold uppercase tracking-wider text-[#27332B]/60 mb-1.5">
-              Full Name *
+            <label className="block text-[10px] font-bold uppercase tracking-wider text-[#748078] mb-1">
+              Full Name
             </label>
             <input
+              type="text"
               value={name}
               onChange={(e) => setName(e.target.value)}
-              placeholder="Full Name"
-              className="w-full rounded-xl bg-[#F8F6F0] border border-[#EAE7DE] px-3.5 py-2.5 text-base text-[#27332B]"
+              placeholder="Enter your full name"
+              className="w-full rounded-xl bg-[#F6F7F5] border border-[#E4E8E5] px-3 py-2 text-xs text-[#17211D] focus:outline-none focus:border-[#176B50]"
             />
           </div>
-
           <div>
-            <label className="block text-[10px] font-bold uppercase tracking-wider text-[#27332B]/60 mb-1.5">
-              Phone Number *
+            <label className="block text-[10px] font-bold uppercase tracking-wider text-[#748078] mb-1">
+              Phone Number
             </label>
             <input
               type="tel"
               value={phone}
               onChange={(e) => setPhone(e.target.value)}
-              placeholder="Mobile Number"
-              className="w-full rounded-xl bg-[#F8F6F0] border border-[#EAE7DE] px-3.5 py-2.5 text-base text-[#27332B]"
+              placeholder="Enter 10-digit mobile number"
+              className="w-full rounded-xl bg-[#F6F7F5] border border-[#E4E8E5] px-3 py-2 text-xs text-[#17211D] focus:outline-none focus:border-[#176B50]"
             />
           </div>
-
           <div>
-            <label className="block text-[10px] font-bold uppercase tracking-wider text-[#27332B]/60 mb-1.5">
-              Email Address *
+            <label className="block text-[10px] font-bold uppercase tracking-wider text-[#748078] mb-1">
+              Email Address
             </label>
             <input
               type="email"
               value={email}
               onChange={(e) => setEmail(e.target.value)}
-              placeholder="Email"
-              className="w-full rounded-xl bg-[#F8F6F0] border border-[#EAE7DE] px-3.5 py-2.5 text-base text-[#27332B]"
+              placeholder="Enter email address"
+              className="w-full rounded-xl bg-[#F6F7F5] border border-[#E4E8E5] px-3 py-2 text-xs text-[#17211D] focus:outline-none focus:border-[#176B50]"
             />
           </div>
+
+          {error && (
+            <div className="rounded-xl bg-red-50 border border-red-200 px-3 py-1.5 text-[11px] font-semibold text-red-700">
+              {error}
+            </div>
+          )}
 
           <button
             type="submit"
             disabled={submitting}
-            className="w-full py-3.5 rounded-xl bg-[#214A35] text-white text-xs font-bold flex items-center justify-center gap-2 hover:bg-[#193A29] transition disabled:opacity-50"
+            className="w-full min-h-[44px] rounded-xl bg-[#176B50] text-white text-xs font-bold flex items-center justify-center gap-2 shadow-sm disabled:opacity-60"
           >
-            {submitting ? "Unlocking Discounts..." : "Register & Unlock Discount"} <ArrowRight className="w-4 h-4 text-[#C49A5A]" />
+            {submitting ? "Opening Menu..." : "Continue to Menu"}
+            <ArrowRight className="w-4 h-4 text-[#C49A5A]" />
           </button>
-
-          {onSkipGuest && (
-            <button
-              type="button"
-              onClick={onSkipGuest}
-              className="w-full py-2.5 rounded-xl bg-[#F8F6F0] border border-[#EAE7DE] text-xs font-bold text-[#27332B] hover:bg-[#efeadd] transition"
-            >
-              Browse &amp; Order as Guest (Skip Registration)
-            </button>
-          )}
         </form>
       </div>
 
-      <div className="px-4 py-3 text-center text-[11px] text-[#27332B]/50">
-        {org.name} • Direct Table Ordering
-      </div>
+      {onSkipGuest ? (
+        <div className="shrink-0 pb-[max(0.25rem,env(safe-area-inset-bottom))]">
+          <button
+            type="button"
+            onClick={onSkipGuest}
+            className="w-full min-h-[40px] rounded-xl border border-[#E4E8E5] bg-white text-xs font-bold text-[#176B50]"
+          >
+            Browse Menu as Guest
+          </button>
+        </div>
+      ) : (
+        <div className="h-1 shrink-0" />
+      )}
     </div>
   );
 }
@@ -195,86 +211,87 @@ export function WelcomeScreen({
   tableNumber,
   reviewCount,
   onOrderNow,
+  onCancel,
 }: {
   org: Organization;
   outlet: Outlet;
   tableNumber: string;
   reviewCount: number;
   onOrderNow: () => void;
-  onCancel?: () => void;
+  onCancel: () => void;
 }) {
   return (
-    <div className="min-h-dvh w-full flex flex-col justify-between bg-[#F8F6F0]">
-      <div>
-        <div className="relative h-72 w-full overflow-hidden">
-          <img
-            src={HERO_COVER}
-            alt={org.name}
-            className="w-full h-full object-cover"
-          />
-          <div className="absolute inset-0 bg-gradient-to-t from-[#214A35] via-[#214A35]/40 to-transparent" />
-          <div className="absolute top-3.5 left-4 flex items-center gap-2 bg-[#F8F6F0]/95 backdrop-blur px-3 py-1.5 rounded-full shadow-sm">
-            <div className="w-5 h-5 rounded-full bg-[#214A35] text-white text-[10px] font-bold flex items-center justify-center overflow-hidden">
-              {org.logo_url ? (
-                <img src={org.logo_url} alt={org.name} className="w-full h-full object-cover" />
-              ) : (
-                org.name.charAt(0).toUpperCase()
-              )}
-            </div>
-            <span className="text-xs font-bold text-[#27332B]">{org.name}</span>
+    <div className="h-full w-full overflow-hidden flex flex-col justify-between bg-[#F6F7F5]">
+      <div className="relative h-44 shrink-0">
+        <img src={HERO_COVER} alt={org.name} className="w-full h-full object-cover" />
+        <div className="absolute inset-0 bg-gradient-to-t from-[#17211D]/85 via-[#17211D]/30 to-transparent" />
+        <div className="absolute top-3 left-3 right-3 flex items-center justify-between">
+          <div className="px-2.5 py-1 rounded-full bg-white/95 backdrop-blur flex items-center gap-1.5 shadow-sm">
+            <img src="/findine-logo.png" alt="Findine" className="h-3.5 w-auto object-contain" />
           </div>
-          <div className="absolute bottom-5 left-5 right-5 text-white space-y-2">
-            <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-[#C49A5A] text-white text-[11px] font-bold tracking-wide">
-              TABLE {tableNumber} • QR VERIFIED
-            </span>
-            <h1
-              className="text-3xl font-bold leading-tight"
-              style={{ fontFamily: "var(--font-inter), Inter, system-ui, sans-serif" }}
-            >
-              {org.name}
-            </h1>
-            <p className="text-xs text-white/85">
-              {org.business_category} • {outlet.name}
-            </p>
-          </div>
+          <button
+            type="button"
+            onClick={onCancel}
+            className="px-3 py-1 rounded-full bg-white/90 text-[11px] font-bold text-[#17211D]"
+          >
+            Exit
+          </button>
         </div>
-
-        <div className="p-5 space-y-4">
-          <div className="rounded-2xl bg-white border border-[#EAE7DE] p-4 grid grid-cols-3 gap-2 text-center shadow-sm">
-            <div>
-              <div className="inline-flex items-center gap-1 text-xs font-bold text-[#214A35]">
-                <Star className="w-3.5 h-3.5 fill-[#C49A5A] text-[#C49A5A]" /> 4.9
-              </div>
-              <div className="text-[10px] text-[#27332B]/60 mt-0.5">
-                {reviewCount + 120} reviews
-              </div>
-            </div>
-            <div className="border-x border-[#EAE7DE]">
-              <div className="inline-flex items-center gap-1 text-xs font-bold text-[#214A35]">
-                <Clock className="w-3.5 h-3.5 text-[#C49A5A]" /> 8 AM – 11 PM
-              </div>
-              <div className="text-[10px] text-[#27332B]/60 mt-0.5">Open today</div>
-            </div>
-            <div>
-              <div className="inline-flex items-center gap-1 text-xs font-bold text-[#214A35]">
-                <MapPin className="w-3.5 h-3.5 text-[#C49A5A]" /> {outlet.city}
-              </div>
-              <div className="text-[10px] text-[#27332B]/60 mt-0.5">Dine-in &amp; Pickup</div>
-            </div>
+        <div className="absolute bottom-3 left-4 right-4 flex items-end gap-3 text-white">
+          <div className="w-12 h-12 rounded-2xl bg-[#176B50] border-2 border-white/80 overflow-hidden flex items-center justify-center shrink-0 shadow-md">
+            {org.logo_url ? (
+              <img src={org.logo_url} alt={org.name} className="w-full h-full object-cover" />
+            ) : (
+              <span className="text-lg font-bold">{org.name.charAt(0)}</span>
+            )}
           </div>
-
-          <div className="rounded-2xl bg-[#E8EFE5] border border-[#EAE7DE] p-4 text-xs text-[#27332B]/80 leading-relaxed">
-            Welcome to <strong className="text-[#214A35]">{org.name}</strong>. Browse our curated kitchen &amp; espresso menu, customize your order, and send it straight to our kitchen from Table <strong>{tableNumber}</strong>.
+          <div className="min-w-0">
+            <span className="inline-block px-2 py-0.5 rounded-full bg-[#C49A5A] text-[10px] font-bold uppercase tracking-wider mb-1">
+              Table {tableNumber}
+            </span>
+            <h1 className="text-xl font-bold leading-tight truncate">{org.name}</h1>
+            <p className="text-[11px] text-white/85 truncate">{outlet.name}</p>
           </div>
         </div>
       </div>
 
-      <div className="p-5">
+      <div className="flex-1 min-h-0 px-4 py-3 flex flex-col justify-center gap-3">
+        <div className="grid grid-cols-3 gap-2 rounded-2xl bg-white border border-[#E4E8E5] p-3 text-center shadow-sm">
+          <div>
+            <div className="inline-flex items-center gap-1 text-xs font-bold text-[#176B50]">
+              <Star className="w-3.5 h-3.5 fill-[#C49A5A] text-[#C49A5A]" />
+              {reviewCount > 0 ? "4.8" : "New"}
+            </div>
+            <div className="text-[10px] text-[#748078] mt-0.5">
+              {reviewCount > 0 ? `${reviewCount} reviews` : "Verified"}
+            </div>
+          </div>
+          <div className="border-x border-[#E4E8E5]">
+            <div className="inline-flex items-center gap-1 text-xs font-bold text-[#176B50]">
+              <Clock className="w-3.5 h-3.5 text-[#C49A5A]" /> Open
+            </div>
+            <div className="text-[10px] text-[#748078] mt-0.5">Taking orders</div>
+          </div>
+          <div>
+            <div className="inline-flex items-center gap-1 text-xs font-bold text-[#176B50]">
+              <MapPin className="w-3.5 h-3.5 text-[#C49A5A]" /> {outlet.city || "Dine-in"}
+            </div>
+            <div className="text-[10px] text-[#748078] mt-0.5">Table {tableNumber}</div>
+          </div>
+        </div>
+
+        <div className="rounded-2xl bg-[#E6F1EC] border border-[#176B50]/15 p-3.5 text-xs text-[#17211D]/85 leading-relaxed">
+          Browse <strong className="text-[#176B50]">{org.name}</strong>&apos;s live kitchen menu, customize your dishes, and send orders directly to the kitchen from Table <strong>{tableNumber}</strong>.
+        </div>
+      </div>
+
+      <div className="shrink-0 p-4 pb-[max(1rem,env(safe-area-inset-bottom))]">
         <button
+          type="button"
           onClick={onOrderNow}
-          className="w-full py-4 rounded-2xl bg-[#214A35] text-white text-sm font-bold flex items-center justify-center gap-2 shadow-lg hover:bg-[#193A29] transition"
+          className="w-full min-h-[48px] rounded-2xl bg-[#176B50] text-white text-sm font-bold flex items-center justify-center gap-2 shadow-lg active:scale-[0.99] transition"
         >
-          Order Now <ArrowRight className="w-4 h-4 text-[#C49A5A]" />
+          Browse Menu <ArrowRight className="w-4 h-4 text-[#C49A5A]" />
         </button>
       </div>
     </div>
@@ -327,451 +344,316 @@ export function HomeMenuScreen({
   onNavigate: (s: QrScreen) => void;
 }) {
   const [selectedCat, setSelectedCat] = useState("all");
-  const [dietFilter, setDietFilter] = useState<"all" | "veg" | "egg" | "non_veg" | "quick">("all");
+  const [dietFilter, setDietFilter] = useState<
+    "all" | "veg" | "egg" | "non_veg" | "bestsellers" | "combos"
+  >("all");
   const [sortBy, setSortBy] = useState<"featured" | "price_asc" | "price_desc">("featured");
-  const [searchInline, setSearchInline] = useState("");
-  const [visibleLimit, setVisibleLimit] = useState(24);
-  const [expandedImageByCat, setExpandedImageByCat] = useState<Record<string, string>>({});
+  const [currentPage, setCurrentPage] = useState(0);
+  const carouselRef = useRef<HTMLDivElement | null>(null);
 
-  const primaryColor = theme?.primary_color || "#214A35";
+  const primaryColor = theme?.primary_color || "#176B50";
   const accentColor = theme?.accent_color || "#C49A5A";
-  const heroCover = theme?.hero_image_url || HERO_COVER;
   const timeWindows = growthConfig?.time_windows || [];
 
-  const sortedAndFiltered = menuItems
-    .filter((m) => {
-      if (selectedCat !== "all" && m.category_id !== selectedCat) return false;
-      if (dietFilter === "veg" && m.veg_type !== "veg") return false;
-      if (dietFilter === "egg" && m.veg_type !== "egg") return false;
-      if (dietFilter === "non_veg" && m.veg_type !== "non_veg") return false;
-      if (dietFilter === "quick" && (m.prep_time_mins || 15) > 15) return false;
-      if (
-        searchInline.trim() &&
-        !m.name.toLowerCase().includes(searchInline.trim().toLowerCase()) &&
-        !(m.description || "").toLowerCase().includes(searchInline.trim().toLowerCase())
-      ) {
-        return false;
-      }
-      return true;
-    })
-    .sort((a, b) => {
-      // Available items first, unavailable/sold-out pushed gently down
-      const aOk = checkItemStockAvailability({ item: a, recipes, ingredients }).available;
-      const bOk = checkItemStockAvailability({ item: b, recipes, ingredients }).available;
-      if (aOk !== bOk) return aOk ? -1 : 1;
-      if (sortBy === "price_asc") return a.price - b.price;
-      if (sortBy === "price_desc") return b.price - a.price;
-      const aPin = bestsellerIds?.has(a.id) || a.is_featured ? 1 : 0;
-      const bPin = bestsellerIds?.has(b.id) || b.is_featured ? 1 : 0;
-      return bPin - aPin;
-    });
-
-  const visibleItems = sortedAndFiltered.slice(0, visibleLimit);
-  const hasMoreItems = sortedAndFiltered.length > visibleItems.length;
-
-  const bestsellers = menuItems.filter(
-    (m) =>
-      checkItemStockAvailability({ item: m, recipes, ingredients }).available &&
-      isItemWithinTimeWindow(m.time_window_ids, timeWindows) &&
-      (bestsellerIds?.has(m.id) || m.is_bestseller || m.is_featured)
-  );
-  const chefPicks = menuItems.filter(
-    (m) =>
-      checkItemStockAvailability({ item: m, recipes, ingredients }).available &&
-      (m.is_chef_recommended || growthConfig?.chef_recommended_ids?.includes(m.id))
-  );
-  const recentSessionItemIds = Array.from(
-    new Set(
-      (sessionOrders || []).flatMap((o) => (o.items || []).map((it) => it.menu_item_id))
-    )
-  );
-  const recentItems = menuItems.filter(
-    (m) =>
-      recentSessionItemIds.includes(m.id) &&
-      checkItemStockAvailability({ item: m, recipes, ingredients }).available
-  );
-
-  // Group visible items by category so each category initially expands ONLY its first item's image.
-  const groupedSections: { id: string; name: string; items: MenuItem[] }[] = [];
-  if (selectedCat === "all") {
-    for (const c of categories) {
-      const catItems = visibleItems.filter((m) => m.category_id === c.id);
-      if (catItems.length > 0) {
-        groupedSections.push({ id: c.id, name: c.name, items: catItems });
-      }
+  // Only show non-empty categories, preserving restaurant sort order
+  const nonEmptyCategories = useMemo(() => {
+    const counts = new Map<string, number>();
+    for (const m of menuItems) {
+      counts.set(m.category_id, (counts.get(m.category_id) || 0) + 1);
     }
-    const knownCatIds = new Set(categories.map((c) => c.id));
-    const uncategorized = visibleItems.filter((m) => !knownCatIds.has(m.category_id));
-    if (uncategorized.length > 0) {
-      groupedSections.push({ id: "other", name: "More Items", items: uncategorized });
+    return categories
+      .map((c) => ({ ...c, count: counts.get(c.id) || 0 }))
+      .filter((c) => c.count > 0);
+  }, [categories, menuItems]);
+
+  const filteredItems = useMemo(() => {
+    return menuItems
+      .filter((m) => {
+        if (selectedCat !== "all" && m.category_id !== selectedCat) return false;
+        if (dietFilter === "veg" && m.veg_type !== "veg") return false;
+        if (dietFilter === "egg" && m.veg_type !== "egg") return false;
+        if (dietFilter === "non_veg" && m.veg_type !== "non_veg") return false;
+        if (
+          dietFilter === "bestsellers" &&
+          !bestsellerIds?.has(m.id) &&
+          !m.is_bestseller &&
+          !m.is_featured &&
+          !m.is_chef_recommended
+        ) {
+          return false;
+        }
+        return true;
+      })
+      .sort((a, b) => {
+        const aOk = checkItemStockAvailability({ item: a, recipes, ingredients }).available;
+        const bOk = checkItemStockAvailability({ item: b, recipes, ingredients }).available;
+        if (aOk !== bOk) return aOk ? -1 : 1;
+        if (sortBy === "price_asc") return a.price - b.price;
+        if (sortBy === "price_desc") return b.price - a.price;
+        const aPin = bestsellerIds?.has(a.id) || a.is_featured ? 1 : 0;
+        const bPin = bestsellerIds?.has(b.id) || b.is_featured ? 1 : 0;
+        return bPin - aPin;
+      });
+  }, [menuItems, selectedCat, dietFilter, sortBy, bestsellerIds, recipes, ingredients]);
+
+  // Adaptive cards-per-slide so categories complete in 1–3 horizontal swipes wherever achievable
+  const cardsPerSlide = filteredItems.length > 12 ? 6 : 4;
+  const gridColsClass = cardsPerSlide === 6 ? "grid-cols-3" : "grid-cols-2";
+
+  const slides = useMemo(() => {
+    const out: MenuItem[][] = [];
+    for (let i = 0; i < filteredItems.length; i += cardsPerSlide) {
+      out.push(filteredItems.slice(i, i + cardsPerSlide));
     }
-  } else {
-    const activeCatObj = categories.find((c) => c.id === selectedCat);
-    groupedSections.push({
-      id: selectedCat,
-      name: activeCatObj?.name || "Menu",
-      items: visibleItems,
-    });
-  }
+    return out;
+  }, [filteredItems, cardsPerSlide]);
+
+  const recentSessionCount = useMemo(() => {
+    return (sessionOrders || []).length;
+  }, [sessionOrders]);
+
+  const scrollToSlide = (idx: number) => {
+    const el = carouselRef.current;
+    if (!el) return;
+    const clamped = Math.max(0, Math.min(idx, slides.length - 1));
+    const slideEl = el.children[clamped] as HTMLElement | undefined;
+    if (slideEl) {
+      el.scrollTo({ left: slideEl.offsetLeft, behavior: "smooth" });
+      setCurrentPage(clamped);
+    }
+  };
+
+  const handleCategorySelect = (catId: string) => {
+    setSelectedCat(catId);
+    if (dietFilter === "combos") setDietFilter("all");
+    setCurrentPage(0);
+    if (carouselRef.current) {
+      carouselRef.current.scrollTo({ left: 0, behavior: "auto" });
+    }
+  };
 
   return (
-    <div className="p-4 space-y-5">
-      {activeBill && activeBill.total_amount > 0 && (
-        <button
-          onClick={() => onNavigate("table_bill")}
-          className="w-full rounded-2xl bg-[#E8EFE5] border px-4 py-3 flex items-center justify-between text-left transition"
-          style={{ borderColor: `${primaryColor}33` }}
-        >
-          <div>
-            <div
-              className="text-[11px] font-bold uppercase tracking-wider"
+    <div className="h-full min-h-0 w-full overflow-hidden flex flex-col px-3 pt-2 pb-1.5 gap-2">
+      {/* Compact Welcome & Status Strip */}
+      <div className="shrink-0 flex items-center justify-between gap-2 rounded-2xl bg-white border border-[#E4E8E5] px-3 py-2 shadow-xs">
+        <div className="min-w-0 flex items-center gap-2">
+          <div className="min-w-0">
+            <div className="flex items-center gap-1.5">
+              <span className="text-xs font-bold truncate text-[#17211D]">{outlet.name}</span>
+              <span className="inline-flex items-center gap-0.5 text-[10px] font-bold text-[#176B50]">
+                <span className="w-1.5 h-1.5 rounded-full bg-emerald-500" /> Open
+              </span>
+            </div>
+            <div className="text-[10px] text-[#748078] flex items-center gap-2 truncate">
+              <span>
+                {orderType === "dine_in" ? `Dine-In · T${tableNumber}` : "Takeaway"}
+              </span>
+              {recentSessionCount > 0 && (
+                <span>• {recentSessionCount} round{recentSessionCount === 1 ? "" : "s"} placed</span>
+              )}
+            </div>
+          </div>
+        </div>
+
+        <div className="flex items-center gap-1.5 shrink-0">
+          {activeBill && activeBill.total_amount > 0 && (
+            <button
+              type="button"
+              onClick={() => onNavigate("table_bill")}
+              className="px-2.5 py-1.5 rounded-xl bg-[#E6F1EC] text-[10px] font-bold"
               style={{ color: primaryColor }}
             >
-              Active Table Bill · {activeBill.bill_number}
-            </div>
-            <div className="text-xs opacity-80 mt-0.5">
-              Table {tableNumber} • {activeBill.submission_count || 1} round{(activeBill.submission_count || 1) === 1 ? "" : "s"} • New orders add to this bill
-            </div>
-          </div>
-          <div className="text-right shrink-0">
-            <div className="text-sm font-bold" style={{ color: primaryColor }}>
-              {formatINR(activeBill.total_amount)}
-            </div>
-            <div className="text-[10px] font-semibold underline" style={{ color: primaryColor }}>
-              View Bill →
-            </div>
-          </div>
-        </button>
-      )}
-
-      {/* Branded Editorial Hero */}
-      <div className="relative rounded-2xl overflow-hidden border border-[#EAE7DE] bg-white shadow-sm">
-        <div className="h-36 w-full relative">
-          <img src={heroCover} alt={org.name} className="w-full h-full object-cover" />
-          <div
-            className="absolute inset-0"
-            style={{
-              background: `linear-gradient(90deg, ${primaryColor}EA 0%, ${primaryColor}99 55%, transparent 100%)`,
-            }}
-          />
-          <div className="absolute inset-0 p-4 flex flex-col justify-between text-white">
-            <div className="flex items-center justify-between">
-              <span
-                className="px-2.5 py-0.5 rounded-full text-[10px] font-bold uppercase"
-                style={{ backgroundColor: accentColor }}
-              >
-                {orderType === "dine_in" ? `Dine-In • Table ${tableNumber}` : "Takeaway"}
-              </span>
-              <button
-                onClick={() => onNavigate("info")}
-                className="w-7 h-7 rounded-full bg-white/20 backdrop-blur flex items-center justify-center"
-                aria-label="Restaurant info"
-              >
-                <Info className="w-3.5 h-3.5" />
-              </button>
-            </div>
-            <div>
-              <h2 className="text-xl font-bold">{outlet.name}</h2>
-              {theme?.hero_tagline && (
-                <p className="text-[11px] text-white/90 line-clamp-1 mt-0.5">{theme.hero_tagline}</p>
-              )}
-              <div className="text-[11px] text-white/85 flex items-center gap-3 mt-1">
-                <span>• Fresh kitchen &amp; bar</span>
-                <button
-                  onClick={() => onNavigate("checkout_type")}
-                  className="underline font-semibold"
-                >
-                  Change mode
-                </button>
-              </div>
-            </div>
-          </div>
+              Bill: {formatINR(activeBill.total_amount)}
+            </button>
+          )}
+          <button
+            type="button"
+            onClick={() => onNavigate("info")}
+            className="w-8 h-8 rounded-xl bg-[#F6F7F5] border border-[#E4E8E5] flex items-center justify-center"
+            aria-label="Restaurant info"
+          >
+            <Info className="w-3.5 h-3.5 text-[#748078]" />
+          </button>
         </div>
       </div>
 
-      {/* Inline Search + Dietary Filter + Sort */}
-      <div className="space-y-2.5">
-        <div className="flex gap-2">
-          <div className="relative flex-1">
-            <Search className="w-3.5 h-3.5 opacity-50 absolute left-3 top-1/2 -translate-y-1/2" />
-            <input
-              value={searchInline}
-              onChange={(e) => setSearchInline(e.target.value)}
-              placeholder="Search dishes, drinks, combos"
-              className="w-full pl-8 pr-8 py-2 rounded-xl bg-white border border-[#EAE7DE] text-xs focus:outline-none"
-            />
-            {searchInline && (
-              <button
-                type="button"
-                onClick={() => setSearchInline("")}
-                className="absolute right-2.5 top-1/2 -translate-y-1/2 opacity-50"
-              >
-                <X className="w-3.5 h-3.5" />
-              </button>
-            )}
-          </div>
-          <select
-            value={sortBy}
-            onChange={(e) => setSortBy(e.target.value as typeof sortBy)}
-            className="rounded-xl bg-white border border-[#EAE7DE] px-2.5 py-2 text-[11px] font-semibold"
-          >
-            <option value="featured">Featured</option>
-            <option value="price_asc">Price: Low–High</option>
-            <option value="price_desc">Price: High–Low</option>
-          </select>
-        </div>
-
-        <div className="flex gap-1.5 overflow-x-auto pb-0.5 [&::-webkit-scrollbar]:hidden">
-          {[
-            { id: "all" as const, label: "All Dishes" },
-            { id: "veg" as const, label: "Pure Veg" },
-            { id: "egg" as const, label: "Egg" },
-            { id: "non_veg" as const, label: "Non-Veg" },
-            { id: "quick" as const, label: "Under 15m" },
-          ].map((f) => (
+      {/* Horizontal Filter & Sort Bar */}
+      <div className="shrink-0 flex items-center gap-1.5 overflow-x-auto [&::-webkit-scrollbar]:hidden [-ms-overflow-style:none] [scrollbar-width:none]">
+        {[
+          { id: "all" as const, label: "All" },
+          { id: "veg" as const, label: "Veg" },
+          { id: "egg" as const, label: "Egg" },
+          { id: "non_veg" as const, label: "Non-Veg" },
+          { id: "bestsellers" as const, label: "Bestsellers" },
+          ...(showBundlesOnHome && resolvedBundles && resolvedBundles.length > 0
+            ? [{ id: "combos" as const, label: `Combos (${resolvedBundles.length})` }]
+            : []),
+        ].map((f) => {
+          const active = dietFilter === f.id;
+          return (
             <button
               key={f.id}
               type="button"
-              onClick={() => setDietFilter(f.id)}
-              className="px-3 py-1 rounded-full text-[11px] font-semibold shrink-0 border transition"
+              onClick={() => {
+                setDietFilter(f.id);
+                setCurrentPage(0);
+                carouselRef.current?.scrollTo({ left: 0, behavior: "auto" });
+              }}
+              className="px-2.5 py-1.5 rounded-full text-[11px] font-semibold shrink-0 border transition"
               style={
-                dietFilter === f.id
+                active
                   ? { backgroundColor: primaryColor, borderColor: primaryColor, color: "#fff" }
-                  : { backgroundColor: "#fff", borderColor: "#EAE7DE" }
+                  : { backgroundColor: "#fff", borderColor: "#E4E8E5", color: "#17211D" }
               }
             >
               {f.label}
             </button>
-          ))}
+          );
+        })}
+
+        <div className="ml-auto shrink-0 flex items-center gap-1 bg-white border border-[#E4E8E5] rounded-full px-2 py-1">
+          <SlidersHorizontal className="w-3 h-3 text-[#748078]" />
+          <select
+            value={sortBy}
+            onChange={(e) => setSortBy(e.target.value as typeof sortBy)}
+            aria-label="Sort dishes"
+            className="bg-transparent text-[11px] font-semibold text-[#17211D] focus:outline-none"
+          >
+            <option value="featured">Featured</option>
+            <option value="price_asc">Low–High</option>
+            <option value="price_desc">High–Low</option>
+          </select>
         </div>
       </div>
 
-      {/* Horizontal Category Pills */}
-      <div className="flex gap-2 overflow-x-auto pb-1 [&::-webkit-scrollbar]:hidden [-ms-overflow-style:none] [scrollbar-width:none]">
+      {/* Horizontal Category Navigation */}
+      <div className="shrink-0 flex items-center gap-1.5 overflow-x-auto [&::-webkit-scrollbar]:hidden [-ms-overflow-style:none] [scrollbar-width:none]">
         <button
-          onClick={() => setSelectedCat("all")}
-          className="px-4 py-2 rounded-full text-xs font-semibold shrink-0 border transition"
+          type="button"
+          onClick={() => handleCategorySelect("all")}
+          className="px-3 py-1.5 rounded-xl text-xs font-bold shrink-0 border transition"
           style={
-            selectedCat === "all"
+            selectedCat === "all" && dietFilter !== "combos"
               ? { backgroundColor: primaryColor, borderColor: primaryColor, color: "#fff" }
-              : { backgroundColor: "#fff", borderColor: "#EAE7DE" }
+              : { backgroundColor: "#fff", borderColor: "#E4E8E5", color: "#17211D" }
           }
         >
-          All
+          All ({menuItems.length})
         </button>
-        {categories.map((c) => (
-          <button
-            key={c.id}
-            onClick={() => setSelectedCat(c.id)}
-            className="px-4 py-2 rounded-full text-xs font-semibold shrink-0 border transition"
-            style={
-              selectedCat === c.id
-                ? { backgroundColor: primaryColor, borderColor: primaryColor, color: "#fff" }
-                : { backgroundColor: "#fff", borderColor: "#EAE7DE" }
-            }
-          >
-            {c.name}
-          </button>
-        ))}
+        {nonEmptyCategories.map((c) => {
+          const active = selectedCat === c.id && dietFilter !== "combos";
+          return (
+            <button
+              key={c.id}
+              type="button"
+              onClick={() => handleCategorySelect(c.id)}
+              className="px-3 py-1.5 rounded-xl text-xs font-bold shrink-0 border transition"
+              style={
+                active
+                  ? { backgroundColor: primaryColor, borderColor: primaryColor, color: "#fff" }
+                  : { backgroundColor: "#fff", borderColor: "#E4E8E5", color: "#17211D" }
+              }
+            >
+              {c.name} ({c.count})
+            </button>
+          );
+        })}
       </div>
 
-      {/* Meal Combos / Value Bundles */}
-      {showBundlesOnHome && resolvedBundles && resolvedBundles.length > 0 && selectedCat === "all" && (
-        <div className="space-y-2.5">
-          <div className="flex items-center justify-between">
-            <h3 className="text-base font-bold flex items-center gap-1.5">
-              <Sparkles className="w-4 h-4" style={{ color: accentColor }} /> Popular Combos
-            </h3>
-          </div>
-          <div className="flex gap-3 overflow-x-auto pb-1 [&::-webkit-scrollbar]:hidden">
-            {resolvedBundles.map((rb) => (
-              <div
-                key={rb.bundle.id}
-                className="w-60 shrink-0 rounded-2xl bg-white border border-[#EAE7DE] p-3.5 shadow-sm flex flex-col justify-between space-y-2.5"
-              >
-                <div>
-                  <div className="flex items-center justify-between gap-2">
-                    <span className="text-xs font-bold truncate">{rb.bundle.name}</span>
-                    {rb.savings > 0 && (
-                      <span
-                        className="px-2 py-0.5 rounded-full text-[9px] font-bold text-white shrink-0"
-                        style={{ backgroundColor: accentColor }}
-                      >
-                        Save {formatINR(rb.savings)}
-                      </span>
-                    )}
-                  </div>
-                  <p className="text-[11px] opacity-70 mt-1 line-clamp-2">
-                    {rb.items.map((i) => i.name).join(" + ")}
-                  </p>
-                </div>
-                <div className="flex items-center justify-between pt-1">
-                  <div>
-                    <span className="text-sm font-bold" style={{ color: primaryColor }}>
-                      {formatINR(rb.bundle.bundle_price)}
+      {/* Main Horizontal Menu Area — 1 to 3 Horizontal Swipes, Zero Vertical Scroll */}
+      {dietFilter === "combos" && resolvedBundles && resolvedBundles.length > 0 ? (
+        <div className="flex-1 min-h-0 flex gap-2.5 overflow-x-auto snap-x snap-mandatory [&::-webkit-scrollbar]:hidden py-1">
+          {resolvedBundles.map((rb) => (
+            <div
+              key={rb.bundle.id}
+              className="w-[78%] shrink-0 snap-start rounded-2xl bg-white border border-[#E4E8E5] p-3.5 shadow-sm flex flex-col justify-between"
+            >
+              <div className="space-y-2">
+                <div className="flex items-center justify-between gap-2">
+                  <span className="text-sm font-bold text-[#17211D] truncate">
+                    {rb.bundle.name}
+                  </span>
+                  {rb.savings > 0 && (
+                    <span
+                      className="px-2 py-0.5 rounded-full text-[10px] font-bold text-white shrink-0"
+                      style={{ backgroundColor: accentColor }}
+                    >
+                      Save {formatINR(rb.savings)}
                     </span>
-                    {rb.savings > 0 && (
-                      <span className="text-[10px] line-through opacity-50 ml-1.5">
-                        {formatINR(rb.individualTotal)}
-                      </span>
-                    )}
-                  </div>
-                  <button
-                    type="button"
-                    onClick={() => onAddBundle?.(rb)}
-                    className="px-3 py-1.5 rounded-xl text-white text-[11px] font-bold"
-                    style={{ backgroundColor: primaryColor }}
-                  >
-                    + Add Combo
-                  </button>
+                  )}
                 </div>
+                <p className="text-xs text-[#748078] line-clamp-3">
+                  {rb.items.map((i) => i.name).join(" + ")}
+                </p>
               </div>
-            ))}
-          </div>
-        </div>
-      )}
-
-      {/* Recently Ordered at Table (One-Tap Repeat) */}
-      {recentItems.length > 0 && selectedCat === "all" && (
-        <div className="space-y-2">
-          <h3 className="text-sm font-bold flex items-center gap-1.5">
-            Order Again From Earlier Round
-          </h3>
-          <div className="flex gap-2.5 overflow-x-auto pb-1 [&::-webkit-scrollbar]:hidden">
-            {recentItems.slice(0, 5).map((item) => (
-              <div
-                key={`recent-${item.id}`}
-                className="w-44 shrink-0 rounded-xl bg-white border border-[#EAE7DE] p-2.5 flex items-center justify-between gap-2"
-              >
-                <div className="min-w-0">
-                  <div className="text-xs font-bold truncate">{item.name}</div>
-                  <div className="text-[11px] font-bold" style={{ color: primaryColor }}>
-                    {formatINR(item.price)}
+              <div className="flex items-center justify-between pt-2 border-t border-[#E4E8E5]">
+                <div>
+                  <div className="text-base font-bold" style={{ color: primaryColor }}>
+                    {formatINR(rb.bundle.bundle_price)}
                   </div>
+                  {rb.savings > 0 && (
+                    <div className="text-[10px] line-through text-[#748078]">
+                      {formatINR(rb.individualTotal)}
+                    </div>
+                  )}
                 </div>
                 <button
                   type="button"
-                  onClick={() => onQuickAdd(item)}
-                  className="px-2.5 py-1 rounded-lg text-[10px] font-bold text-white shrink-0"
+                  onClick={() => onAddBundle?.(rb)}
+                  className="min-h-[40px] px-4 rounded-xl text-white text-xs font-bold"
                   style={{ backgroundColor: primaryColor }}
                 >
-                  + Add
+                  + Add Combo
                 </button>
               </div>
-            ))}
-          </div>
+            </div>
+          ))}
         </div>
-      )}
-
-      {/* Bestsellers & Chef's Recommendations Carousel */}
-      {selectedCat === "all" && (bestsellers.length > 0 || chefPicks.length > 0) && (
-        <div className="space-y-2.5">
-          <div className="flex items-center justify-between">
-            <h3 className="text-base font-bold flex items-center gap-1.5">
-              <Sparkles className="w-4 h-4" style={{ color: accentColor }} /> Bestsellers &amp; Chef&apos;s Picks
-            </h3>
+      ) : slides.length === 0 ? (
+        <div className="flex-1 min-h-0 flex items-center justify-center">
+          <div className="rounded-2xl bg-white border border-[#E4E8E5] p-6 text-center space-y-2 max-w-xs">
+            <div className="text-sm font-bold text-[#17211D]">No dishes found</div>
+            <p className="text-xs text-[#748078]">
+              Try switching categories or clearing your dietary filter.
+            </p>
             <button
-              onClick={() => onNavigate("coupons")}
-              className="text-xs font-bold underline"
-              style={{ color: primaryColor }}
+              type="button"
+              onClick={() => {
+                setSelectedCat("all");
+                setDietFilter("all");
+              }}
+              className="px-4 py-2 rounded-xl text-white text-xs font-bold"
+              style={{ backgroundColor: primaryColor }}
             >
-              View Offers
+              Show All Dishes
             </button>
           </div>
-          <div className="flex gap-3 overflow-x-auto pb-1 [&::-webkit-scrollbar]:hidden [-ms-overflow-style:none] [scrollbar-width:none]">
-            {(bestsellers.length > 0 ? bestsellers : chefPicks).map((item) => (
-              <div
-                key={`feat-${item.id}`}
-                onClick={() => onSelectProduct(item)}
-                className="w-44 shrink-0 rounded-2xl bg-white border border-[#EAE7DE] overflow-hidden shadow-sm cursor-pointer"
-              >
-                <div className="h-24 w-full bg-[#E8EFE5] relative">
-                  {item.image_url && (
-                    <img
-                      src={item.image_url}
-                      alt={item.name}
-                      loading="lazy"
-                      className="w-full h-full object-cover"
-                    />
-                  )}
-                  <span
-                    className="absolute top-2 left-2 px-2 py-0.5 rounded-full text-white text-[9px] font-bold"
-                    style={{
-                      backgroundColor:
-                        item.is_chef_recommended || growthConfig?.chef_recommended_ids?.includes(item.id)
-                          ? accentColor
-                          : primaryColor,
-                    }}
-                  >
-                    {item.is_chef_recommended || growthConfig?.chef_recommended_ids?.includes(item.id)
-                      ? "Chef's Pick"
-                      : "Bestseller"}
-                  </span>
-                </div>
-                <div className="p-2.5">
-                  <div className="text-xs font-bold truncate">{item.name}</div>
-                  <div className="flex items-center justify-between mt-1">
-                    <span className="text-xs font-bold" style={{ color: primaryColor }}>
-                      {formatINR(item.price)}
-                    </span>
-                    <button
-                      type="button"
-                      onClick={(e) => {
-                        e.stopPropagation();
-                        onQuickAdd(item);
-                      }}
-                      className="px-2 py-0.5 rounded-lg text-[10px] font-bold bg-[#E8EFE5]"
-                      style={{ color: primaryColor }}
-                    >
-                      + Add
-                    </button>
-                  </div>
-                </div>
-              </div>
-            ))}
-          </div>
         </div>
-      )}
-
-      {/* Full Menu Cards — Accordion Image per Category (1st item image open by default) */}
-      <div className="space-y-5">
-        <div className="flex items-center justify-between">
-          <h3
-            className="text-base font-bold text-[#27332B]"
-            style={{ fontFamily: "var(--font-inter), Inter, system-ui, sans-serif" }}
+      ) : (
+        <div className="flex-1 min-h-0 flex flex-col gap-1.5">
+          <div
+            ref={carouselRef}
+            onScroll={(e) => {
+              const el = e.currentTarget;
+              const approxWidth = el.clientWidth * 0.9;
+              if (approxWidth > 0) {
+                const idx = Math.round(el.scrollLeft / approxWidth);
+                if (idx !== currentPage && idx >= 0 && idx < slides.length) {
+                  setCurrentPage(idx);
+                }
+              }
+            }}
+            className="flex-1 min-h-0 flex gap-2.5 overflow-x-auto snap-x snap-mandatory [&::-webkit-scrollbar]:hidden [-ms-overflow-style:none] [scrollbar-width:none]"
           >
-            Curated Menu ({visibleItems.length})
-          </h3>
-          <span className="text-[10px] font-semibold text-[#27332B]/55">
-            Tap an item to view photo
-          </span>
-        </div>
-
-        {groupedSections.map((section) => {
-          const activeItemId =
-            expandedImageByCat[section.id] &&
-            section.items.some((i) => i.id === expandedImageByCat[section.id])
-              ? expandedImageByCat[section.id]
-              : section.items[0]?.id;
-
-          return (
-            <div key={section.id} className="space-y-2.5">
-              <div className="flex items-center justify-between px-0.5">
-                <h4
-                  className="text-sm font-bold text-[#214A35]"
-                  style={{ fontFamily: "var(--font-inter), Inter, system-ui, sans-serif" }}
-                >
-                  {section.name}
-                </h4>
-                <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-[#E8EFE5] text-[#214A35]">
-                  {section.items.length}
-                </span>
-              </div>
-
-              <div className="space-y-2.5">
-                {section.items.map((item) => {
+            {slides.map((slideItems, slideIdx) => (
+              <div
+                key={`slide-${slideIdx}`}
+                className={`${
+                  slides.length > 1 ? "w-[91%]" : "w-full"
+                } h-full min-h-0 shrink-0 snap-start grid ${gridColsClass} grid-rows-2 gap-2`}
+              >
+                {slideItems.map((item) => {
                   const isFav = favorites.includes(item.id);
-                  const isImageOpen = activeItemId === item.id;
                   const stockInfo = checkItemStockAvailability({ item, recipes, ingredients });
                   const inWindow = isItemWithinTimeWindow(item.time_window_ids, timeWindows);
                   const itemAvailable = stockInfo.available && inWindow;
@@ -779,171 +661,159 @@ export function HomeMenuScreen({
                     (item.variants && item.variants.length > 0) ||
                       (item.addon_ids && item.addon_ids.length > 0)
                   );
+                  const isBest =
+                    bestsellerIds?.has(item.id) || item.is_bestseller || item.is_featured;
 
                   return (
                     <div
                       key={item.id}
-                      onClick={() =>
-                        setExpandedImageByCat((prev) => ({
-                          ...prev,
-                          [section.id]: item.id,
-                        }))
-                      }
-                      className={`rounded-2xl bg-white border overflow-hidden shadow-sm flex flex-col cursor-pointer transition-all ${
-                        !itemAvailable
-                          ? "opacity-65 border-[#EAE7DE]"
-                          : isImageOpen
-                          ? "border-[#214A35]/35"
-                          : "border-[#EAE7DE]"
+                      onClick={() => onSelectProduct(item)}
+                      className={`min-h-0 rounded-2xl bg-white border overflow-hidden shadow-xs flex flex-col cursor-pointer transition active:scale-[0.98] ${
+                        itemAvailable
+                          ? "border-[#E4E8E5] hover:border-[#176B50]/40"
+                          : "border-[#E4E8E5] opacity-65"
                       }`}
                     >
-                      {isImageOpen && (
-                        <div
-                          onClick={(e) => {
-                            e.stopPropagation();
-                            onSelectProduct(item);
-                          }}
-                          className="h-44 w-full bg-[#E8EFE5] relative"
-                        >
-                          {item.image_url ? (
-                            <img
-                              src={item.image_url}
-                              alt={item.name}
-                              loading="lazy"
-                              className="w-full h-full object-cover"
-                            />
-                          ) : (
-                            <div className="w-full h-full flex items-center justify-center text-xs text-[#27332B]/50">
-                              No Image
-                            </div>
-                          )}
-                          <span
-                            className={`absolute top-3 left-3 w-4 h-4 rounded border bg-white/95 flex items-center justify-center ${
-                              item.veg_type === "veg" ? "border-[#214A35]" : "border-red-600"
-                            }`}
-                          >
+                      {/* Food Image */}
+                      <div className="relative flex-1 min-h-0 bg-[#E6F1EC] overflow-hidden">
+                        {item.image_url ? (
+                          <img
+                            src={item.image_url}
+                            alt={item.name}
+                            loading={slideIdx === 0 ? "eager" : "lazy"}
+                            className="w-full h-full object-cover"
+                          />
+                        ) : (
+                          <div className="w-full h-full flex items-center justify-center text-[11px] font-semibold text-[#748078]">
+                            {org.name}
+                          </div>
+                        )}
+                        <div className="absolute top-1.5 left-1.5 flex items-center gap-1">
+                          <VegIndicator type={item.veg_type} />
+                          {isBest && itemAvailable && (
                             <span
-                              className={`w-2 h-2 rounded-full ${
-                                item.veg_type === "veg" ? "bg-[#214A35]" : "bg-red-600"
-                              }`}
-                            />
-                          </span>
-                          {!itemAvailable && (
-                            <span className="absolute bottom-3 left-3 px-2.5 py-0.5 rounded-full bg-red-600 text-white text-[10px] font-bold">
-                              {!inWindow ? "Outside Serving Hours" : "Sold Out"}
-                            </span>
-                          )}
-                          {itemAvailable && bestsellerIds?.has(item.id) && (
-                            <span
-                              className="absolute bottom-3 left-3 px-2.5 py-0.5 rounded-full text-white text-[10px] font-bold"
+                              className="px-1.5 py-0.5 rounded-full text-[9px] font-bold text-white shadow-xs"
                               style={{ backgroundColor: accentColor }}
                             >
-                              Bestseller
+                              Best
                             </span>
                           )}
-                          <button
-                            onClick={(e) => {
-                              e.stopPropagation();
-                              onToggleFavorite(item.id);
-                            }}
-                            className="absolute top-3 right-3 w-8 h-8 rounded-full bg-white/90 flex items-center justify-center shadow"
-                            aria-label="Favorite"
-                          >
-                            <Heart
-                              className={`w-4 h-4 ${
-                                isFav ? "fill-red-500 text-red-500" : "text-[#27332B]/60"
-                              }`}
-                            />
-                          </button>
                         </div>
-                      )}
-
-                      <div className="p-3.5 flex items-center justify-between gap-3">
-                        <div className="min-w-0 flex-1">
-                          <div className="flex items-center gap-1.5">
-                            {!isImageOpen && (
-                              <span
-                                className={`w-3.5 h-3.5 rounded border bg-white shrink-0 flex items-center justify-center ${
-                                  item.veg_type === "veg" ? "border-[#214A35]" : "border-red-600"
-                                }`}
-                              >
-                                <span
-                                  className={`w-1.5 h-1.5 rounded-full ${
-                                    item.veg_type === "veg" ? "bg-[#214A35]" : "bg-red-600"
-                                  }`}
-                                />
-                              </span>
-                            )}
-                            <div className="text-sm font-bold text-[#27332B] truncate">
-                              {item.name}
-                            </div>
-                          </div>
-                          {item.description && (
-                            <p className="text-xs text-[#27332B]/65 mt-0.5 line-clamp-2">
-                              {item.description}
-                            </p>
-                          )}
-                          <div className="flex items-center gap-2.5 mt-1.5">
-                            <span className="text-sm font-bold" style={{ color: primaryColor }}>
-                              {formatINR(item.price)}
-                            </span>
-                            {item.prep_time_mins > 0 && (
-                              <span className="text-[10px] opacity-55 inline-flex items-center gap-0.5">
-                                <Clock className="w-2.5 h-2.5" /> {item.prep_time_mins}m
-                              </span>
-                            )}
-                            {hasCustomizations && itemAvailable && (
-                              <button
-                                type="button"
-                                onClick={(e) => {
-                                  e.stopPropagation();
-                                  onSelectProduct(item);
-                                }}
-                                className="text-[10px] font-semibold underline"
-                                style={{ color: accentColor }}
-                              >
-                                Customize
-                              </button>
-                            )}
-                          </div>
-                        </div>
-
+                        {!itemAvailable && (
+                          <span className="absolute bottom-1.5 left-1.5 px-2 py-0.5 rounded-full bg-red-600 text-white text-[9px] font-bold">
+                            {!inWindow ? "Closed" : "Sold Out"}
+                          </span>
+                        )}
                         <button
-                          disabled={!itemAvailable}
+                          type="button"
                           onClick={(e) => {
                             e.stopPropagation();
-                            if (!itemAvailable) return;
-                            if (hasCustomizations) {
-                              onSelectProduct(item);
-                            } else {
-                              onQuickAdd(item);
-                            }
+                            onToggleFavorite(item.id);
                           }}
-                          className="px-4 py-2 rounded-xl text-white text-xs font-bold shrink-0 transition disabled:opacity-40 disabled:bg-gray-400"
-                          style={itemAvailable ? { backgroundColor: primaryColor } : undefined}
+                          aria-label="Favorite"
+                          className="absolute top-1.5 right-1.5 w-6 h-6 rounded-full bg-white/90 flex items-center justify-center shadow-xs"
                         >
-                          {!itemAvailable ? "Unavailable" : "+ Add"}
+                          <Heart
+                            className={`w-3 h-3 ${
+                              isFav ? "fill-red-500 text-red-500" : "text-[#748078]"
+                            }`}
+                          />
                         </button>
+                      </div>
+
+                      {/* Card Body */}
+                      <div className="shrink-0 p-2 flex flex-col gap-1 bg-white">
+                        <div className="text-xs font-bold text-[#17211D] truncate leading-tight">
+                          {item.name}
+                        </div>
+                        {cardsPerSlide === 4 && item.description && (
+                          <div className="text-[10px] text-[#748078] truncate leading-tight">
+                            {item.description}
+                          </div>
+                        )}
+                        <div className="flex items-center justify-between gap-1 pt-0.5">
+                          <div className="min-w-0">
+                            <span
+                              className="text-xs font-bold"
+                              style={{ color: primaryColor }}
+                            >
+                              {formatINR(item.price)}
+                            </span>
+                            {hasCustomizations && itemAvailable && (
+                              <span className="block text-[9px] text-[#748078] leading-none">
+                                Customizable
+                              </span>
+                            )}
+                          </div>
+                          <button
+                            type="button"
+                            disabled={!itemAvailable}
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              if (!itemAvailable) return;
+                              if (hasCustomizations) {
+                                onSelectProduct(item);
+                              } else {
+                                onQuickAdd(item);
+                              }
+                            }}
+                            className="min-h-[30px] px-2.5 py-1 rounded-xl text-white text-[11px] font-bold shrink-0 disabled:bg-gray-300"
+                            style={itemAvailable ? { backgroundColor: primaryColor } : undefined}
+                          >
+                            {itemAvailable ? "+ Add" : "Out"}
+                          </button>
+                        </div>
                       </div>
                     </div>
                   );
                 })}
               </div>
-            </div>
-          );
-        })}
+            ))}
+          </div>
 
-        {hasMoreItems && (
-          <button
-            type="button"
-            onClick={() => setVisibleLimit((v) => v + 24)}
-            className="w-full py-3 rounded-2xl bg-white border border-[#EAE7DE] text-xs font-bold"
-            style={{ color: primaryColor }}
-          >
-            Show More Dishes ({sortedAndFiltered.length - visibleItems.length} remaining)
-          </button>
-        )}
-      </div>
+          {/* Swipe Indicator & Quick Controls */}
+          {slides.length > 1 && (
+            <div className="shrink-0 flex items-center justify-between px-1">
+              <button
+                type="button"
+                onClick={() => scrollToSlide(currentPage - 1)}
+                disabled={currentPage === 0}
+                className="w-7 h-7 rounded-full bg-white border border-[#E4E8E5] flex items-center justify-center disabled:opacity-35"
+                aria-label="Previous menu page"
+              >
+                <ChevronLeft className="w-3.5 h-3.5" />
+              </button>
+              <div className="flex items-center gap-1.5">
+                {slides.map((_, idx) => (
+                  <button
+                    key={idx}
+                    type="button"
+                    onClick={() => scrollToSlide(idx)}
+                    aria-label={`Go to page ${idx + 1}`}
+                    className="h-1.5 rounded-full transition-all"
+                    style={{
+                      width: currentPage === idx ? 18 : 6,
+                      backgroundColor: currentPage === idx ? primaryColor : "#CFD6D1",
+                    }}
+                  />
+                ))}
+                <span className="text-[10px] font-semibold text-[#748078] ml-1">
+                  Swipe {currentPage + 1}/{slides.length}
+                </span>
+              </div>
+              <button
+                type="button"
+                onClick={() => scrollToSlide(currentPage + 1)}
+                disabled={currentPage >= slides.length - 1}
+                className="w-7 h-7 rounded-full bg-white border border-[#E4E8E5] flex items-center justify-center disabled:opacity-35"
+                aria-label="Next menu page"
+              >
+                <ChevronRight className="w-3.5 h-3.5" />
+              </button>
+            </div>
+          )}
+        </div>
+      )}
     </div>
   );
 }
@@ -960,110 +830,112 @@ export function SearchScreen({
   onSelectProduct: (item: MenuItem) => void;
 }) {
   const [query, setQuery] = useState("");
-  const suggestions = ["Cortado", "Tartine", "Cheesecake", "Iced Brew"];
 
-  const results = menuItems.filter(
-    (m) =>
-      m.is_available &&
-      (m.name.toLowerCase().includes(query.toLowerCase()) ||
-        (m.description || "").toLowerCase().includes(query.toLowerCase()))
-  );
+  const results = useMemo(() => {
+    const q = query.trim().toLowerCase();
+    return menuItems.filter(
+      (m) =>
+        m.is_available &&
+        (!q ||
+          m.name.toLowerCase().includes(q) ||
+          (m.description || "").toLowerCase().includes(q) ||
+          (m.kitchen_station || "").toLowerCase().includes(q))
+    );
+  }, [menuItems, query]);
 
   return (
-    <div className="p-4 space-y-4">
-      <div className="relative">
-        <Search className="w-4 h-4 text-[#27332B]/50 absolute left-3.5 top-1/2 -translate-y-1/2" />
+    <div className="h-full min-h-0 overflow-hidden flex flex-col p-3 gap-2.5">
+      <div className="shrink-0 relative">
+        <Search className="w-4 h-4 text-[#748078] absolute left-3.5 top-1/2 -translate-y-1/2" />
         <input
           autoFocus
           value={query}
           onChange={(e) => setQuery(e.target.value)}
           onBlur={() => query.trim() && onSaveSearch(query.trim())}
-          placeholder="Search menu"
-          className="w-full pl-10 pr-9 py-3 rounded-2xl bg-white border border-[#EAE7DE] text-sm focus:outline-none focus:border-[#214A35]"
+          placeholder="Search dishes, ingredients, or category"
+          className="w-full pl-10 pr-9 py-2.5 rounded-2xl bg-white border border-[#E4E8E5] text-xs text-[#17211D] focus:outline-none focus:border-[#176B50]"
         />
         {query && (
           <button
+            type="button"
             onClick={() => setQuery("")}
-            className="absolute right-3 top-1/2 -translate-y-1/2 text-[#27332B]/50"
+            className="absolute right-3 top-1/2 -translate-y-1/2 text-[#748078]"
+            aria-label="Clear search"
           >
             <X className="w-4 h-4" />
           </button>
         )}
       </div>
 
-      {!query && (
-        <div className="space-y-3">
-          <div>
-            <div className="text-[10px] font-bold uppercase tracking-wider text-[#27332B]/60 mb-2">
-              Suggested Searches
-            </div>
-            <div className="flex flex-wrap gap-2">
-              {suggestions.map((s) => (
-                <button
-                  key={s}
-                  onClick={() => setQuery(s)}
-                  className="px-3 py-1.5 rounded-full bg-white border border-[#EAE7DE] text-xs font-semibold"
-                >
-                  {s}
-                </button>
-              ))}
-            </div>
-          </div>
-          {recentSearches.length > 0 && (
-            <div>
-              <div className="text-[10px] font-bold uppercase tracking-wider text-[#27332B]/60 mb-2">
-                Recent
-              </div>
-              <div className="flex flex-wrap gap-2">
-                {recentSearches.map((s) => (
-                  <button
-                    key={s}
-                    onClick={() => setQuery(s)}
-                    className="px-3 py-1.5 rounded-full bg-[#E8EFE5] text-[#214A35] text-xs font-semibold"
-                  >
-                    {s}
-                  </button>
-                ))}
-              </div>
-            </div>
-          )}
+      {!query && recentSearches.length > 0 && (
+        <div className="shrink-0 flex items-center gap-1.5 overflow-x-auto [&::-webkit-scrollbar]:hidden">
+          <span className="text-[10px] font-bold uppercase tracking-wider text-[#748078] shrink-0">
+            Recent:
+          </span>
+          {recentSearches.map((s) => (
+            <button
+              key={s}
+              type="button"
+              onClick={() => setQuery(s)}
+              className="px-2.5 py-1 rounded-full bg-[#E6F1EC] text-[#176B50] text-[11px] font-semibold shrink-0"
+            >
+              {s}
+            </button>
+          ))}
         </div>
       )}
 
-      <div className="space-y-2.5">
-        {results.length === 0 ? (
-          <div className="rounded-2xl bg-white border border-[#EAE7DE] p-8 text-center text-xs text-[#27332B]/60">
+      {results.length === 0 ? (
+        <div className="flex-1 min-h-0 flex items-center justify-center">
+          <div className="rounded-2xl bg-white border border-[#E4E8E5] p-6 text-center text-xs text-[#748078]">
             No dishes match &ldquo;{query}&rdquo;.
           </div>
-        ) : (
-          results.map((item) => (
+        </div>
+      ) : (
+        <div className="flex-1 min-h-0 grid grid-rows-2 grid-flow-col auto-cols-[72%] gap-2 overflow-x-auto snap-x snap-mandatory [&::-webkit-scrollbar]:hidden pb-1">
+          {results.map((item) => (
             <button
               key={item.id}
+              type="button"
               onClick={() => {
                 if (query.trim()) onSaveSearch(query.trim());
                 onSelectProduct(item);
               }}
-              className="w-full text-left p-3 rounded-2xl bg-white border border-[#EAE7DE] flex items-center gap-3"
+              className="snap-start text-left rounded-2xl bg-white border border-[#E4E8E5] p-2.5 flex items-center gap-2.5 shadow-xs overflow-hidden"
             >
-              <div className="w-16 h-16 rounded-xl overflow-hidden bg-[#E8EFE5] shrink-0">
-                {item.image_url && (
+              <div className="w-16 h-16 rounded-xl overflow-hidden bg-[#E6F1EC] shrink-0">
+                {item.image_url ? (
                   <img
                     src={item.image_url}
                     alt={item.name}
                     className="w-full h-full object-cover"
                   />
+                ) : (
+                  <div className="w-full h-full flex items-center justify-center text-[10px] text-[#748078]">
+                    Dish
+                  </div>
                 )}
               </div>
               <div className="flex-1 min-w-0">
-                <div className="text-sm font-bold truncate">{item.name}</div>
-                <div className="text-xs text-[#214A35] font-bold mt-0.5">
+                <div className="flex items-center gap-1">
+                  <VegIndicator type={item.veg_type} />
+                  <span className="text-xs font-bold text-[#17211D] truncate">
+                    {item.name}
+                  </span>
+                </div>
+                {item.description && (
+                  <div className="text-[10px] text-[#748078] line-clamp-2 mt-0.5">
+                    {item.description}
+                  </div>
+                )}
+                <div className="text-xs font-bold text-[#176B50] mt-1">
                   {formatINR(item.price)}
                 </div>
               </div>
             </button>
-          ))
-        )}
-      </div>
+          ))}
+        </div>
+      )}
     </div>
   );
 }
@@ -1111,114 +983,135 @@ export function ProductDetailScreen({
     : addons.filter((a) => a.is_active);
 
   return (
-    <div className="pb-24">
-      <div className="h-60 w-full bg-[#E8EFE5] relative">
-        {item.image_url && (
+    <div className="h-full min-h-0 overflow-hidden flex flex-col bg-[#F6F7F5]">
+      <div className="h-36 sm:h-44 w-full bg-[#E6F1EC] relative shrink-0">
+        {item.image_url ? (
           <img src={item.image_url} alt={item.name} className="w-full h-full object-cover" />
+        ) : (
+          <div className="w-full h-full flex items-center justify-center text-xs text-[#748078]">
+            {item.name}
+          </div>
         )}
+        <div className="absolute top-3 left-3 flex items-center gap-1.5">
+          <VegIndicator type={item.veg_type} />
+          {item.prep_time_mins > 0 && (
+            <span className="px-2 py-0.5 rounded-full bg-white/95 text-[10px] font-bold text-[#17211D] inline-flex items-center gap-1">
+              <Clock className="w-3 h-3 text-[#176B50]" /> {item.prep_time_mins}m
+            </span>
+          )}
+        </div>
       </div>
 
-      <div className="p-5 space-y-5">
-        <div>
-          <h1
-            className="text-2xl font-bold text-[#27332B]"
-            style={{ fontFamily: "var(--font-inter), Inter, system-ui, sans-serif" }}
-          >
-            {item.name}
-          </h1>
+      <div className="flex-1 min-h-0 p-3.5 flex flex-col justify-between gap-2.5 overflow-hidden">
+        <div className="shrink-0">
+          <div className="flex items-start justify-between gap-2">
+            <h1 className="text-lg font-bold text-[#17211D] leading-tight">{item.name}</h1>
+            <div className="text-base font-bold text-[#176B50] shrink-0">
+              {formatINR(unitPrice)}
+            </div>
+          </div>
           {item.description && (
-            <p className="text-xs text-[#27332B]/70 mt-1.5 leading-relaxed">
+            <p className="text-[11px] text-[#748078] mt-1 line-clamp-2 leading-snug">
               {item.description}
             </p>
           )}
-          <div className="text-lg font-bold text-[#214A35] mt-2">
-            {formatINR(item.price)}
-          </div>
         </div>
 
-        {item.variants && item.variants.length > 0 && (
-          <div className="rounded-2xl bg-white border border-[#EAE7DE] p-4 space-y-2.5">
-            <div className="text-xs font-bold uppercase tracking-wider text-[#214A35]">
-              Select Size / Variant (Required)
+        <div className="flex-1 min-h-0 flex flex-col gap-2.5 overflow-hidden justify-center">
+          {item.variants && item.variants.length > 0 && (
+            <div className="rounded-2xl bg-white border border-[#E4E8E5] p-2.5 space-y-1.5">
+              <div className="text-[10px] font-bold uppercase tracking-wider text-[#176B50]">
+                Size / Variant (Required)
+              </div>
+              <div className="flex gap-1.5 overflow-x-auto [&::-webkit-scrollbar]:hidden">
+                {item.variants.map((v) => (
+                  <button
+                    key={v.id}
+                    type="button"
+                    onClick={() => setSelectedVariant(v.name)}
+                    className={`px-3 py-2 rounded-xl border text-xs font-semibold shrink-0 transition ${
+                      selectedVariant === v.name
+                        ? "bg-[#E6F1EC] border-[#176B50] text-[#176B50]"
+                        : "bg-[#F6F7F5] border-[#E4E8E5] text-[#17211D]"
+                    }`}
+                  >
+                    {v.name}{" "}
+                    {v.price_delta > 0 ? `(+${formatINR(v.price_delta)})` : ""}
+                  </button>
+                ))}
+              </div>
             </div>
-            {item.variants.map((v) => (
-              <button
-                key={v.id}
-                onClick={() => setSelectedVariant(v.name)}
-                className={`w-full flex items-center justify-between p-3 rounded-xl border text-xs font-semibold ${
-                  selectedVariant === v.name
-                    ? "bg-[#E8EFE5] border-[#214A35] text-[#214A35]"
-                    : "bg-[#F8F6F0] border-[#EAE7DE]"
-                }`}
-              >
-                <span>{v.name}</span>
-                <span>{v.price_delta > 0 ? `+${formatINR(v.price_delta)}` : "Included"}</span>
-              </button>
-            ))}
-          </div>
-        )}
+          )}
 
-        {availableAddons.length > 0 && (
-          <div className="rounded-2xl bg-white border border-[#EAE7DE] p-4 space-y-2.5">
-            <div className="text-xs font-bold uppercase tracking-wider text-[#214A35]">
-              Add-ons &amp; Extras (Optional)
+          {availableAddons.length > 0 && (
+            <div className="rounded-2xl bg-white border border-[#E4E8E5] p-2.5 space-y-1.5">
+              <div className="text-[10px] font-bold uppercase tracking-wider text-[#176B50]">
+                Add-ons &amp; Extras (Optional)
+              </div>
+              <div className="flex gap-1.5 overflow-x-auto [&::-webkit-scrollbar]:hidden">
+                {availableAddons.map((a) => {
+                  const active = selectedAddonIds.includes(a.id);
+                  return (
+                    <button
+                      key={a.id}
+                      type="button"
+                      onClick={() =>
+                        setSelectedAddonIds((prev) =>
+                          active ? prev.filter((id) => id !== a.id) : [...prev, a.id]
+                        )
+                      }
+                      className={`px-3 py-2 rounded-xl border text-xs font-semibold shrink-0 transition ${
+                        active
+                          ? "bg-[#E6F1EC] border-[#176B50] text-[#176B50]"
+                          : "bg-[#F6F7F5] border-[#E4E8E5] text-[#17211D]"
+                      }`}
+                    >
+                      {a.name} (+{formatINR(a.price)})
+                    </button>
+                  );
+                })}
+              </div>
             </div>
-            {availableAddons.map((a) => {
-              const active = selectedAddonIds.includes(a.id);
-              return (
-                <button
-                  key={a.id}
-                  onClick={() =>
-                    setSelectedAddonIds((prev) =>
-                      active ? prev.filter((id) => id !== a.id) : [...prev, a.id]
-                    )
-                  }
-                  className={`w-full flex items-center justify-between p-3 rounded-xl border text-xs font-semibold ${
-                    active
-                      ? "bg-[#E8EFE5] border-[#214A35] text-[#214A35]"
-                      : "bg-[#F8F6F0] border-[#EAE7DE]"
-                  }`}
-                >
-                  <span>{a.name}</span>
-                  <span>+{formatINR(a.price)}</span>
-                </button>
-              );
-            })}
-          </div>
-        )}
+          )}
 
-        <div className="rounded-2xl bg-white border border-[#EAE7DE] p-4 space-y-2">
-          <label className="block text-xs font-bold uppercase tracking-wider text-[#214A35]">
-            Special Instructions
-          </label>
-          <input
-            value={note}
-            onChange={(e) => setNote(e.target.value)}
-            placeholder="Special Instructions"
-            className="w-full rounded-xl bg-[#F8F6F0] border border-[#EAE7DE] px-3 py-2.5 text-xs"
-          />
+          <div className="rounded-2xl bg-white border border-[#E4E8E5] p-2.5 space-y-1">
+            <label className="block text-[10px] font-bold uppercase tracking-wider text-[#176B50]">
+              Special Instructions (Optional)
+            </label>
+            <input
+              value={note}
+              onChange={(e) => setNote(e.target.value)}
+              placeholder="Add cooking or spice instructions"
+              className="w-full rounded-xl bg-[#F6F7F5] border border-[#E4E8E5] px-3 py-2 text-xs text-[#17211D] focus:outline-none focus:border-[#176B50]"
+            />
+          </div>
         </div>
       </div>
 
-      {/* Sticky Bottom Add Bar */}
-      <div className="fixed bottom-16 left-1/2 -translate-x-1/2 w-full max-w-md bg-white border-t border-[#EAE7DE] px-4 py-3 flex items-center justify-between gap-3 z-30">
-        <div className="flex items-center gap-2 bg-[#F8F6F0] border border-[#EAE7DE] rounded-xl px-2 py-1.5">
+      {/* Fixed Bottom Add Bar */}
+      <div className="shrink-0 bg-white border-t border-[#E4E8E5] px-3.5 py-2.5 flex items-center justify-between gap-3">
+        <div className="flex items-center gap-1.5 bg-[#F6F7F5] border border-[#E4E8E5] rounded-xl px-1.5 py-1">
           <button
+            type="button"
             onClick={() => setQty((q) => Math.max(1, q - 1))}
-            className="w-7 h-7 rounded-lg bg-white flex items-center justify-center"
+            className="w-8 h-8 rounded-lg bg-white flex items-center justify-center"
+            aria-label="Decrease quantity"
           >
             <Minus className="w-3.5 h-3.5" />
           </button>
-          <span className="text-xs font-bold w-5 text-center">{qty}</span>
+          <span className="text-xs font-bold w-6 text-center">{qty}</span>
           <button
+            type="button"
             onClick={() => setQty((q) => q + 1)}
-            className="w-7 h-7 rounded-lg bg-white flex items-center justify-center"
+            className="w-8 h-8 rounded-lg bg-white flex items-center justify-center"
+            aria-label="Increase quantity"
           >
             <Plus className="w-3.5 h-3.5" />
           </button>
         </div>
 
         <button
+          type="button"
           disabled={!stockStatus.available}
           onClick={() =>
             stockStatus.available &&
@@ -1238,7 +1131,7 @@ export function ProductDetailScreen({
               special_instructions: note.trim() || undefined,
             })
           }
-          className="flex-1 py-3 rounded-xl bg-[#214A35] text-white text-xs font-bold flex items-center justify-center gap-2 disabled:bg-gray-400"
+          className="flex-1 min-h-[44px] rounded-xl bg-[#176B50] text-white text-xs font-bold flex items-center justify-center gap-2 disabled:bg-gray-400 active:scale-[0.99] transition"
         >
           {!stockStatus.available
             ? "Currently Unavailable"

@@ -60,7 +60,6 @@ export function CartScreen({
   onEditItem,
   onQuickAdd,
   onApplyCoupon,
-  onProceedCheckout,
   onPlaceOrder,
   onNavigate,
 }: {
@@ -104,7 +103,7 @@ export function CartScreen({
 
   const fallbackUpsells = menuItems
     .filter((m) => m.is_available && !cart.some((c) => c.menu_item_id === m.id))
-    .slice(0, 3);
+    .slice(0, 4);
 
   const handleDownloadBill = () => {
     const now = new Date().toISOString();
@@ -149,19 +148,15 @@ export function CartScreen({
 
   if (cart.length === 0) {
     return (
-      <div className="p-6 text-center space-y-4 mt-10">
-        <div
-          className="text-xl font-bold text-[#27332B]"
-          style={{ fontFamily: "var(--font-inter), Inter, system-ui, sans-serif" }}
-        >
-          Your cart is empty
-        </div>
-        <p className="text-xs text-[#27332B]/65">
-          Explore {org.name}&apos;s menu to add dishes and handcrafted beverages.
+      <div className="h-full min-h-0 overflow-hidden flex flex-col items-center justify-center p-6 text-center gap-3">
+        <div className="text-lg font-bold text-[#17211D]">Your cart is empty</div>
+        <p className="text-xs text-[#748078] max-w-xs">
+          Explore {org.name}&apos;s menu to add dishes and beverages.
         </p>
         <button
+          type="button"
           onClick={() => onNavigate("home")}
-          className="px-6 py-3 rounded-xl bg-[#214A35] text-white text-xs font-bold"
+          className="min-h-[44px] px-6 rounded-xl bg-[#176B50] text-white text-xs font-bold"
         >
           Browse Menu
         </button>
@@ -170,34 +165,34 @@ export function CartScreen({
   }
 
   return (
-    <div className="p-4 space-y-4">
-      <div className="flex items-center justify-between">
+    <div className="h-full min-h-0 overflow-hidden flex flex-col p-3 gap-2">
+      {/* Header */}
+      <div className="shrink-0 flex items-center justify-between">
         <div>
-          <h2
-            className="text-xl font-bold"
-            style={{ fontFamily: "var(--font-inter), Inter, system-ui, sans-serif" }}
-          >
-            Your Order
-          </h2>
-          <p className="text-xs text-[#27332B]/60">
+          <h2 className="text-base font-bold text-[#17211D]">Your Order ({cart.length})</h2>
+          <p className="text-[11px] text-[#748078]">
             {org.name} • Table {tableNumber}
           </p>
         </div>
         <button
+          type="button"
           onClick={() => onNavigate("home")}
-          className="text-xs font-bold text-[#214A35] underline"
+          className="px-3 py-1.5 rounded-xl bg-[#E6F1EC] text-[#176B50] text-xs font-bold"
         >
           + Add more
         </button>
       </div>
 
-      <div className="space-y-2.5">
+      {/* Horizontal Swipeable Cart Items (No vertical scroll) */}
+      <div className="flex-1 min-h-0 flex gap-2 overflow-x-auto snap-x snap-mandatory [&::-webkit-scrollbar]:hidden py-0.5">
         {cart.map((c) => (
           <div
             key={c.key}
-            className="p-3 rounded-2xl bg-white border border-[#EAE7DE] flex items-start justify-between gap-3"
+            className={`${
+              cart.length > 1 ? "w-[82%]" : "w-full"
+            } shrink-0 snap-start rounded-2xl bg-white border border-[#E4E8E5] p-3 flex flex-col justify-between gap-2 shadow-xs`}
           >
-            <div className="flex gap-3 min-w-0">
+            <div className="flex items-start gap-2.5 min-w-0">
               {c.image_url && (
                 <img
                   src={c.image_url}
@@ -205,98 +200,91 @@ export function CartScreen({
                   className="w-14 h-14 rounded-xl object-cover shrink-0"
                 />
               )}
-              <div className="min-w-0">
-                <div className="text-xs font-bold">{c.name}</div>
+              <div className="min-w-0 flex-1">
+                <div className="flex items-start justify-between gap-1">
+                  <div className="text-xs font-bold text-[#17211D] truncate">{c.name}</div>
+                  <button
+                    type="button"
+                    onClick={() => onRemove(c.key)}
+                    aria-label={`Remove ${c.name}`}
+                    className="text-[#748078] hover:text-red-600 shrink-0"
+                  >
+                    <Trash2 className="w-3.5 h-3.5" />
+                  </button>
+                </div>
                 {c.variant_name && (
-                  <div className="text-[11px] text-[#27332B]/65">{c.variant_name}</div>
+                  <div className="text-[10px] text-[#748078] truncate">{c.variant_name}</div>
                 )}
                 {c.addons.length > 0 && (
-                  <div className="text-[11px] text-[#214A35]">
+                  <div className="text-[10px] text-[#176B50] truncate">
                     + {c.addons.map((a) => a.name).join(", ")}
                   </div>
                 )}
                 {c.special_instructions && (
-                  <div className="text-[10px] italic text-[#C49A5A] mt-0.5">
+                  <div className="text-[10px] italic text-[#C49A5A] truncate">
                     &ldquo;{c.special_instructions}&rdquo;
                   </div>
                 )}
-                <div className="flex items-center gap-3 mt-1.5">
-                  <span className="text-xs font-bold text-[#214A35]">
-                    {formatINR(c.unit_price * c.quantity)}
-                  </span>
-                  <button
-                    onClick={() => onEditItem(c)}
-                    className="text-[10px] font-semibold underline text-[#27332B]/70"
-                  >
-                    Edit
-                  </button>
-                </div>
               </div>
             </div>
 
-            <div className="flex flex-col items-end gap-2 shrink-0">
-              <div className="flex items-center gap-1.5 bg-[#F8F6F0] rounded-lg px-1.5 py-1 border border-[#EAE7DE]">
-                <button onClick={() => onUpdateQty(c.key, -1)} className="p-1">
+            <div className="flex items-center justify-between pt-1.5 border-t border-[#E4E8E5]">
+              <div className="flex items-center gap-2">
+                <span className="text-xs font-bold text-[#176B50]">
+                  {formatINR(c.unit_price * c.quantity)}
+                </span>
+                <button
+                  type="button"
+                  onClick={() => onEditItem(c)}
+                  className="text-[10px] font-semibold underline text-[#748078]"
+                >
+                  Edit
+                </button>
+              </div>
+              <div className="flex items-center gap-1.5 bg-[#F6F7F5] rounded-xl px-1.5 py-0.5 border border-[#E4E8E5]">
+                <button
+                  type="button"
+                  onClick={() => onUpdateQty(c.key, -1)}
+                  className="w-7 h-7 rounded-lg bg-white flex items-center justify-center"
+                  aria-label="Decrease"
+                >
                   <Minus className="w-3 h-3" />
                 </button>
                 <span className="text-xs font-bold w-4 text-center">{c.quantity}</span>
-                <button onClick={() => onUpdateQty(c.key, 1)} className="p-1">
+                <button
+                  type="button"
+                  onClick={() => onUpdateQty(c.key, 1)}
+                  className="w-7 h-7 rounded-lg bg-white flex items-center justify-center"
+                  aria-label="Increase"
+                >
                   <Plus className="w-3 h-3" />
                 </button>
               </div>
-              <button
-                onClick={() => onRemove(c.key)}
-                className="text-[#27332B]/40 hover:text-red-600"
-              >
-                <Trash2 className="w-3.5 h-3.5" />
-              </button>
             </div>
           </div>
         ))}
       </div>
 
-      {/* Smart Order Growth Recommendations */}
+      {/* Compact Contextual Upsells */}
       {((recommendations && recommendations.length > 0) || fallbackUpsells.length > 0) && (
-        <div className="space-y-2">
-          <div className="text-[10px] font-bold uppercase tracking-wider text-[#27332B]/65 flex items-center gap-1">
+        <div className="shrink-0 space-y-1">
+          <div className="text-[10px] font-bold uppercase tracking-wider text-[#748078] flex items-center gap-1">
             <Sparkles className="w-3 h-3 text-[#C49A5A]" /> Complete Your Meal
           </div>
-          <div className="flex gap-2.5 overflow-x-auto pb-1 [&::-webkit-scrollbar]:hidden [-ms-overflow-style:none] [scrollbar-width:none]">
+          <div className="flex gap-2 overflow-x-auto [&::-webkit-scrollbar]:hidden">
             {recommendations && recommendations.length > 0
               ? recommendations.map((rec) => (
                   <div
                     key={rec.item.id}
-                    className="w-56 shrink-0 rounded-xl bg-white border border-[#EAE7DE] p-2.5 space-y-2 relative"
+                    className="w-48 shrink-0 rounded-xl bg-white border border-[#E4E8E5] px-2.5 py-1.5 flex items-center justify-between gap-2 relative"
                   >
-                    {onDismissRecommendation && (
-                      <button
-                        type="button"
-                        onClick={() => onDismissRecommendation(rec)}
-                        aria-label={`Dismiss ${rec.item.name}`}
-                        className="absolute top-2 right-2 w-5 h-5 rounded-full bg-[#F8F6F0] flex items-center justify-center text-[#27332B]/50 hover:text-red-600"
-                      >
-                        <X className="w-3 h-3" />
-                      </button>
-                    )}
-                    <div className="flex items-center gap-2 pr-5">
-                      {rec.item.image_url && (
-                        <img
-                          src={rec.item.image_url}
-                          alt={rec.item.name}
-                          className="w-10 h-10 rounded-lg object-cover shrink-0"
-                        />
-                      )}
-                      <div className="min-w-0">
-                        <div className="text-[11px] font-bold truncate">{rec.item.name}</div>
-                        <div className="text-[9px] text-[#C49A5A] font-semibold truncate">
-                          {rec.reason}
-                        </div>
+                    <div className="min-w-0">
+                      <div className="text-[11px] font-bold truncate">{rec.item.name}</div>
+                      <div className="text-[10px] font-bold text-[#176B50]">
+                        {formatINR(rec.item.price)}
                       </div>
                     </div>
-                    <div className="flex items-center justify-between pt-0.5">
-                      <span className="text-xs font-bold text-[#214A35]">
-                        {formatINR(rec.item.price)}
-                      </span>
+                    <div className="flex items-center gap-1 shrink-0">
                       <button
                         type="button"
                         onClick={() =>
@@ -304,27 +292,38 @@ export function CartScreen({
                             ? onAcceptRecommendation(rec)
                             : onQuickAdd(rec.item)
                         }
-                        className="px-2.5 py-1 rounded-lg bg-[#214A35] text-white text-[10px] font-bold"
+                        className="px-2 py-1 rounded-lg bg-[#176B50] text-white text-[10px] font-bold"
                       >
                         + Add
                       </button>
+                      {onDismissRecommendation && (
+                        <button
+                          type="button"
+                          onClick={() => onDismissRecommendation(rec)}
+                          aria-label={`Dismiss ${rec.item.name}`}
+                          className="w-5 h-5 rounded-full bg-[#F6F7F5] flex items-center justify-center text-[#748078]"
+                        >
+                          <X className="w-3 h-3" />
+                        </button>
+                      )}
                     </div>
                   </div>
                 ))
               : fallbackUpsells.map((u) => (
                   <div
                     key={u.id}
-                    className="w-40 shrink-0 rounded-xl bg-white border border-[#EAE7DE] p-2.5 flex items-center justify-between gap-2"
+                    className="w-40 shrink-0 rounded-xl bg-white border border-[#E4E8E5] px-2.5 py-1.5 flex items-center justify-between gap-2"
                   >
                     <div className="min-w-0">
                       <div className="text-[11px] font-bold truncate">{u.name}</div>
-                      <div className="text-[10px] text-[#214A35] font-bold">
+                      <div className="text-[10px] font-bold text-[#176B50]">
                         {formatINR(u.price)}
                       </div>
                     </div>
                     <button
+                      type="button"
                       onClick={() => onQuickAdd(u)}
-                      className="px-2 py-1 rounded-lg bg-[#E8EFE5] text-[#214A35] text-[10px] font-bold"
+                      className="px-2 py-1 rounded-lg bg-[#E6F1EC] text-[#176B50] text-[10px] font-bold shrink-0"
                     >
                       + Add
                     </button>
@@ -334,48 +333,16 @@ export function CartScreen({
         </div>
       )}
 
-      {/* Coupon Row */}
-      <div className="rounded-2xl bg-white border border-[#EAE7DE] p-3.5 flex items-center justify-between">
-        <div className="flex items-center gap-2 text-xs">
-          <TicketPercent className="w-4 h-4 text-[#C49A5A]" />
-          {appliedCoupon ? (
-            <span className="font-bold text-[#214A35]">
-              {appliedCoupon} applied (-{formatINR(discount)})
-            </span>
-          ) : (
-            <span className="font-semibold">Apply a promo coupon</span>
-          )}
-        </div>
-        {appliedCoupon ? (
-          <button
-            onClick={() => onApplyCoupon(null)}
-            className="text-xs font-bold text-red-600"
-          >
-            Remove
-          </button>
-        ) : (
-          <button
-            onClick={() => onNavigate("coupons")}
-            className="text-xs font-bold text-[#214A35] underline"
-          >
-            View Offers
-          </button>
-        )}
-      </div>
-
-      {/* Dine-In / Takeaway Selector Directly on Cart */}
-      <div className="rounded-2xl bg-white border border-[#EAE7DE] p-3.5 space-y-3">
-        <div className="text-[10px] font-bold uppercase tracking-wider text-[#27332B]/60">
-          Order Type
-        </div>
-        <div className="grid grid-cols-2 gap-2">
+      {/* Dine-In / Takeaway + Instructions + Coupon */}
+      <div className="shrink-0 rounded-2xl bg-white border border-[#E4E8E5] p-2.5 space-y-2">
+        <div className="grid grid-cols-2 gap-1.5">
           <button
             type="button"
             onClick={() => onSelectOrderType("dine_in")}
-            className={`py-2.5 px-3 rounded-xl text-xs font-bold border flex items-center justify-center gap-1.5 transition ${
+            className={`py-1.5 px-2.5 rounded-xl text-[11px] font-bold border flex items-center justify-center gap-1 transition ${
               orderType === "dine_in"
-                ? "bg-[#214A35] border-[#214A35] text-white"
-                : "bg-[#F8F6F0] border-[#EAE7DE] text-[#27332B]"
+                ? "bg-[#176B50] border-[#176B50] text-white"
+                : "bg-[#F6F7F5] border-[#E4E8E5] text-[#17211D]"
             }`}
           >
             <Lock className="w-3 h-3" /> Dine In • T{tableNumber}
@@ -383,97 +350,78 @@ export function CartScreen({
           <button
             type="button"
             onClick={() => onSelectOrderType("takeaway")}
-            className={`py-2.5 px-3 rounded-xl text-xs font-bold border flex items-center justify-center gap-1.5 transition ${
+            className={`py-1.5 px-2.5 rounded-xl text-[11px] font-bold border flex items-center justify-center gap-1 transition ${
               orderType === "takeaway"
-                ? "bg-[#214A35] border-[#214A35] text-white"
-                : "bg-[#F8F6F0] border-[#EAE7DE] text-[#27332B]"
+                ? "bg-[#176B50] border-[#176B50] text-white"
+                : "bg-[#F6F7F5] border-[#E4E8E5] text-[#17211D]"
             }`}
           >
             Takeaway
           </button>
         </div>
 
-        {orderType === "dine_in" && (
-          <div className="px-3 py-2 rounded-xl bg-[#E8EFE5] text-xs font-bold text-[#214A35] flex items-center justify-between">
-            <span>Table Number</span>
-            <span>Table {tableNumber}</span>
-          </div>
-        )}
-
-        <div>
-          <label className="block text-[10px] font-bold uppercase tracking-wider text-[#27332B]/60 mb-1">
-            Order Instructions (Optional)
-          </label>
-          <textarea
-            rows={2}
+        <div className="flex gap-2 items-center">
+          <input
             value={orderNotes}
             onChange={(e) => onChangeOrderNotes(e.target.value)}
-            placeholder="Order Instructions"
-            className="w-full rounded-xl bg-[#F8F6F0] border border-[#EAE7DE] px-3 py-2 text-xs text-[#27332B]"
+            placeholder="Order instructions (optional)"
+            className="flex-1 rounded-xl bg-[#F6F7F5] border border-[#E4E8E5] px-3 py-1.5 text-xs text-[#17211D] focus:outline-none focus:border-[#176B50]"
           />
+          {appliedCoupon ? (
+            <button
+              type="button"
+              onClick={() => onApplyCoupon(null)}
+              className="px-2.5 py-1.5 rounded-xl bg-red-50 text-red-600 text-[11px] font-bold shrink-0"
+            >
+              {appliedCoupon} ✕
+            </button>
+          ) : (
+            <button
+              type="button"
+              onClick={() => onNavigate("coupons")}
+              className="px-2.5 py-1.5 rounded-xl bg-[#E6F1EC] text-[#176B50] text-[11px] font-bold inline-flex items-center gap-1 shrink-0"
+            >
+              <TicketPercent className="w-3.5 h-3.5" /> Offers
+            </button>
+          )}
         </div>
       </div>
 
-      {/* Bill Summary + Download Bill */}
-      <div className="rounded-2xl bg-white border border-[#EAE7DE] p-4 space-y-2 text-xs">
-        <div className="flex items-center justify-between pb-1.5 border-b border-[#EAE7DE]">
-          <span className="text-[11px] font-bold uppercase tracking-wider text-[#27332B]/70">
-            Bill Summary
+      {/* Compact Bill Summary + Download Bill */}
+      <div className="shrink-0 rounded-2xl bg-white border border-[#E4E8E5] px-3 py-2 text-xs space-y-1">
+        <div className="flex items-center justify-between text-[11px] text-[#748078]">
+          <span>
+            Subtotal {formatINR(subtotal)}
+            {discount > 0 ? ` - ${formatINR(discount)}` : ""} + GST {formatINR(gst)}
           </span>
           <button
             type="button"
             onClick={handleDownloadBill}
-            className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-[#E8EFE5] text-[#214A35] text-[11px] font-bold hover:bg-[#dce8d7] transition"
+            className="inline-flex items-center gap-1 text-[#176B50] font-bold underline"
           >
-            <Download className="w-3 h-3" /> Download Bill
+            <Download className="w-3 h-3" /> Bill
           </button>
         </div>
-        <div className="flex justify-between text-[#27332B]/70">
-          <span>Item Subtotal</span>
-          <span>{formatINR(subtotal)}</span>
-        </div>
-        {discount > 0 && (
-          <div className="flex justify-between text-[#214A35] font-semibold">
-            <span>Coupon Discount</span>
-            <span>-{formatINR(discount)}</span>
-          </div>
-        )}
-        <div className="flex justify-between text-[#27332B]/70">
-          <span>GST ({outlet.cgst_rate + outlet.sgst_rate}%)</span>
-          <span>{formatINR(gst)}</span>
-        </div>
-        <div className="flex justify-between text-sm font-bold pt-2 border-t border-[#EAE7DE]">
-          <span>Total Bill</span>
-          <span className="text-[#214A35]">{formatINR(total)}</span>
+        <div className="flex items-center justify-between text-sm font-bold text-[#17211D]">
+          <span>Total Payable</span>
+          <span className="text-[#176B50]">{formatINR(total)}</span>
         </div>
       </div>
 
-      <div className="grid grid-cols-1 gap-2">
-        {onProceedCheckout ? (
-          <button
-            type="button"
-            onClick={onProceedCheckout}
-            className="w-full py-3.5 rounded-2xl bg-[#214A35] text-white text-xs font-bold flex items-center justify-center gap-2 shadow-lg"
-          >
-            PROCEED TO CHECKOUT • {formatINR(total)}{" "}
-            <ArrowRight className="w-4 h-4 text-[#C49A5A]" />
-          </button>
-        ) : (
-          <button
-            type="button"
-            disabled={placing}
-            onClick={() => {
-              setPlacing(true);
-              onPlaceOrder();
-              setTimeout(() => setPlacing(false), 400);
-            }}
-            className="w-full py-3.5 rounded-2xl bg-[#214A35] text-white text-xs font-bold flex items-center justify-center gap-2 shadow-lg disabled:opacity-60"
-          >
-            {placing ? "SENDING TO KITCHEN..." : `PLACE ORDER • ${formatINR(total)}`}{" "}
-            <ArrowRight className="w-4 h-4 text-[#C49A5A]" />
-          </button>
-        )}
-      </div>
+      {/* Direct Place Order CTA */}
+      <button
+        type="button"
+        disabled={placing}
+        onClick={() => {
+          setPlacing(true);
+          onPlaceOrder();
+          setTimeout(() => setPlacing(false), 600);
+        }}
+        className="shrink-0 w-full min-h-[46px] rounded-2xl bg-[#176B50] text-white text-xs font-bold flex items-center justify-center gap-2 shadow-lg disabled:opacity-60 active:scale-[0.99] transition"
+      >
+        {placing ? "SENDING TO KITCHEN..." : `PLACE ORDER • ${formatINR(total)}`}
+        <ArrowRight className="w-4 h-4 text-[#C49A5A]" />
+      </button>
     </div>
   );
 }
@@ -490,55 +438,54 @@ export function OrderTypeScreen({
   onNext: () => void;
 }) {
   return (
-    <div className="p-4 space-y-4">
-      <h2
-        className="text-xl font-bold"
-        style={{ fontFamily: "var(--font-inter), Inter, system-ui, sans-serif" }}
-      >
-        Select Order Type
-      </h2>
+    <div className="h-full min-h-0 overflow-hidden flex flex-col justify-between p-4 gap-3">
+      <div className="space-y-3">
+        <h2 className="text-lg font-bold text-[#17211D]">Select Order Type</h2>
+        <button
+          type="button"
+          onClick={() => onSelectOrderType("dine_in")}
+          className={`w-full text-left p-4 rounded-2xl border transition ${
+            orderType === "dine_in"
+              ? "bg-[#E6F1EC] border-[#176B50]"
+              : "bg-white border-[#E4E8E5]"
+          }`}
+        >
+          <div className="flex items-center justify-between">
+            <span className="text-sm font-bold text-[#176B50]">Dine In</span>
+            <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-[#176B50] text-white text-[10px] font-bold">
+              <Lock className="w-3 h-3" /> Table {tableNumber}
+            </span>
+          </div>
+          <p className="text-xs text-[#748078] mt-1">
+            Served directly to Table {tableNumber}.
+          </p>
+        </button>
+
+        <button
+          type="button"
+          onClick={() => onSelectOrderType("takeaway")}
+          className={`w-full text-left p-4 rounded-2xl border transition ${
+            orderType === "takeaway"
+              ? "bg-[#E6F1EC] border-[#176B50]"
+              : "bg-white border-[#E4E8E5]"
+          }`}
+        >
+          <div className="flex items-center justify-between">
+            <span className="text-sm font-bold text-[#176B50]">Takeaway</span>
+            <span className="text-[11px] font-semibold text-[#C49A5A]">Pickup Counter</span>
+          </div>
+          <p className="text-xs text-[#748078] mt-1">
+            Collect your packed order from the counter.
+          </p>
+        </button>
+      </div>
 
       <button
-        onClick={() => onSelectOrderType("dine_in")}
-        className={`w-full text-left p-4 rounded-2xl border transition ${
-          orderType === "dine_in"
-            ? "bg-[#E8EFE5] border-[#214A35]"
-            : "bg-white border-[#EAE7DE]"
-        }`}
-      >
-        <div className="flex items-center justify-between">
-          <span className="text-sm font-bold text-[#214A35]">Dine In</span>
-          <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-[#214A35] text-white text-[10px] font-bold">
-            <Lock className="w-3 h-3" /> Table {tableNumber}
-          </span>
-        </div>
-        <p className="text-xs text-[#27332B]/70 mt-1">
-          Served directly to your scanned table ({tableNumber}). Table is locked to this QR code.
-        </p>
-      </button>
-
-      <button
-        onClick={() => onSelectOrderType("takeaway")}
-        className={`w-full text-left p-4 rounded-2xl border transition ${
-          orderType === "takeaway"
-            ? "bg-[#E8EFE5] border-[#214A35]"
-            : "bg-white border-[#EAE7DE]"
-        }`}
-      >
-        <div className="flex items-center justify-between">
-          <span className="text-sm font-bold text-[#214A35]">Takeaway</span>
-          <span className="text-[11px] font-semibold text-[#C49A5A]">Est. 12 mins</span>
-        </div>
-        <p className="text-xs text-[#27332B]/70 mt-1">
-          Collect your freshly packed order from the pickup counter.
-        </p>
-      </button>
-
-      <button
+        type="button"
         onClick={onNext}
-        className="w-full py-3.5 rounded-2xl bg-[#214A35] text-white text-xs font-bold flex items-center justify-center gap-2"
+        className="w-full min-h-[46px] rounded-2xl bg-[#176B50] text-white text-xs font-bold flex items-center justify-center gap-2"
       >
-        Continue to Details <ArrowRight className="w-4 h-4" />
+        Continue <ArrowRight className="w-4 h-4" />
       </button>
     </div>
   );
@@ -566,43 +513,45 @@ export function CustomerInfoScreen({
   };
 
   return (
-    <form onSubmit={handleSubmit} className="p-4 space-y-4">
-      <h2
-        className="text-xl font-bold"
-        style={{ fontFamily: "var(--font-inter), Inter, system-ui, sans-serif" }}
-      >
-        Order Details
-      </h2>
-      <p className="text-xs text-[#27332B]/65">
-        Confirm your table number and add any special kitchen instructions.
-      </p>
-
-      <div className="space-y-3 rounded-2xl bg-white border border-[#EAE7DE] p-4">
-        <div className="px-3.5 py-3 rounded-xl bg-[#E8EFE5] text-xs font-bold text-[#214A35] flex items-center justify-between">
-          <span className="flex items-center gap-1.5">
-            <Lock className="w-3.5 h-3.5" />
-            {orderType === "dine_in" ? "Table Number" : "Order Mode"}
-          </span>
-          <span>{orderType === "dine_in" ? `Table ${tableNumber}` : "Takeaway"}</span>
+    <form
+      onSubmit={handleSubmit}
+      className="h-full min-h-0 overflow-hidden flex flex-col justify-between p-4 gap-3"
+    >
+      <div className="space-y-3">
+        <div>
+          <h2 className="text-lg font-bold text-[#17211D]">Order Details</h2>
+          <p className="text-xs text-[#748078]">
+            Confirm your table number and add any kitchen instructions.
+          </p>
         </div>
 
-        <div>
-          <label className="block text-[10px] font-bold uppercase tracking-wider text-[#27332B]/60 mb-1.5">
-            Order Instructions (Optional)
-          </label>
-          <textarea
-            rows={3}
-            value={notes}
-            onChange={(e) => setNotes(e.target.value)}
-            placeholder="Order Instructions"
-            className="w-full rounded-xl bg-[#F8F6F0] border border-[#EAE7DE] px-3.5 py-2.5 text-xs text-[#27332B]"
-          />
+        <div className="space-y-3 rounded-2xl bg-white border border-[#E4E8E5] p-4">
+          <div className="px-3.5 py-2.5 rounded-xl bg-[#E6F1EC] text-xs font-bold text-[#176B50] flex items-center justify-between">
+            <span className="flex items-center gap-1.5">
+              <Lock className="w-3.5 h-3.5" />
+              {orderType === "dine_in" ? "Table Number" : "Order Mode"}
+            </span>
+            <span>{orderType === "dine_in" ? `Table ${tableNumber}` : "Takeaway"}</span>
+          </div>
+
+          <div>
+            <label className="block text-[10px] font-bold uppercase tracking-wider text-[#748078] mb-1">
+              Order Instructions (Optional)
+            </label>
+            <textarea
+              rows={3}
+              value={notes}
+              onChange={(e) => setNotes(e.target.value)}
+              placeholder="Enter any special cooking instructions"
+              className="w-full rounded-xl bg-[#F6F7F5] border border-[#E4E8E5] px-3 py-2 text-xs text-[#17211D]"
+            />
+          </div>
         </div>
       </div>
 
       <button
         type="submit"
-        className="w-full py-3.5 rounded-2xl bg-[#214A35] text-white text-xs font-bold flex items-center justify-center gap-2 shadow-lg"
+        className="w-full min-h-[46px] rounded-2xl bg-[#176B50] text-white text-xs font-bold flex items-center justify-center gap-2 shadow-lg"
       >
         Place Order <ArrowRight className="w-4 h-4 text-[#C49A5A]" />
       </button>
@@ -644,77 +593,71 @@ export function CouponsScreen({
     onBack();
   };
 
-  return (
-    <div className="p-4 space-y-4">
-      <h2
-        className="text-xl font-bold"
-        style={{ fontFamily: "var(--font-inter), Inter, system-ui, sans-serif" }}
-      >
-        Offers &amp; Coupons
-      </h2>
+  const activeCoupons = coupons.filter((c) => c.is_active);
 
-      <div className="flex gap-2">
+  return (
+    <div className="h-full min-h-0 overflow-hidden flex flex-col p-3.5 gap-3">
+      <div className="shrink-0">
+        <h2 className="text-lg font-bold text-[#17211D]">Offers &amp; Coupons</h2>
+      </div>
+
+      <div className="shrink-0 flex gap-2">
         <input
           value={manual}
           onChange={(e) => setManual(e.target.value)}
-          placeholder="Promo Code"
-          className="flex-1 rounded-xl bg-white border border-[#EAE7DE] px-3.5 py-2.5 text-xs uppercase"
+          placeholder="Enter promo code"
+          className="flex-1 rounded-xl bg-white border border-[#E4E8E5] px-3.5 py-2.5 text-xs uppercase"
         />
         <button
+          type="button"
           onClick={() => tryApply(manual)}
-          className="px-4 py-2.5 rounded-xl bg-[#214A35] text-white text-xs font-bold"
+          className="px-4 py-2.5 rounded-xl bg-[#176B50] text-white text-xs font-bold"
         >
           Apply
         </button>
       </div>
 
-      {msg && (
-        <div className="text-xs text-red-600 font-semibold">{msg}</div>
-      )}
+      {msg && <div className="shrink-0 text-xs text-red-600 font-semibold">{msg}</div>}
 
       {reviewOffer && (
-        <div className="rounded-2xl bg-[#E8EFE5] border border-[#214A35]/30 p-4 space-y-2.5">
+        <div className="shrink-0 rounded-2xl bg-[#E6F1EC] border border-[#176B50]/25 p-3.5 space-y-2">
           <div className="flex items-center justify-between gap-2">
-            <span className="px-2.5 py-0.5 rounded-full bg-[#214A35] text-white text-[10px] font-bold uppercase tracking-wider">
-              Google Review Reward Unlocked
+            <span className="px-2 py-0.5 rounded-full bg-[#176B50] text-white text-[10px] font-bold uppercase">
+              Google Review Reward
             </span>
-            <span className="text-xs font-mono font-bold text-[#214A35]">
+            <span className="text-xs font-mono font-bold text-[#176B50]">
               {reviewOffer.coupon_code}
             </span>
           </div>
-          <div className="text-sm font-bold text-[#27332B]">{reviewOffer.headline}</div>
           <div className="flex items-center justify-between gap-2">
-            <span className="text-[11px] text-[#27332B]/75">
-              {reviewOffer.discount_type === "percent"
-                ? `${reviewOffer.discount_value}% OFF`
-                : `${formatINR(reviewOffer.discount_value)} OFF`}{" "}
-              • Min order {formatINR(reviewOffer.min_order_amount)}
+            <span className="text-xs font-bold text-[#17211D] truncate">
+              {reviewOffer.headline}
             </span>
             <button
+              type="button"
               onClick={() => tryApply(reviewOffer.coupon_code)}
-              className={`px-3.5 py-1.5 rounded-xl text-xs font-bold ${
-                appliedCoupon === reviewOffer.coupon_code.toUpperCase()
-                  ? "bg-[#193A29] text-white"
-                  : "bg-[#214A35] text-white"
-              }`}
+              className="px-3 py-1.5 rounded-xl bg-[#176B50] text-white text-xs font-bold shrink-0"
             >
-              {appliedCoupon === reviewOffer.coupon_code.toUpperCase() ? "Applied" : "Apply Offer"}
+              {appliedCoupon === reviewOffer.coupon_code.toUpperCase() ? "Applied" : "Apply"}
             </button>
           </div>
         </div>
       )}
 
-      <div className="space-y-2.5">
-        {coupons
-          .filter((c) => c.is_active)
-          .map((c) => (
+      <div className="flex-1 min-h-0 flex gap-2.5 overflow-x-auto snap-x snap-mandatory [&::-webkit-scrollbar]:hidden">
+        {activeCoupons.length === 0 ? (
+          <div className="w-full rounded-2xl bg-white border border-[#E4E8E5] p-6 flex items-center justify-center text-xs text-[#748078]">
+            No active coupons right now.
+          </div>
+        ) : (
+          activeCoupons.map((c) => (
             <div
               key={c.id}
-              className="rounded-2xl bg-white border border-[#EAE7DE] p-4 flex items-center justify-between"
+              className="w-[76%] shrink-0 snap-start rounded-2xl bg-white border border-[#E4E8E5] p-4 flex flex-col justify-between"
             >
               <div>
-                <div className="text-sm font-bold text-[#214A35]">{c.code}</div>
-                <div className="text-xs text-[#27332B]/70 mt-0.5">
+                <div className="text-sm font-bold text-[#176B50]">{c.code}</div>
+                <div className="text-xs text-[#748078] mt-1">
                   {c.discount_type === "percent"
                     ? `${c.discount_value}% OFF`
                     : `${formatINR(c.discount_value)} OFF`}{" "}
@@ -722,13 +665,15 @@ export function CouponsScreen({
                 </div>
               </div>
               <button
+                type="button"
                 onClick={() => tryApply(c.code)}
-                className="px-3.5 py-1.5 rounded-xl bg-[#E8EFE5] text-[#214A35] text-xs font-bold"
+                className="w-full min-h-[40px] rounded-xl bg-[#E6F1EC] text-[#176B50] text-xs font-bold"
               >
-                {appliedCoupon === c.code ? "Applied ✓" : "Apply"}
+                {appliedCoupon === c.code ? "Applied ✓" : "Apply Coupon"}
               </button>
             </div>
-          ))}
+          ))
+        )}
       </div>
     </div>
   );
@@ -809,7 +754,10 @@ export function PaymentScreen({
   }, [qrToken, orgId, tenantCode]);
 
   const syncOptionalGuest = () => {
-    if (onSaveCustomer && (guestName.trim() !== customer.name || guestPhone.trim() !== customer.phone)) {
+    if (
+      onSaveCustomer &&
+      (guestName.trim() !== customer.name || guestPhone.trim() !== customer.phone)
+    ) {
       onSaveCustomer({ ...customer, name: guestName.trim(), phone: guestPhone.trim() });
     }
   };
@@ -843,7 +791,7 @@ export function PaymentScreen({
         });
         const data = await res.json();
         if (!res.ok || !data?.ok || !data.transaction) {
-          setUpiError(data?.error || "Could not start YouPI-PG UPI session.");
+          setUpiError(data?.error || "Could not start UPI session.");
           setStatus("failed");
           onLogEvent?.("payment_failed");
           return;
@@ -891,157 +839,105 @@ export function PaymentScreen({
     }
     setYoupiTx(null);
     setStatus("failed");
-    setUpiError("UPI payment did not complete. Retry UPI or switch cleanly to Pay at Counter.");
+    setUpiError("UPI payment did not complete. Retry or switch to Pay at Counter.");
   };
 
   return (
-    <div className="p-4 space-y-4">
-      <h2 className="text-xl font-bold">Checkout &amp; Verification</h2>
+    <div className="h-full min-h-0 overflow-hidden flex flex-col justify-between p-3.5 gap-2">
+      <div className="shrink-0 flex items-center justify-between">
+        <h2 className="text-base font-bold text-[#17211D]">Checkout</h2>
+        <span className="text-[11px] font-bold text-[#176B50]">
+          {orderType === "dine_in" ? `Table ${tableNumber}` : "Takeaway"}
+        </span>
+      </div>
 
-      {/* Table Verification + Full GST Breakdown */}
-      <div className="rounded-2xl bg-white border border-[#EAE7DE] p-4 space-y-2 text-xs">
-        <div className="flex items-center justify-between pb-2 border-b border-[#EAE7DE]">
-          <span className="font-bold text-[#214A35] flex items-center gap-1.5">
-            <Lock className="w-3.5 h-3.5" />{" "}
-            {orderType === "dine_in" ? `Table ${tableNumber} Verified` : "Takeaway Pickup"}
-          </span>
-          <span className="text-[11px] font-semibold opacity-70">Guest Checkout</span>
-        </div>
-        <div className="flex justify-between opacity-75">
-          <span>Items Subtotal</span>
+      <div className="shrink-0 rounded-2xl bg-white border border-[#E4E8E5] p-3 space-y-1 text-xs">
+        <div className="flex justify-between text-[#748078]">
+          <span>Subtotal</span>
           <span>{formatINR(subtotal)}</span>
         </div>
         {discount > 0 && (
           <div className="flex justify-between text-emerald-700 font-semibold">
-            <span>Promo Discount</span>
+            <span>Discount</span>
             <span>-{formatINR(discount)}</span>
           </div>
         )}
-        <div className="flex justify-between opacity-75">
-          <span>CGST + SGST</span>
+        <div className="flex justify-between text-[#748078]">
+          <span>GST</span>
           <span>{formatINR(cgst + sgst)}</span>
         </div>
-        <div className="flex justify-between text-base font-bold pt-2 border-t border-[#EAE7DE]">
+        <div className="flex justify-between text-sm font-bold pt-1.5 border-t border-[#E4E8E5]">
           <span>Payable</span>
-          <span className="text-[#214A35]">{formatINR(total)}</span>
+          <span className="text-[#176B50]">{formatINR(total)}</span>
         </div>
       </div>
 
-      {/* Optional Guest Details (Never blocks checkout) */}
-      <div className="rounded-2xl bg-white border border-[#EAE7DE] p-4 space-y-2.5">
-        <div className="text-[10px] font-bold uppercase tracking-wider opacity-65">
-          Guest Details (Optional)
-        </div>
-        <div className="grid grid-cols-2 gap-2">
-          <input
-            value={guestName}
-            onChange={(e) => setGuestName(e.target.value)}
-            placeholder="Name (Optional)"
-            className="rounded-xl bg-[#F8F6F0] border border-[#EAE7DE] px-3 py-2 text-xs"
-          />
-          <input
-            type="tel"
-            value={guestPhone}
-            onChange={(e) => setGuestPhone(e.target.value)}
-            placeholder="Phone (Optional)"
-            className="rounded-xl bg-[#F8F6F0] border border-[#EAE7DE] px-3 py-2 text-xs"
-          />
-        </div>
+      <div className="shrink-0 grid grid-cols-2 gap-2">
+        <input
+          value={guestName}
+          onChange={(e) => setGuestName(e.target.value)}
+          placeholder="Name (optional)"
+          className="rounded-xl bg-white border border-[#E4E8E5] px-3 py-2 text-xs"
+        />
+        <input
+          type="tel"
+          value={guestPhone}
+          onChange={(e) => setGuestPhone(e.target.value)}
+          placeholder="Phone (optional)"
+          className="rounded-xl bg-white border border-[#E4E8E5] px-3 py-2 text-xs"
+        />
       </div>
 
       {upiError && (
-        <div className="p-3 rounded-xl bg-red-50 border border-red-200 text-xs text-red-700 space-y-2 font-semibold">
-          <div>{upiError}</div>
+        <div className="shrink-0 p-2.5 rounded-xl bg-red-50 border border-red-200 text-[11px] text-red-700 font-semibold flex items-center justify-between gap-2">
+          <span className="truncate">{upiError}</span>
           {status === "failed" && enableCounter && (
-            <div className="flex gap-2">
-              <button
-                type="button"
-                onClick={() => {
-                  setStatus("idle");
-                  setUpiError("");
-                  setMethod("cash");
-                  onPlaceOrder("cash");
-                }}
-                className="px-3 py-1.5 rounded-lg bg-[#214A35] text-white text-[11px] font-bold"
-              >
-                Switch to Pay at Counter &amp; Place Order
-              </button>
-              <button
-                type="button"
-                onClick={() => {
-                  setStatus("idle");
-                  setUpiError("");
-                }}
-                className="px-3 py-1.5 rounded-lg bg-white border border-red-200 text-red-700 text-[11px] font-bold inline-flex items-center gap-1"
-              >
-                <RefreshCw className="w-3 h-3" /> Retry
-              </button>
-            </div>
+            <button
+              type="button"
+              onClick={() => {
+                setStatus("idle");
+                setUpiError("");
+                onPlaceOrder("cash");
+              }}
+              className="px-2.5 py-1 rounded-lg bg-[#176B50] text-white shrink-0"
+            >
+              Pay at Counter
+            </button>
           )}
         </div>
       )}
 
       {status === "awaiting_upi" && youpiTx ? (
-        <div className="rounded-2xl bg-white border border-[#214A35]/30 p-5 space-y-4 text-center shadow-sm">
-          <div className="text-xs font-bold uppercase tracking-wider text-[#214A35]">
-            YouPI-PG Direct UPI Checkout
+        <div className="flex-1 min-h-0 rounded-2xl bg-white border border-[#E4E8E5] p-3 flex flex-col items-center justify-between text-center">
+          <div className="inline-block p-2 rounded-xl border border-[#E4E8E5]">
+            <QRCodeSVG value={youpiTx.upi_uri} size={116} />
           </div>
-          <div className="inline-block p-3 rounded-2xl bg-white border border-[#EAE7DE]">
-            <QRCodeSVG value={youpiTx.upi_uri} size={172} />
-          </div>
-          <div className="text-xs text-[#27332B]/80">
-            Paying <strong>{formatINR(total)}</strong> to{" "}
-            <strong>{youpiTx.merchant_name}</strong> ({youpiTx.upi_vpa})
-          </div>
-
-          <a
-            href={youpiTx.upi_uri}
-            className="block w-full py-3 rounded-xl bg-[#214A35] text-white text-xs font-bold text-center"
-          >
-            Open UPI App (GPay / PhonePe / Paytm)
-          </a>
-
-          {youpiTx.youpi_checkout_url && (
-            <a
-              href={youpiTx.youpi_checkout_url}
-              target="_blank"
-              rel="noopener noreferrer"
-              className="block w-full py-2.5 rounded-xl bg-[#E8EFE5] text-[#214A35] text-xs font-bold text-center"
-            >
-              Open YouPI-PG Checkout Portal
-            </a>
-          )}
-
-          <div className="text-left space-y-1.5 pt-2 border-t border-[#EAE7DE]">
-            <label className="block text-[10px] font-bold uppercase text-[#27332B]/65">
-              Enter 12-Digit UPI Reference / UTR *
-            </label>
+          <div className="w-full space-y-1.5">
             <input
               value={utr}
               onChange={(e) => setUtr(e.target.value)}
-              placeholder="UTR Reference"
-              className="w-full rounded-xl bg-[#F8F6F0] border border-[#EAE7DE] px-3.5 py-2.5 text-base text-[#27332B] font-mono"
+              placeholder="Enter 12-digit UTR reference"
+              className="w-full rounded-xl bg-[#F6F7F5] border border-[#E4E8E5] px-3 py-2 text-xs font-mono"
             />
+            <button
+              type="button"
+              onClick={handleConfirmUpiPaid}
+              className="w-full min-h-[42px] rounded-xl bg-[#176B50] text-white text-xs font-bold"
+            >
+              Confirm Paid &amp; Send to Kitchen
+            </button>
+            <button
+              type="button"
+              onClick={handleMarkUpiFailed}
+              className="w-full text-[11px] font-semibold text-red-600 underline"
+            >
+              Switch to Pay at Counter
+            </button>
           </div>
-
-          <button
-            onClick={handleConfirmUpiPaid}
-            className="w-full py-3.5 rounded-2xl bg-[#176B50] text-white text-sm font-bold shadow-lg"
-          >
-            Confirm Paid &amp; Send Order to Kitchen
-          </button>
-
-          <button
-            type="button"
-            onClick={handleMarkUpiFailed}
-            className="w-full py-2 rounded-xl text-[11px] font-semibold text-red-600 underline"
-          >
-            Payment failed or cancelled? Switch to Pay at Counter
-          </button>
         </div>
       ) : (
-        <>
-          <div className="space-y-2.5">
+        <div className="flex-1 min-h-0 flex flex-col justify-between gap-2">
+          <div className="space-y-1.5">
             {[
               ...(enableCounter
                 ? [
@@ -1058,7 +954,7 @@ export function PaymentScreen({
                       key: "upi" as const,
                       label: upiConfig
                         ? `Pay Now with UPI (${upiConfig.upi_vpa})`
-                        : "Pay Now with UPI (YouPI-PG)",
+                        : "Pay Now with UPI",
                       icon: Smartphone,
                     },
                   ]
@@ -1067,7 +963,7 @@ export function PaymentScreen({
                 ? [
                     {
                       key: "card" as const,
-                      label: "Card at Counter (Pay Later)",
+                      label: "Card at Counter",
                       icon: CreditCard,
                     },
                   ]
@@ -1077,14 +973,15 @@ export function PaymentScreen({
               return (
                 <button
                   key={opt.key}
+                  type="button"
                   onClick={() => setMethod(opt.key)}
-                  className={`w-full p-4 rounded-2xl border flex items-center justify-between text-xs font-bold ${
+                  className={`w-full px-3.5 py-2.5 rounded-xl border flex items-center justify-between text-xs font-bold ${
                     method === opt.key
-                      ? "bg-[#E8EFE5] border-[#214A35] text-[#214A35]"
-                      : "bg-white border-[#EAE7DE] text-[#27332B]"
+                      ? "bg-[#E6F1EC] border-[#176B50] text-[#176B50]"
+                      : "bg-white border-[#E4E8E5] text-[#17211D]"
                   }`}
                 >
-                  <span className="flex items-center gap-2.5">
+                  <span className="flex items-center gap-2">
                     <Icon className="w-4 h-4" />
                     {opt.label}
                   </span>
@@ -1094,14 +991,15 @@ export function PaymentScreen({
             })}
           </div>
 
-          <div className="flex items-center gap-2 text-[11px] text-[#27332B]/60 justify-center">
-            <ShieldCheck className="w-4 h-4 text-[#214A35]" /> Secured Checkout · Table {tableNumber}
+          <div className="flex items-center gap-1.5 text-[11px] text-[#748078] justify-center">
+            <ShieldCheck className="w-3.5 h-3.5 text-[#176B50]" /> Secured Checkout · Table {tableNumber}
           </div>
 
           <button
+            type="button"
             disabled={status === "processing"}
             onClick={handlePay}
-            className="w-full py-4 rounded-2xl bg-[#214A35] text-white text-sm font-bold shadow-lg disabled:opacity-60"
+            className="w-full min-h-[46px] rounded-2xl bg-[#176B50] text-white text-xs font-bold shadow-lg disabled:opacity-60"
           >
             {status === "processing"
               ? "Sending Order..."
@@ -1109,7 +1007,7 @@ export function PaymentScreen({
               ? `Pay ${formatINR(total)} via UPI`
               : `Confirm Order (${formatINR(total)})`}
           </button>
-        </>
+        </div>
       )}
     </div>
   );
@@ -1133,8 +1031,8 @@ export function ConfirmationScreen({
   onBackHome: () => void;
 }) {
   const steps = [
-    { key: "placed", label: "Order Sent to Kitchen (KOT)", icon: Clock },
-    { key: "preparing", label: "Chef Preparing Your Order", icon: ChefHat },
+    { key: "placed", label: "Sent to Kitchen (KOT)", icon: Clock },
+    { key: "preparing", label: "Chef Preparing", icon: ChefHat },
     { key: "ready", label: "Ready — Waiter Notified", icon: BellRing },
     { key: "completed", label: "Served & Completed", icon: CheckCircle2 },
   ];
@@ -1149,56 +1047,52 @@ export function ConfirmationScreen({
       : 0;
 
   return (
-    <div className="p-5 text-center space-y-5 mt-4">
-      <div className="w-16 h-16 rounded-full bg-[#E8EFE5] text-[#214A35] flex items-center justify-center mx-auto">
-        <CheckCircle2 className="w-9 h-9" />
-      </div>
-      <div>
-        <h2
-          className="text-2xl font-bold text-[#27332B]"
-          style={{ fontFamily: "var(--font-inter), Inter, system-ui, sans-serif" }}
-        >
-          Order is Done!
-        </h2>
-        <p className="text-xs text-[#27332B]/70 mt-1">
-          Sent directly to {restaurantName}&apos;s kitchen display (KOT). Our waiter will be notified as soon as it&apos;s ready.
+    <div className="h-full min-h-0 overflow-hidden flex flex-col justify-between p-3.5 gap-2.5">
+      {/* Top Done Header */}
+      <div className="shrink-0 text-center space-y-1">
+        <div className="w-11 h-11 rounded-full bg-[#E6F1EC] text-[#176B50] flex items-center justify-center mx-auto">
+          <CheckCircle2 className="w-6 h-6" />
+        </div>
+        <h2 className="text-xl font-bold text-[#17211D]">Order is Done!</h2>
+        <p className="text-[11px] text-[#748078]">
+          Sent to {restaurantName}&apos;s kitchen (KOT). Live status updates below.
         </p>
       </div>
 
       {/* Live Order Status Tracker */}
-      <div className="rounded-2xl bg-white border border-[#EAE7DE] p-4 space-y-3 text-left">
+      <div className="rounded-2xl bg-white border border-[#E4E8E5] p-3.5 space-y-2.5">
         <div className="flex items-center justify-between">
-          <span className="text-[11px] font-bold uppercase tracking-wider text-[#214A35]">
-            Live Order Status
+          <span className="text-[10px] font-bold uppercase tracking-wider text-[#176B50]">
+            Live Order Tracking
           </span>
-          <span className="px-2.5 py-0.5 rounded-full bg-[#E8EFE5] text-[#214A35] text-[10px] font-bold uppercase">
+          <span className="px-2 py-0.5 rounded-full bg-[#E6F1EC] text-[#176B50] text-[10px] font-bold uppercase">
             {order.status === "new" ? "Sent to KOT" : order.status}
           </span>
         </div>
 
-        <div className="space-y-2.5">
+        <div className="space-y-2">
           {steps.map((st, idx) => {
             const Icon = st.icon;
             const done = idx <= activeIdx;
             const current = idx === activeIdx;
             return (
-              <div key={st.key} className="flex items-center gap-3">
+              <div key={st.key} className="flex items-center gap-2.5">
                 <div
-                  className={`w-7 h-7 rounded-full flex items-center justify-center shrink-0 ${
+                  className={`w-6 h-6 rounded-full flex items-center justify-center shrink-0 ${
                     done
-                      ? "bg-[#214A35] text-white"
-                      : "bg-[#F8F6F0] border border-[#EAE7DE] text-[#27332B]/35"
+                      ? "bg-[#176B50] text-white"
+                      : "bg-[#F6F7F5] border border-[#E4E8E5] text-[#748078]"
                   }`}
                 >
-                  <Icon className="w-3.5 h-3.5" />
+                  <Icon className="w-3 h-3" />
                 </div>
                 <div
                   className={`text-xs ${
                     current
-                      ? "font-bold text-[#214A35]"
+                      ? "font-bold text-[#176B50]"
                       : done
-                      ? "font-semibold text-[#27332B]"
-                      : "text-[#27332B]/45"
+                      ? "font-semibold text-[#17211D]"
+                      : "text-[#748078]"
                   }`}
                 >
                   {st.label}
@@ -1209,74 +1103,71 @@ export function ConfirmationScreen({
         </div>
       </div>
 
-      <div className="rounded-2xl bg-white border border-[#EAE7DE] p-4 space-y-2 text-xs text-left">
+      {/* Order & Bill Summary */}
+      <div className="rounded-2xl bg-white border border-[#E4E8E5] p-3 space-y-1 text-xs">
         <div className="flex justify-between">
-          <span className="text-[#27332B]/60">Order Number</span>
-          <strong className="text-[#214A35]">
-            {order.order_number}
-            {order.submission_number && order.submission_number > 1 ? ` (Round #${order.submission_number})` : ""}
-          </strong>
+          <span className="text-[#748078]">Order Number</span>
+          <strong className="text-[#176B50]">{order.order_number}</strong>
         </div>
-        {bill && (
-          <div className="flex justify-between">
-            <span className="text-[#27332B]/60">Active Table Bill</span>
-            <strong className="text-[#214A35]">
-              {bill.bill_number} ({bill.submission_count} round{bill.submission_count === 1 ? "" : "s"})
-            </strong>
-          </div>
-        )}
         <div className="flex justify-between">
-          <span className="text-[#27332B]/60">Type</span>
+          <span className="text-[#748078]">Type</span>
           <strong>
             {order.order_type === "dine_in"
               ? `Dine-In • Table ${order.table_number}`
               : "Takeaway"}
           </strong>
         </div>
-        <div className="flex justify-between">
-          <span className="text-[#27332B]/60">This Order</span>
-          <strong>{formatINR(order.total_amount)}</strong>
+        <div className="flex justify-between pt-1.5 border-t border-[#E4E8E5]">
+          <span className="text-[#748078]">
+            {bill ? `Running Table Total (${bill.bill_number})` : "Total Bill"}
+          </span>
+          <strong className="text-[#176B50]">
+            {formatINR(bill ? bill.total_amount : order.total_amount)}
+          </strong>
         </div>
-        {bill && (
-          <div className="flex justify-between pt-2 border-t border-[#EAE7DE]">
-            <span className="text-[#27332B]/60">Running Table Total</span>
-            <strong className="text-[#214A35]">{formatINR(bill.total_amount)}</strong>
-          </div>
-        )}
-        {!bill && (
-          <div className="flex justify-between pt-2 border-t border-[#EAE7DE]">
-            <span className="text-[#27332B]/60">Total Bill</span>
-            <strong className="text-[#214A35]">{formatINR(order.total_amount)}</strong>
-          </div>
-        )}
       </div>
 
-      <div className="space-y-2.5">
+      {/* Actions */}
+      <div className="shrink-0 grid grid-cols-2 gap-2">
         <button
+          type="button"
           onClick={onTrack}
-          className="w-full py-3.5 rounded-2xl bg-[#214A35] text-white text-xs font-bold"
+          className="min-h-[42px] rounded-xl bg-[#176B50] text-white text-xs font-bold"
         >
-          Track Live Order Status
+          Live Tracker
         </button>
-        {onViewBill && bill && (
+        {onDownloadBill ? (
           <button
-            onClick={onViewBill}
-            className="w-full py-3 rounded-2xl bg-white border border-[#214A35]/30 text-[#214A35] text-xs font-bold"
-          >
-            View Consolidated Table Bill ({formatINR(bill.total_amount)})
-          </button>
-        )}
-        {onDownloadBill && (
-          <button
+            type="button"
             onClick={onDownloadBill}
-            className="w-full py-3 rounded-2xl bg-[#E8EFE5] text-[#214A35] text-xs font-bold inline-flex items-center justify-center gap-1.5"
+            className="min-h-[42px] rounded-xl bg-[#E6F1EC] text-[#176B50] text-xs font-bold inline-flex items-center justify-center gap-1"
           >
             <Download className="w-3.5 h-3.5" /> Download Bill
           </button>
+        ) : (
+          <button
+            type="button"
+            onClick={onBackHome}
+            className="min-h-[42px] rounded-xl bg-[#E6F1EC] text-[#176B50] text-xs font-bold"
+          >
+            Order More
+          </button>
+        )}
+        {onViewBill && bill && (
+          <button
+            type="button"
+            onClick={onViewBill}
+            className="min-h-[40px] rounded-xl bg-white border border-[#E4E8E5] text-[#176B50] text-xs font-bold"
+          >
+            Table Bill ({formatINR(bill.total_amount)})
+          </button>
         )}
         <button
+          type="button"
           onClick={onBackHome}
-          className="w-full py-3 rounded-2xl bg-white border border-[#EAE7DE] text-xs font-bold"
+          className={`min-h-[40px] rounded-xl bg-white border border-[#E4E8E5] text-[#17211D] text-xs font-bold ${
+            onViewBill && bill ? "" : "col-span-2"
+          }`}
         >
           Order More Items
         </button>

@@ -1327,6 +1327,7 @@ export default function QrOrderingPage() {
           animate={{ opacity: 1, y: 0 }}
           exit={{ opacity: 0, y: -6 }}
           transition={{ duration: 0.16 }}
+          className="flex-1 min-h-0 overflow-hidden flex flex-col"
         >
           {screen === "register" && (
             <QrRegisterScreen
