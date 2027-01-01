@@ -623,7 +623,7 @@ export default function PosTerminalPage() {
             <div className="flex items-center justify-between px-3 py-2 rounded-lg bg-[#edf6ef] border border-[#dce9df] text-[11px] text-[#2c7957]">
               <span className="flex items-center gap-1 font-semibold">
                 <CheckCircle2 className="w-3.5 h-3.5" />
-                {lastOrder.order_number} created
+                <span className="font-bold font-mono text-[#176B50]">{lastOrder.order_number}</span> created
               </span>
               <button
                 onClick={() => window.print()}

@@ -199,7 +199,7 @@ export default function KdsPage() {
                       )}
                     </div>
                     <div className="text-[11px] text-[#8a948c]">
-                      {kot.kot_number} • {kot.order_number}
+                      {kot.kot_number} • <span className="font-bold font-mono text-[#176B50]">{kot.order_number}</span>
                       {(kot.print_count || 0) > 0 ? ` • Printed ${kot.print_count}x` : ""}
                     </div>
                   </div>

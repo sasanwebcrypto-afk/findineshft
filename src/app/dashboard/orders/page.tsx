@@ -434,7 +434,7 @@ export default function OrdersPage() {
                 {/* Header */}
                 <div className="flex flex-wrap items-center justify-between gap-2">
                   <div className="flex flex-wrap items-center gap-2">
-                    <span className="text-sm font-bold text-[#24342a]">{order.order_number}</span>
+                    <span className="text-sm font-bold font-mono text-[#176B50]">{order.order_number}</span>
                     {order.bill_number && (
                       <span className="px-2 py-0.5 rounded-md bg-[#f5f6f2] border border-[#e9ede7] text-[10px] font-bold text-[#246c4f]">
                         {order.bill_number}

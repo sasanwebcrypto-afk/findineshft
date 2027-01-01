@@ -75,7 +75,7 @@ export function TrackingScreen({
         <div>
           <h2 className="text-base font-bold text-[#111827]">Live Order Tracking</h2>
           <p className="text-[11px] font-mono text-[#6B7280]">
-            {order.order_number} ({restaurantName})
+            <span className="font-bold text-[#176B50]">{order.order_number}</span> ({restaurantName})
           </p>
         </div>
         <button
@@ -184,7 +184,7 @@ export function OrderHistoryScreen({
               >
                 <div className="flex items-start justify-between gap-2">
                   <div>
-                    <div className="text-sm font-bold font-mono text-[#111827]">
+                    <div className="text-sm font-bold font-mono text-[#176B50]">
                       {o.order_number}
                     </div>
                     <div className="text-[11px] text-[#6B7280]">

@@ -203,7 +203,7 @@ export default function DashboardOverviewPage() {
                     return (
                       <tr key={order.id}>
                         <td>
-                          <b className="order-id font-mono tabular-nums">{order.order_number}</b>
+                          <b className="order-id font-mono tabular-nums text-[#176B50]">{order.order_number}</b>
                           <small>
                             <TimeAgo iso={order.created_at} />
                           </small>

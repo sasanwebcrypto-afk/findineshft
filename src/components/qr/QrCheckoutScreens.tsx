@@ -1095,7 +1095,7 @@ export function ConfirmationScreen({
       <div className="rounded-xl bg-white border border-[#E5E7EB] p-3 space-y-1 text-xs">
         <div className="flex justify-between">
           <span className="text-[#6B7280]">Order Number</span>
-          <strong className="font-mono text-[#111827]">{order.order_number}</strong>
+          <strong className="font-mono text-[#176B50]">{order.order_number}</strong>
         </div>
         <div className="flex justify-between">
           <span className="text-[#6B7280]">Type</span>

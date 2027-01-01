@@ -595,7 +595,7 @@ export default function BillingPage() {
             ) : (
               ledger.slice(0, 100).map((entry) => (
                 <tr key={entry.id}>
-                  <td className="font-bold text-[#24342a]">{entry.order_number}</td>
+                  <td className="font-bold font-mono text-[#176B50]">{entry.order_number}</td>
                   <td className="font-mono text-[11px] text-[#8a948c]">
                     {entry.idempotency_key}
                   </td>
