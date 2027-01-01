@@ -94,24 +94,36 @@ export function TrackingScreen({
         )}
         {TIMELINE_STEPS.map((step, i) => {
           const done = !isCancelledOrRefunded && i <= stepIndex;
+          const isCurrent = !isCancelledOrRefunded && i === stepIndex;
           return (
-            <div key={step.key} className="flex items-center gap-2.5">
-              <div
-                className={`w-6 h-6 rounded-lg flex items-center justify-center shrink-0 ${
-                  done
-                    ? "bg-[#214A35] text-white"
-                    : "bg-[#E8EFE5] border border-[#EAE7DE] text-[#27332B]/65"
-                }`}
-              >
-                {done ? <CheckCircle2 className="w-3.5 h-3.5" /> : <Clock className="w-3 h-3" />}
+            <div key={step.key} className="flex items-center justify-between gap-2.5">
+              <div className="flex items-center gap-2.5">
+                <div
+                  className={`w-6 h-6 rounded-lg flex items-center justify-center shrink-0 ${
+                    done
+                      ? "bg-[#214A35] text-white"
+                      : "bg-[#E8EFE5] border border-[#EAE7DE] text-[#27332B]/65"
+                  }`}
+                >
+                  {done ? <CheckCircle2 className="w-3.5 h-3.5" /> : <Clock className="w-3 h-3" />}
+                </div>
+                <div
+                  className={`text-xs font-semibold ${
+                    isCurrent
+                      ? "text-[#176B50] font-bold"
+                      : done
+                      ? "text-[#27332B]"
+                      : "text-[#27332B]/65"
+                  }`}
+                >
+                  {step.label}
+                </div>
               </div>
-              <div
-                className={`text-xs font-semibold ${
-                  done ? "text-[#27332B]" : "text-[#27332B]/65"
-                }`}
-              >
-                {step.label}
-              </div>
+              {isCurrent && (
+                <span className="px-2 py-0.5 rounded bg-[#E8EFE5] text-[#176B50] text-[10px] font-bold uppercase">
+                  Active
+                </span>
+              )}
             </div>
           );
         })}

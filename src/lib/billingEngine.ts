@@ -93,7 +93,7 @@ export function nextKotToOrderStatus(
   }
   if (
     kotStatus === "preparing" &&
-    currentOrderStatus === "new" &&
+    (currentOrderStatus === "new" || currentOrderStatus === "accepted") &&
     canTransitionOrderStatus(currentOrderStatus, "preparing")
   ) {
     return "preparing";

@@ -269,7 +269,7 @@ export async function POST(req: NextRequest) {
       safeOrder = {
         ...rawOrder,
         source: "qr",
-        status: "new",
+        status: "accepted",
         payment_status: clientPayStatus,
         payment_method: clientPayStatus === "paid" ? "upi" : "cash",
         payment_transaction_id: paymentTxId,

@@ -1062,7 +1062,7 @@ export default function QrOrderingPage() {
               ? `Table ${table.table_number} • ${customer.name.trim()}`
               : `Table ${table.table_number}`
             : customer.name.trim() || "Takeaway Guest",
-        status: "new",
+        status: "accepted",
         subtotal: totals.subtotal,
         discount_amount: totals.discount_amount,
         coupon_code: appliedCoupon,
