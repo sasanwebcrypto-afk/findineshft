@@ -367,8 +367,8 @@ export function HomeMenuScreen({
       });
   }, [menuItems, selectedCat, dietFilter, bestsellerIds, recipes, ingredients]);
 
-  const cardsPerSlide = filteredItems.length > 12 ? 6 : 4;
-  const gridColsClass = cardsPerSlide === 6 ? "grid-cols-3" : "grid-cols-2";
+  const cardsPerSlide = 9;
+  const gridColsClass = "grid-cols-3";
 
   const slides = useMemo(() => {
     const out: MenuItem[][] = [];
@@ -377,8 +377,6 @@ export function HomeMenuScreen({
     }
     return out;
   }, [filteredItems, cardsPerSlide]);
-
-  const recentSessionCount = (sessionOrders || []).length;
 
   const scrollToSlide = (idx: number) => {
     const el = carouselRef.current;
@@ -518,8 +516,8 @@ export function HomeMenuScreen({
               <div
                 key={`slide-${slideIdx}`}
                 className={`${
-                  slides.length > 1 ? "w-[91%]" : "w-full"
-                } h-full min-h-0 shrink-0 snap-start grid ${gridColsClass} grid-rows-2 gap-2`}
+                  slides.length > 1 ? "w-[92%]" : "w-full"
+                } h-full min-h-0 shrink-0 snap-start grid ${gridColsClass} grid-rows-3 gap-1.5`}
               >
                 {slideItems.map((item) => {
                   const stockInfo = checkItemStockAvailability({ item, recipes, ingredients });
@@ -534,13 +532,13 @@ export function HomeMenuScreen({
                     <div
                       key={item.id}
                       onClick={() => onSelectProduct(item)}
-                      className={`min-h-0 rounded-xl bg-white border overflow-hidden flex flex-col cursor-pointer transition-colors duration-150 ${
+                      className={`min-h-0 rounded-lg bg-white border overflow-hidden flex flex-col cursor-pointer transition-colors duration-150 ${
                         itemAvailable
                           ? "border-[#E5E7EB] hover:border-[#9CA3AF]"
                           : "border-[#E5E7EB] opacity-55"
                       }`}
                     >
-                      {/* Food Image */}
+                      {/* Compact Food Image */}
                       <div className="relative flex-1 min-h-0 bg-[#F3F4F6] overflow-hidden">
                         {item.image_url ? (
                           <img
@@ -550,37 +548,32 @@ export function HomeMenuScreen({
                             className="w-full h-full object-cover"
                           />
                         ) : (
-                          <div className="w-full h-full flex items-center justify-center text-[11px] font-medium text-[#6B7280]">
+                          <div className="w-full h-full flex items-center justify-center text-[10px] font-medium text-[#6B7280]">
                             {org.name}
                           </div>
                         )}
-                        <div className="absolute top-1.5 left-1.5 flex items-center gap-1">
+                        <div className="absolute top-1 left-1 flex items-center gap-1">
                           <DietTag type={item.veg_type} />
                         </div>
                         {!itemAvailable && (
-                          <span className="absolute bottom-1.5 left-1.5 px-2 py-0.5 rounded bg-[#111827] text-white text-[9px] font-semibold">
-                            {!inWindow ? "Closed" : "Unavailable"}
+                          <span className="absolute bottom-1 left-1 px-1.5 py-0.5 rounded bg-[#111827] text-white text-[8px] font-semibold">
+                            {!inWindow ? "Closed" : "Out"}
                           </span>
                         )}
                       </div>
 
-                      {/* Card Body */}
-                      <div className="shrink-0 p-2 flex flex-col gap-1 bg-white">
-                        <div className="text-xs font-semibold text-[#111827] truncate leading-tight">
+                      {/* Compact Card Body */}
+                      <div className="shrink-0 p-1.5 flex flex-col gap-1 bg-white">
+                        <div className="text-[11px] font-semibold text-[#111827] truncate leading-tight">
                           {item.name}
                         </div>
-                        {cardsPerSlide === 4 && item.description && (
-                          <div className="text-[10px] text-[#6B7280] truncate leading-tight">
-                            {item.description}
-                          </div>
-                        )}
-                        <div className="flex items-center justify-between gap-1 pt-0.5">
+                        <div className="flex items-center justify-between gap-1">
                           <div className="min-w-0">
-                            <span className="text-xs font-bold font-mono tabular-nums text-[#111827]">
+                            <span className="text-[11px] font-bold font-mono tabular-nums text-[#111827]">
                               {formatINR(item.price)}
                             </span>
                             {hasCustomizations && itemAvailable && (
-                              <span className="block text-[9px] text-[#6B7280] leading-none">
+                              <span className="block text-[8px] text-[#6B7280] leading-none">
                                 Options
                               </span>
                             )}
@@ -597,7 +590,7 @@ export function HomeMenuScreen({
                                 onQuickAdd(item);
                               }
                             }}
-                            className="min-h-[30px] px-2.5 py-1 rounded-lg bg-[#111827] hover:bg-[#1F2937] text-white text-[11px] font-semibold shrink-0 disabled:bg-[#D1D5DB] disabled:text-[#6B7280] transition-colors duration-150"
+                            className="min-h-[26px] px-2 py-0.5 rounded bg-[#111827] hover:bg-[#1F2937] text-white text-[10px] font-semibold shrink-0 disabled:bg-[#D1D5DB] disabled:text-[#6B7280] transition-colors duration-150"
                           >
                             {itemAvailable ? "Add" : "Out"}
                           </button>
