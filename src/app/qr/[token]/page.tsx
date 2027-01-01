@@ -1277,7 +1277,7 @@ export default function QrOrderingPage() {
                   onClick={() =>
                     setCart((prev) => prev.filter((c) => c.key !== u.key))
                   }
-                  className="px-2.5 py-1 rounded-lg bg-[#DC4C4C] text-white font-semibold shrink-0"
+                  className="px-2.5 py-1 rounded-lg bg-[#111827] text-white font-semibold shrink-0"
                 >
                   Remove
                 </button>
@@ -1302,7 +1302,7 @@ export default function QrOrderingPage() {
                         )
                       )
                     }
-                    className="px-2.5 py-1 rounded-lg bg-[#176B50] text-white font-semibold"
+                    className="px-2.5 py-1 rounded-lg bg-[#111827] text-white font-semibold"
                   >
                     Accept
                   </button>
