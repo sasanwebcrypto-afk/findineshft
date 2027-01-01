@@ -1093,7 +1093,7 @@ export default function QrOrderingPage() {
         updated_at: now,
       };
 
-      const res = await fetch("/api/orders/live", {
+      let res = await fetch("/api/orders/live", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
@@ -1108,15 +1108,24 @@ export default function QrOrderingPage() {
           order: ord,
         }),
       });
-      const json = await res.json().catch(() => null);
       if (res.status === 409) {
-        setRefreshTick((t) => t + 1);
-        alert(
-          json?.error ||
-            "Previous table bill was closed. Refreshed to start a fresh table bill — please tap Place Order again."
-        );
-        return;
+        // Automatically retry once without stale bill_id so a single click always succeeds
+        res = await fetch("/api/orders/live", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            qr_token: rawToken,
+            tenant_code:
+              tokenTenantCode ||
+              remoteMenu?.tenant_code ||
+              effectiveOrg.tenant_code ||
+              "",
+            expected_bill_id: null,
+            order: ord,
+          }),
+        });
       }
+      const json = await res.json().catch(() => null);
       if (!res.ok || !json?.ok) {
         alert(json?.error || "Could not send order to kitchen. Please try again.");
         return;
