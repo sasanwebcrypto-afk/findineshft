@@ -32,6 +32,7 @@ import {
   Search,
   Settings,
   Shield,
+  ShieldCheck,
   ShoppingBag,
   Star,
   Store,
@@ -65,6 +66,7 @@ export const ADMIN_NAV_ITEMS: AdminNavItem[] = [
 
   // Finance
   { label: "Revenue & Billing", href: "/admin/revenue", icon: ReceiptIndianRupee, group: "Finance", perm: "billing:read" },
+  { label: "Billing & Access Control", href: "/admin/billing-access", icon: ShieldCheck, group: "Finance", perm: "billing:read" },
   { label: "Payments & UPI", href: "/admin/payments", icon: CreditCard, group: "Finance", perm: "payments:read" },
   { label: "Customers", href: "/admin/customers", icon: Users, group: "Finance", perm: "customers:read" },
 

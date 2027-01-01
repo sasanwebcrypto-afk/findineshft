@@ -508,6 +508,9 @@ export default function AdminOverviewPage() {
             <span className="font-semibold text-[#17211D]">{data.health.payments.connected_merchants}</span>
           </div>
         </div>
+        <Link href="/admin/billing-access" className="text-xs font-medium text-[#176B50] hover:underline">
+          Billing &amp; Access Control →
+        </Link>
         <Link href="/admin/system-health" className="text-xs font-medium text-[#176B50] hover:underline">
           Open System Health →
         </Link>

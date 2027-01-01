@@ -8,6 +8,7 @@ import {
 import { computeQrFunnelReport } from "@/lib/qrGrowthEngine";
 import { SESSION_COOKIE_NAME, verifySessionToken } from "@/lib/sessionCookie";
 import { requireAdminAuth } from "@/lib/adminAuth";
+import { enforceOperationalAccessGuard } from "@/lib/saasBillingEngine";
 import type {
   MenuCategory,
   MenuItem,
@@ -50,6 +51,10 @@ export async function POST(req: NextRequest) {
       resolveCodeFromToken(body?.qr_token);
     if (!tenantCode || tenantCode === "FN-000000") {
       return NextResponse.json({ ok: true, inserted: 0 });
+    }
+    const qrGuard = await enforceOperationalAccessGuard(tenantCode);
+    if (!qrGuard.allowed) {
+      return NextResponse.json({ ok: true, inserted: 0, restricted: true });
     }
 
     const rawEvents = Array.isArray(body?.events)
@@ -146,6 +151,10 @@ export async function GET(req: NextRequest) {
       { ok: false, error: "Cross-workspace access denied." },
       { status: 403 }
     );
+  }
+  if (!adminOk) {
+    const guard = await enforceOperationalAccessGuard(tenantCode);
+    if (!guard.allowed) return guard.response;
   }
 
   const cached = await getTenantStateCached(tenantCode);

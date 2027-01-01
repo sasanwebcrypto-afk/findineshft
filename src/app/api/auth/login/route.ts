@@ -12,6 +12,7 @@ import {
   signSessionToken,
   verifySessionToken,
 } from "@/lib/sessionCookie";
+import { reconcileTenantBilling } from "@/lib/saasBillingEngine";
 
 const ALLOWED_STAFF_ROLES = new Set(["manager", "cashier", "kitchen", "waiter"]);
 
@@ -27,8 +28,21 @@ export async function GET(req: NextRequest) {
     email: sEmail,
     tenant_code: sCode,
   });
-  if (matchedTenant?.blocked && matchedTenant.email.toLowerCase() === sEmail) {
-    return NextResponse.json({ authenticated: false, blocked: true }, { status: 403 });
+  const billingSummary = sCode && sCode !== "FN-000000" ? await reconcileTenantBilling(sCode) : null;
+  if (
+    (matchedTenant?.blocked && matchedTenant.email.toLowerCase() === sEmail) ||
+    billingSummary?.decision.effective_status === "ADMIN_BLOCKED" ||
+    billingSummary?.decision.effective_status === "SUSPENDED"
+  ) {
+    return NextResponse.json(
+      {
+        authenticated: false,
+        blocked: true,
+        access_status: billingSummary?.decision.effective_status || "ADMIN_BLOCKED",
+        decision: billingSummary?.decision || null,
+      },
+      { status: 403 }
+    );
   }
 
   // Always preserve Owner role when logged in with the registered workspace email
@@ -52,7 +66,12 @@ export async function GET(req: NextRequest) {
     return res;
   }
 
-  return NextResponse.json({ authenticated: true, session });
+  return NextResponse.json({
+    authenticated: true,
+    session,
+    access_status: billingSummary?.decision.effective_status || "ACTIVE",
+    access_decision: billingSummary?.decision || null,
+  });
 }
 
 export async function POST(req: NextRequest) {
@@ -70,11 +89,21 @@ export async function POST(req: NextRequest) {
     }
 
     const matchedByEmail = await findAdminTenantDb({ email: cleanEmail });
-    if (matchedByEmail?.blocked && matchedByEmail.email.toLowerCase() === cleanEmail) {
+    const preBilling = matchedByEmail?.tenant_code
+      ? await reconcileTenantBilling(matchedByEmail.tenant_code)
+      : null;
+    if (
+      (matchedByEmail?.blocked && matchedByEmail.email.toLowerCase() === cleanEmail) ||
+      preBilling?.decision.effective_status === "ADMIN_BLOCKED" ||
+      preBilling?.decision.effective_status === "SUSPENDED"
+    ) {
       return NextResponse.json(
         {
           ok: false,
+          blocked: true,
+          access_status: preBilling?.decision.effective_status || "ADMIN_BLOCKED",
           error:
+            preBilling?.decision.reason ||
             "Your account has been blocked by Findine Admin. Contact support at 7359399121.",
         },
         { status: 403 }

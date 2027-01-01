@@ -874,3 +874,111 @@ CREATE TABLE IF NOT EXISTS qr_funnel_events (
 
 CREATE INDEX IF NOT EXISTS idx_qr_funnel_org_created
   ON qr_funnel_events (organization_id, created_at DESC);
+
+-- ============================================================================
+-- SECTION 13: 30-DAY USAGE BILLING & ADMIN ACCESS CONTROL SYSTEM
+-- ============================================================================
+CREATE TABLE IF NOT EXISTS restaurant_subscriptions (
+  id TEXT PRIMARY KEY,
+  restaurant_id TEXT NOT NULL,
+  tenant_code TEXT NOT NULL UNIQUE,
+  pricing_model TEXT NOT NULL DEFAULT 'per_order_30d',
+  price_per_order NUMERIC(10,2) NOT NULL DEFAULT 1.00,
+  billing_cycle_days INTEGER NOT NULL DEFAULT 30 CHECK (billing_cycle_days >= 1),
+  cycle_number INTEGER NOT NULL DEFAULT 1,
+  cycle_start_at TIMESTAMPTZ NOT NULL,
+  cycle_end_at TIMESTAMPTZ NOT NULL,
+  subscription_status TEXT NOT NULL DEFAULT 'ACTIVE'
+    CHECK (subscription_status IN ('ACTIVE', 'PAYMENT_DUE', 'SUSPENDED', 'CANCELLED')),
+  created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+  updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+
+CREATE TABLE IF NOT EXISTS billing_invoices (
+  id TEXT PRIMARY KEY,
+  restaurant_id TEXT NOT NULL,
+  tenant_code TEXT NOT NULL,
+  billing_cycle_id TEXT NOT NULL,
+  cycle_start_at TIMESTAMPTZ NOT NULL,
+  cycle_end_at TIMESTAMPTZ NOT NULL,
+  invoice_number TEXT NOT NULL UNIQUE,
+  total_billable_orders INTEGER NOT NULL DEFAULT 0 CHECK (total_billable_orders >= 0),
+  price_per_order NUMERIC(10,2) NOT NULL DEFAULT 1.00,
+  subtotal NUMERIC(12,2) NOT NULL DEFAULT 0,
+  taxes NUMERIC(12,2) NOT NULL DEFAULT 0,
+  total_amount NUMERIC(12,2) NOT NULL DEFAULT 0,
+  paid_amount NUMERIC(12,2) NOT NULL DEFAULT 0,
+  payment_status TEXT NOT NULL DEFAULT 'unpaid'
+    CHECK (payment_status IN ('unpaid', 'payment_pending', 'partially_paid', 'paid', 'failed', 'waived')),
+  issued_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+  due_at TIMESTAMPTZ NOT NULL,
+  paid_at TIMESTAMPTZ
+);
+
+CREATE UNIQUE INDEX IF NOT EXISTS uq_billing_invoices_cycle
+  ON billing_invoices (tenant_code, billing_cycle_id);
+
+CREATE TABLE IF NOT EXISTS restaurant_access_control (
+  id TEXT PRIMARY KEY,
+  restaurant_id TEXT NOT NULL,
+  tenant_code TEXT NOT NULL UNIQUE,
+  access_status TEXT NOT NULL DEFAULT 'ACTIVE'
+    CHECK (access_status IN ('ACTIVE', 'PAYMENT_DUE', 'ADMIN_BLOCKED', 'TEMPORARY_ACCESS', 'SUSPENDED')),
+  manual_block_active BOOLEAN NOT NULL DEFAULT FALSE,
+  suspended_active BOOLEAN NOT NULL DEFAULT FALSE,
+  scheduled_block_at TIMESTAMPTZ,
+  access_start_at TIMESTAMPTZ,
+  access_expires_at TIMESTAMPTZ,
+  access_reason TEXT,
+  admin_note TEXT,
+  updated_by TEXT,
+  updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+
+CREATE TABLE IF NOT EXISTS billing_order_charges (
+  id TEXT PRIMARY KEY,
+  restaurant_id TEXT NOT NULL,
+  tenant_code TEXT NOT NULL,
+  billing_cycle_id TEXT NOT NULL,
+  order_id TEXT NOT NULL,
+  order_number TEXT,
+  amount NUMERIC(10,2) NOT NULL DEFAULT 1.00,
+  idempotency_key TEXT NOT NULL UNIQUE,
+  charged_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+
+CREATE TABLE IF NOT EXISTS billing_transactions (
+  id TEXT PRIMARY KEY,
+  restaurant_id TEXT NOT NULL,
+  tenant_code TEXT NOT NULL,
+  invoice_id TEXT NOT NULL REFERENCES billing_invoices(id) ON DELETE CASCADE,
+  gateway_provider TEXT NOT NULL DEFAULT 'youpi_pg',
+  gateway_order_id TEXT,
+  gateway_transaction_id TEXT UNIQUE,
+  idempotency_key TEXT NOT NULL UNIQUE,
+  amount NUMERIC(12,2) NOT NULL CHECK (amount >= 0),
+  payment_status TEXT NOT NULL DEFAULT 'INITIATED'
+    CHECK (payment_status IN ('INITIATED', 'PENDING', 'SUCCESS', 'FAILED', 'REFUNDED')),
+  payment_method TEXT DEFAULT 'upi',
+  upi_uri TEXT,
+  utr TEXT,
+  webhook_event_id TEXT UNIQUE,
+  failure_reason TEXT,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+  updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+
+CREATE TABLE IF NOT EXISTS admin_access_audit_log (
+  id TEXT PRIMARY KEY,
+  restaurant_id TEXT NOT NULL,
+  tenant_code TEXT NOT NULL,
+  admin_id TEXT NOT NULL,
+  admin_email TEXT,
+  action TEXT NOT NULL,
+  previous_status TEXT,
+  new_status TEXT,
+  reason TEXT,
+  notes TEXT,
+  metadata JSONB NOT NULL DEFAULT '{}'::jsonb,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);

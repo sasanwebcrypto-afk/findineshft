@@ -13,6 +13,7 @@ import {
 } from "@/lib/fastCache";
 import { SESSION_COOKIE_NAME, verifySessionToken } from "@/lib/sessionCookie";
 import { requireAdminAuth } from "@/lib/adminAuth";
+import { enforceOperationalAccessGuard } from "@/lib/saasBillingEngine";
 
 const MENU_FILE = path.join(os.tmpdir(), "findine_menu.json");
 const MENU_CACHE_TTL_MS = 20_000;
@@ -184,6 +185,17 @@ export async function GET(req: NextRequest) {
     );
   }
 
+  const effectiveMenuCode = result.match.tenant_code || tenantCode;
+  if (effectiveMenuCode && effectiveMenuCode !== "FN-000000") {
+    const guard = await enforceOperationalAccessGuard(effectiveMenuCode);
+    if (!guard.allowed && guard.summary) {
+      return NextResponse.json(
+        { found: false, restricted: true, access_status: guard.summary.decision.effective_status },
+        { status: guard.summary.decision.http_status, headers: { "Cache-Control": "no-store" } }
+      );
+    }
+  }
+
   return NextResponse.json(
     { found: true, ...result.match },
     {
@@ -221,6 +233,11 @@ export async function POST(req: NextRequest) {
         { ok: false, error: "Authentication required to publish menu." },
         { status: 401 }
       );
+    }
+    const effectivePostCode = reqTenantCode || session?.tenant_code || "";
+    if (!isAdmin && effectivePostCode && effectivePostCode !== "FN-000000") {
+      const guard = await enforceOperationalAccessGuard(effectivePostCode);
+      if (!guard.allowed) return guard.response;
     }
     const all = readAllMenus();
     const prev = all[orgId];

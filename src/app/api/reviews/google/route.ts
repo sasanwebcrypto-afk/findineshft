@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { SESSION_COOKIE_NAME, verifySessionToken } from "@/lib/sessionCookie";
+import { enforceOperationalAccessGuard } from "@/lib/saasBillingEngine";
 
 export async function GET(req: NextRequest) {
   const session = await verifySessionToken(
@@ -11,6 +12,8 @@ export async function GET(req: NextRequest) {
       { status: 401 }
     );
   }
+  const guard = await enforceOperationalAccessGuard(session.tenant_code);
+  if (!guard.allowed) return guard.response;
 
   const placeId = req.nextUrl.searchParams.get("placeId")?.trim();
   if (!placeId) {

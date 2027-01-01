@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { escapeHtml, safeHttpsUrl, sendResendEmail } from "@/lib/authStore";
 import { SESSION_COOKIE_NAME, verifySessionToken } from "@/lib/sessionCookie";
+import { enforceOperationalAccessGuard } from "@/lib/saasBillingEngine";
 
 export async function POST(req: NextRequest) {
   try {
@@ -13,6 +14,8 @@ export async function POST(req: NextRequest) {
         { status: 401 }
       );
     }
+    const guard = await enforceOperationalAccessGuard(session.tenant_code);
+    if (!guard.allowed) return guard.response;
 
     const {
       toEmail,

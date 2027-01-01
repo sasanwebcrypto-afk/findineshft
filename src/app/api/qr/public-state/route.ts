@@ -4,6 +4,7 @@ import { getSupabaseAdmin } from "@/lib/supabase/admin";
 import { safeHttpsUrl } from "@/lib/authStore";
 import { findActiveBillForTable, findActiveSessionForTable } from "@/lib/billingEngine";
 import { computeRealBestsellers, mergeGrowthConfig } from "@/lib/qrGrowthEngine";
+import { enforceOperationalAccessGuard } from "@/lib/saasBillingEngine";
 import type { MenuItem, Order, QrGrowthConfig, TableBill, TableSession } from "@/types/dineos";
 
 async function resolveTenantCode(
@@ -91,6 +92,39 @@ export async function GET(req: NextRequest) {
   const res = await getTenantStateCached(code);
   if (!res.found || !res.state) {
     return NextResponse.json({ found: false }, { status: 200, headers: { "Cache-Control": "no-store" } });
+  }
+
+  const accessGuard = await enforceOperationalAccessGuard(code);
+  if (!accessGuard.allowed) {
+    const stBlocked = res.state;
+    const orgBlocked = (stBlocked.org || {}) as Record<string, unknown>;
+    return NextResponse.json(
+      {
+        found: true,
+        restaurantRestricted: true,
+        accessStatus: accessGuard.summary.decision.effective_status,
+        restrictionTitle:
+          accessGuard.summary.decision.effective_status === "ADMIN_BLOCKED" ||
+          accessGuard.summary.decision.effective_status === "SUSPENDED"
+            ? "Ordering Portal Unavailable"
+            : "QR Ordering Temporarily Paused",
+        restrictionMessage:
+          "Online ordering is temporarily paused for this restaurant. Please place your order directly with restaurant staff.",
+        tenant_code: code,
+        org: {
+          id: String(orgBlocked.id || ""),
+          name: String(orgBlocked.name || "Restaurant"),
+          logo_url: typeof orgBlocked.logo_url === "string" ? orgBlocked.logo_url : undefined,
+          tenant_code: code,
+        },
+        categories: [],
+        menuItems: [],
+        addons: [],
+        coupons: [],
+        orders: [],
+      },
+      { status: 200, headers: { "Cache-Control": "no-store" } }
+    );
   }
 
   const st = res.state;

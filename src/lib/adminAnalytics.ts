@@ -310,6 +310,7 @@ export function isOrderBillable(
   const items = Array.isArray(order.items) ? order.items : [];
   if (items.length === 0) return false;
   const status = String(order.status || "").toLowerCase();
+  if (status === "failed") return false;
   if (settings.exclude_cancelled && status === "cancelled") return false;
   if (settings.exclude_refunded && status === "refunded") return false;
   const isTest =

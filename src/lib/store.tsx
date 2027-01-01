@@ -601,7 +601,14 @@ export function DineosProvider({ children }: { children: React.ReactNode }) {
         cache: "no-store",
       })
         .then(async (r) => {
-          if (!r.ok) return null;
+          if (!r.ok) {
+            if ((r.status === 402 || r.status === 403) && typeof window !== "undefined") {
+              window.dispatchEvent(
+                new CustomEvent("findine:access_restricted", { detail: { status: r.status } })
+              );
+            }
+            return null;
+          }
           const et = r.headers.get("etag");
           if (et) remoteEtagRef.current = et;
           return r.json().catch(() => null);
@@ -696,9 +703,14 @@ export function DineosProvider({ children }: { children: React.ReactNode }) {
             if (myVersion > savedVersionRef.current) {
               savedVersionRef.current = myVersion;
             }
-          } else if (r.status === 401 || r.status === 403) {
-            // Unauthenticated viewer tabs should not keep poll permanently paused
+          } else if (r.status === 401 || r.status === 402 || r.status === 403) {
+            // Unauthenticated viewer or billing/admin restricted workspaces stop saving & trigger gate
             savedVersionRef.current = Math.max(savedVersionRef.current, myVersion);
+            if ((r.status === 402 || r.status === 403) && typeof window !== "undefined") {
+              window.dispatchEvent(
+                new CustomEvent("findine:access_restricted", { detail: { status: r.status } })
+              );
+            }
           } else if (!keepalive && dirtyVersionRef.current >= myVersion) {
             setTimeout(() => flushSave(false), 2000);
           }
@@ -754,7 +766,14 @@ export function DineosProvider({ children }: { children: React.ReactNode }) {
           if (r.status === 304) return null;
           const et = r.headers.get("etag");
           if (et) remoteEtagRef.current = et;
-          if (!r.ok) return null;
+          if (!r.ok) {
+            if ((r.status === 402 || r.status === 403) && typeof window !== "undefined") {
+              window.dispatchEvent(
+                new CustomEvent("findine:access_restricted", { detail: { status: r.status } })
+              );
+            }
+            return null;
+          }
           return r.json().catch(() => null);
         })
         .then((d) => {

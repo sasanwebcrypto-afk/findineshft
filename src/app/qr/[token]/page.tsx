@@ -140,6 +140,10 @@ export default function QrOrderingPage() {
     addons: typeof addons;
   } | null>(null);
   const [remoteTenant, setRemoteTenant] = useState<{
+    restaurantRestricted?: boolean;
+    accessStatus?: string;
+    restrictionTitle?: string;
+    restrictionMessage?: string;
     invalidQr?: boolean;
     qrErrorReason?: "invalid" | "expired" | "disabled" | null;
     org?: Organization;
@@ -719,6 +723,31 @@ export default function QrOrderingPage() {
 
   if (redirecting) {
     return null;
+  }
+
+  if (remoteTenant?.restaurantRestricted) {
+    return (
+      <div
+        className="min-h-dvh w-full bg-[#F8F6F0] text-[#27332B] flex flex-col items-center justify-center p-6 text-center sm:max-w-md sm:mx-auto"
+        style={{ fontFamily: "var(--font-inter), Inter, system-ui, sans-serif" }}
+      >
+        <div className="rounded-3xl bg-white border border-[#EAE7DE] p-7 space-y-3 shadow-sm max-w-sm">
+          <div className="text-lg font-bold text-[#214A35]">
+            {remoteTenant.restrictionTitle || "Ordering Temporarily Paused"}
+          </div>
+          <p className="text-xs text-[#27332B]/70 leading-relaxed">
+            {remoteTenant.restrictionMessage ||
+              `Online QR ordering is currently unavailable for ${effectiveOrg.name}. Please ask our staff for assistance.`}
+          </p>
+          <button
+            onClick={() => setRefreshTick((t) => t + 1)}
+            className="w-full py-2.5 rounded-xl bg-[#214A35] text-white text-xs font-bold"
+          >
+            Refresh Status
+          </button>
+        </div>
+      </div>
+    );
   }
 
   if (isInvalidOrExpiredQr) {

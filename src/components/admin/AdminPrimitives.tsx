@@ -198,6 +198,9 @@ const BADGE_STYLES: Record<string, string> = {
 
   pending: "bg-[#E9A23B]/15 text-[#9C6514] border-[#E9A23B]/25",
   under_review: "bg-[#E9A23B]/15 text-[#9C6514] border-[#E9A23B]/25",
+  temporary_access: "bg-[#E9A23B]/15 text-[#9C6514] border-[#E9A23B]/25",
+  payment_pending: "bg-[#E9A23B]/15 text-[#9C6514] border-[#E9A23B]/25",
+  partially_paid: "bg-[#E9A23B]/15 text-[#9C6514] border-[#E9A23B]/25",
   preparing: "bg-[#E9A23B]/15 text-[#9C6514] border-[#E9A23B]/25",
   in_progress: "bg-[#E9A23B]/15 text-[#9C6514] border-[#E9A23B]/25",
   waiting_customer: "bg-[#E9A23B]/15 text-[#9C6514] border-[#E9A23B]/25",
@@ -211,6 +214,9 @@ const BADGE_STYLES: Record<string, string> = {
   high: "bg-[#DC4C4C]/10 text-[#B42F2F] border-[#DC4C4C]/25",
 
   suspended: "bg-[#DC4C4C]/10 text-[#B42F2F] border-[#DC4C4C]/20",
+  admin_blocked: "bg-[#DC4C4C]/15 text-[#9A1D1D] border-[#DC4C4C]/30",
+  payment_due: "bg-[#DC4C4C]/10 text-[#B42F2F] border-[#DC4C4C]/25",
+  unpaid: "bg-[#DC4C4C]/10 text-[#B42F2F] border-[#DC4C4C]/25",
   rejected: "bg-[#DC4C4C]/10 text-[#B42F2F] border-[#DC4C4C]/20",
   cancelled: "bg-[#DC4C4C]/10 text-[#B42F2F] border-[#DC4C4C]/20",
   failed: "bg-[#DC4C4C]/10 text-[#B42F2F] border-[#DC4C4C]/20",

@@ -3,6 +3,7 @@ import nodemailer from "nodemailer";
 import { maskPhone, recordSmsLog } from "@/lib/adminStore";
 import { SESSION_COOKIE_NAME, verifySessionToken } from "@/lib/sessionCookie";
 import { requireAdminAuth } from "@/lib/adminAuth";
+import { enforceOperationalAccessGuard } from "@/lib/saasBillingEngine";
 
 function normalizeIndianPhone(raw: string): string {
   const trimmed = raw.trim();
@@ -36,6 +37,10 @@ export async function POST(req: NextRequest) {
         { ok: false, error: "Authentication required to dispatch SMS notifications." },
         { status: 401 }
       );
+    }
+    if (session) {
+      const guard = await enforceOperationalAccessGuard(session.tenant_code);
+      if (!guard.allowed) return guard.response;
     }
 
     const { to, message, role, email, restaurantName } = (await req.json()) as {

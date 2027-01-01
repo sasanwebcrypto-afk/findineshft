@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { SESSION_COOKIE_NAME, verifySessionToken } from "@/lib/sessionCookie";
 import { requireAdminAuth } from "@/lib/adminAuth";
 import { mutateTableSessionAtomic, normalizeTenantCode } from "@/lib/tenantStateStore";
+import { enforceOperationalAccessGuard } from "@/lib/saasBillingEngine";
 import type { PaymentMethod } from "@/types/dineos";
 
 /**
@@ -54,6 +55,10 @@ export async function POST(req: NextRequest) {
         { ok: false, error: "Cross-workspace access denied." },
         { status: 403 }
       );
+    }
+    if (!adminAuth?.ok) {
+      const guard = await enforceOperationalAccessGuard(code);
+      if (!guard.allowed) return guard.response;
     }
 
     const actor =

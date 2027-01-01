@@ -49,6 +49,7 @@ function writeAllYoupiTx(list: YoupiTransaction[]) {
 
 import { SESSION_COOKIE_NAME, verifySessionToken } from "@/lib/sessionCookie";
 import { requireAdminAuth } from "@/lib/adminAuth";
+import { enforceOperationalAccessGuard } from "@/lib/saasBillingEngine";
 
 function isSafeHttpsUrl(raw?: string): boolean {
   if (!raw) return false;
@@ -192,6 +193,11 @@ export async function POST(req: NextRequest) {
         },
         { status: 400 }
       );
+    }
+    const guardCode = (cfg.tenant_code || tenantCode || "").trim().toUpperCase();
+    if (guardCode && guardCode !== "FN-000000") {
+      const guard = await enforceOperationalAccessGuard(guardCode);
+      if (!guard.allowed) return guard.response;
     }
 
     const txId = `yp_${crypto.randomBytes(6).toString("hex")}`;

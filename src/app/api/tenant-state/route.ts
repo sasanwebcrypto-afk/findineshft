@@ -8,19 +8,27 @@ import {
 import { TenantStateBlob } from "@/lib/tenantStateMerge";
 import { SESSION_COOKIE_NAME, verifySessionToken } from "@/lib/sessionCookie";
 import { requireAdminAuth } from "@/lib/adminAuth";
+import { enforceOperationalAccessGuard } from "@/lib/saasBillingEngine";
 
 async function authorizeTenant(req: NextRequest, code: string) {
   const session = await verifySessionToken(
     req.cookies.get(SESSION_COOKIE_NAME)?.value
   );
-  if (session && normalizeTenantCode(session.tenant_code) === code) {
-    return { ok: true as const, role: (session.role || "owner").toLowerCase(), isAdmin: false };
+  if (session) {
+    if (normalizeTenantCode(session.tenant_code) === code) {
+      return { ok: true as const, role: (session.role || "owner").toLowerCase(), isAdmin: false };
+    }
+    const adminFallback = await requireAdminAuth(req, "tenants:read");
+    if (adminFallback.ok) {
+      return { ok: true as const, role: adminFallback.session.role, isAdmin: true };
+    }
+    return { ok: false as const, status: 403 as const, error: "Cross-tenant workspace access denied." };
   }
   const admin = await requireAdminAuth(req, "tenants:read");
   if (admin.ok) {
     return { ok: true as const, role: admin.session.role, isAdmin: true };
   }
-  return { ok: false as const };
+  return { ok: false as const, status: 401 as const, error: "Authentication required for workspace state." };
 }
 
 export async function GET(req: NextRequest) {
@@ -32,9 +40,13 @@ export async function GET(req: NextRequest) {
   const auth = await authorizeTenant(req, code);
   if (!auth.ok) {
     return NextResponse.json(
-      { ok: false, error: "Authentication required for workspace state." },
-      { status: 401 }
+      { ok: false, error: auth.error },
+      { status: auth.status }
     );
+  }
+  if (!auth.isAdmin) {
+    const guard = await enforceOperationalAccessGuard(code);
+    if (!guard.allowed) return guard.response;
   }
 
   const res = await getTenantStateCached(code);
@@ -85,13 +97,16 @@ export async function POST(req: NextRequest) {
     const auth = await authorizeTenant(req, code);
     if (!auth.ok) {
       return NextResponse.json(
-        { ok: false, error: "Authentication required to update workspace state." },
-        { status: 401 }
+        { ok: false, error: auth.error },
+        { status: auth.status }
       );
     }
     if (auth.isAdmin) {
       const manage = await requireAdminAuth(req, "tenants:manage");
       if (!manage.ok) return manage.response;
+    } else {
+      const guard = await enforceOperationalAccessGuard(code);
+      if (!guard.allowed) return guard.response;
     }
 
     const saved = await saveDashboardTenantStateAtomic(

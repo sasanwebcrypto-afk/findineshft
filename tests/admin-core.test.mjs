@@ -111,6 +111,7 @@ const requiredRoutes = [
   "src/app/admin/outlets/page.tsx",
   "src/app/admin/orders/page.tsx",
   "src/app/admin/revenue/page.tsx",
+  "src/app/admin/billing-access/page.tsx",
   "src/app/admin/payments/page.tsx",
   "src/app/admin/customers/page.tsx",
   "src/app/admin/features/page.tsx",

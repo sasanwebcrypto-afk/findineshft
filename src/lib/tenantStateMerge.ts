@@ -285,6 +285,13 @@ function ensureLedgerIntegrity(
 
   for (const ord of orders) {
     if (!ord?.id || ord.is_held) continue;
+    const status = String(ord.status || "").toLowerCase();
+    const isTest =
+      Boolean((ord as Record<string, unknown>).is_test) ||
+      /^test[-_]/i.test(String(ord.order_number || ""));
+    if (status === "cancelled" || status === "refunded" || status === "failed" || isTest) {
+      continue;
+    }
     const items = Array.isArray(ord.items) ? ord.items : [];
     if (items.length === 0) continue;
     const idempKey = `order_fee_${ord.id}`;

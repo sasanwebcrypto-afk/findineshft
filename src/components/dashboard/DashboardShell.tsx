@@ -37,6 +37,7 @@ import {
 import { useDineos } from "@/lib/store";
 import { getGoogleReviewWriteUrl, loadReviewGreedConfig } from "@/lib/reviewGreed";
 import { FindineLoader } from "@/components/FindineLoader";
+import type { TenantBillingSummary } from "@/lib/saasBillingEngine";
 import "@/app/dashboard/dashboard.css";
 
 interface NavItem {
@@ -47,7 +48,18 @@ interface NavItem {
   badge?: string;
 }
 
-export function DashboardShell({ children }: { children: React.ReactNode }) {
+const BillingSummaryContext = React.createContext<TenantBillingSummary | null>(null);
+export function useBillingSummary() {
+  return React.useContext(BillingSummaryContext);
+}
+
+export function DashboardShell({
+  children,
+  initialBillingSummary = null,
+}: {
+  children: React.ReactNode;
+  initialBillingSummary?: TenantBillingSummary | null;
+}) {
   const pathname = usePathname();
   const router = useRouter();
   const {
@@ -73,8 +85,17 @@ export function DashboardShell({ children }: { children: React.ReactNode }) {
   const [searchQuery, setSearchQuery] = useState("");
   const [helpOpen, setHelpOpen] = useState(false);
   const [blockedCode, setBlockedCode] = useState<string | null>(null);
-  const [adminBlocked, setAdminBlocked] = useState(false);
-  const [billingPopupDismissed, setBillingPopupDismissed] = useState(false);
+  const [adminBlocked, setAdminBlocked] = useState(
+    Boolean(
+      initialBillingSummary &&
+        !initialBillingSummary.decision.allowed &&
+        (initialBillingSummary.decision.effective_status === "ADMIN_BLOCKED" ||
+          initialBillingSummary.decision.effective_status === "SUSPENDED")
+    )
+  );
+  const [billingSummary, setBillingSummary] = useState<TenantBillingSummary | null>(
+    initialBillingSummary
+  );
   const [pendingNav, setPendingNav] = useState<{ from: string; to: string } | null>(null);
   const [initialLoading, setInitialLoading] = useState(true);
   const [authChecked, setAuthChecked] = useState(false);
@@ -433,6 +454,48 @@ export function DashboardShell({ children }: { children: React.ReactNode }) {
   ]);
 
   useEffect(() => {
+    if (!authChecked || !org.tenant_code || org.tenant_code === "FN-000000") return;
+    let cancelled = false;
+    const fetchLiveBillingStatus = () => {
+      const targetQs = `?tenant_code=${encodeURIComponent(org.tenant_code)}`;
+      fetch(`/api/billing/status${targetQs}`, { cache: "no-store" })
+        .then((r) => (r.ok ? r.json().catch(() => null) : null))
+        .then((d) => {
+          if (cancelled || !d?.ok || !d?.summary) return;
+          const s = d.summary as TenantBillingSummary;
+          setBillingSummary(s);
+          if (
+            s.decision.effective_status === "ADMIN_BLOCKED" ||
+            s.decision.effective_status === "SUSPENDED"
+          ) {
+            setAdminBlocked(true);
+          } else {
+            setAdminBlocked(false);
+          }
+          if (
+            !isAdminViewing &&
+            !s.decision.allowed &&
+            s.decision.effective_status === "PAYMENT_DUE" &&
+            pathname !== "/dashboard/billing" &&
+            !pathname.startsWith("/dashboard/billing/")
+          ) {
+            router.replace("/dashboard/billing");
+          }
+        })
+        .catch(() => {});
+    };
+    fetchLiveBillingStatus();
+    const timer = setInterval(fetchLiveBillingStatus, 60_000);
+    const onRestricted = () => fetchLiveBillingStatus();
+    window.addEventListener("findine:access_restricted", onRestricted);
+    return () => {
+      cancelled = true;
+      clearInterval(timer);
+      window.removeEventListener("findine:access_restricted", onRestricted);
+    };
+  }, [authChecked, org.tenant_code, isAdminViewing, pathname, router]);
+
+  useEffect(() => {
     let cancelled = false;
     const params = new URLSearchParams(window.location.search);
     const codeParam = params.get("code");
@@ -538,7 +601,6 @@ export function DashboardShell({ children }: { children: React.ReactNode }) {
   const isChef = !isAdminViewing && !isRegisteredOwner && effectiveRole === "kitchen";
   const isCashier = !isAdminViewing && !isRegisteredOwner && effectiveRole === "cashier";
   const isManager = !isAdminViewing && !isRegisteredOwner && effectiveRole === "manager";
-  const isRestrictedRole = isWaiter || isChef || isCashier || isManager;
 
   const isRouteLockedForRole = (href: string): boolean => {
     if (isAdminViewing || isRegisteredOwner || effectiveRole === "owner") return false;
@@ -565,8 +627,11 @@ export function DashboardShell({ children }: { children: React.ReactNode }) {
 
   const isAccessControlled = isSuspendedStaff || isRouteLockedForRole(pathname);
   const safeLandingHref = isChef ? "/dashboard/kds" : "/dashboard/pos";
+  const renderRestrictedGateImmediately =
+    pathname === "/dashboard/billing" &&
+    Boolean(initialBillingSummary && !initialBillingSummary.decision.allowed);
 
-  if (initialLoading || !authChecked) {
+  if ((initialLoading || !authChecked) && !renderRestrictedGateImmediately) {
     return <FindineLoader label="Opening Restaurant Workspace..." />;
   }
 
@@ -788,13 +853,18 @@ export function DashboardShell({ children }: { children: React.ReactNode }) {
             <Link
               href="/dashboard/billing"
               className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border text-xs font-bold transition whitespace-nowrap shadow-xs ${
+                billingSummary?.decision.effective_status === "PAYMENT_DUE" ||
+                billingSummary?.decision.effective_status === "ADMIN_BLOCKED" ||
+                billingSummary?.decision.effective_status === "SUSPENDED" ||
                 isBillingOverdue
                   ? "bg-[#DC2626] border-[#B91C1C] text-white hover:bg-[#B91C1C] animate-pulse"
+                  : billingSummary?.decision.effective_status === "TEMPORARY_ACCESS"
+                  ? "bg-[#C27D1A] border-[#9C6514] text-white hover:bg-[#9C6514]"
                   : "bg-[#176B50] border-[#115E43] text-white hover:bg-[#115E43]"
               }`}
               title={
-                isBillingOverdue
-                  ? `30-day billing cycle due (${daysSinceBillingCycle} days)`
+                billingSummary
+                  ? `Wallet · Day ${billingSummary.days_elapsed} of ${billingSummary.subscription.billing_cycle_days} (${billingSummary.decision.effective_status})`
                   : `Wallet · Day ${daysSinceBillingCycle} of 30`
               }
             >
@@ -805,17 +875,127 @@ export function DashboardShell({ children }: { children: React.ReactNode }) {
         </header>
 
         <div className="page-content">
-          {adminBlocked ? (
+          {!isAdminViewing &&
+          billingSummary?.decision.effective_status === "TEMPORARY_ACCESS" && (
+            <div className="mb-4 rounded-xl border border-[#E9A23B]/45 bg-[#FFF8EB] px-4 py-2.5 flex flex-wrap items-center justify-between gap-2 text-xs">
+              <div className="text-[#74480A]">
+                <strong>Temporary Access Active</strong> until{" "}
+                <strong>{billingSummary.decision.temp_access_expires_ist}</strong>{" "}
+                {billingSummary.decision.has_unpaid_invoice
+                  ? `· Pending Payment: ₹${billingSummary.decision.amount_due.toFixed(2)}`
+                  : ""}
+              </div>
+              <Link
+                href="/dashboard/billing"
+                className="px-3 py-1 rounded-lg bg-[#176B50] text-white font-semibold hover:bg-[#115E43] transition"
+              >
+                Complete Payment
+              </Link>
+            </div>
+          )}
+
+          {adminBlocked ||
+          (!isAdminViewing &&
+            billingSummary &&
+            !billingSummary.decision.allowed &&
+            (billingSummary.decision.effective_status === "ADMIN_BLOCKED" ||
+              billingSummary.decision.effective_status === "SUSPENDED")) ? (
             <div className="dineos-panel max-w-lg mx-auto mt-12 p-8 text-center space-y-4 border-red-200">
               <div className="w-12 h-12 rounded-2xl bg-red-50 text-red-600 flex items-center justify-center mx-auto font-bold text-lg">
                 !
               </div>
               <h2 className="text-lg font-bold text-red-700">
-                Account Blocked by Findine Admin
+                {billingSummary?.decision.title || "Account Blocked by Findine Admin"}
               </h2>
               <p className="text-xs text-[#6f7b72] leading-relaxed">
-                Access for <strong>{org.name}</strong> ({org.email}) has been suspended by the platform administrator. Please contact 7359399121 or support@findine.indevs.in.
+                {billingSummary?.decision.message ||
+                  `Access for ${org.name} (${org.email}) has been suspended by the platform administrator. Please contact 7359399121 or findine.cafe@gmail.com.`}
               </p>
+              <div className="flex flex-wrap items-center justify-center gap-2 pt-2">
+                <button
+                  type="button"
+                  onClick={() => setHelpOpen(true)}
+                  className="dineos-btn dineos-btn-secondary"
+                >
+                  Support
+                </button>
+                <button
+                  type="button"
+                  onClick={async () => {
+                    await fetch("/api/auth/login", { method: "DELETE" }).catch(() => {});
+                    router.replace("/login");
+                  }}
+                  className="dineos-btn dineos-btn-primary"
+                >
+                  Sign Out
+                </button>
+              </div>
+            </div>
+          ) : !isAdminViewing &&
+            billingSummary &&
+            !billingSummary.decision.allowed &&
+            billingSummary.decision.effective_status === "PAYMENT_DUE" &&
+            pathname !== "/dashboard/billing" &&
+            !pathname.startsWith("/dashboard/billing/") ? (
+            <div className="dineos-panel max-w-xl mx-auto mt-8 p-6 sm:p-8 space-y-5 border-red-200 shadow-lg">
+              <div className="flex items-start gap-3">
+                <div className="w-11 h-11 rounded-xl bg-red-50 text-[#DC2626] flex items-center justify-center shrink-0">
+                  <Wallet size={20} />
+                </div>
+                <div>
+                  <h2 className="text-xl font-bold text-[#17211D]">
+                    Your Findine billing cycle has ended.
+                  </h2>
+                  <p className="text-xs text-[#6f7b72] mt-1 leading-relaxed">
+                    Your 30-day usage period has ended. Please complete your pending payment to continue using Findine.
+                  </p>
+                </div>
+              </div>
+
+              <div className="grid grid-cols-2 gap-3 text-xs">
+                <div className="rounded-xl bg-[#F8FAF8] border border-[#E7ECE8] p-3">
+                  <div className="text-[10px] font-bold text-[#748078] uppercase">Restaurant Name</div>
+                  <div className="font-bold text-[#17211D] mt-0.5">{billingSummary.restaurant_name}</div>
+                </div>
+                <div className="rounded-xl bg-[#F8FAF8] border border-[#E7ECE8] p-3">
+                  <div className="text-[10px] font-bold text-[#748078] uppercase">Billing Period (IST)</div>
+                  <div className="font-semibold text-[#17211D] mt-0.5">
+                    {billingSummary.cycle_start_ist} → {billingSummary.cycle_end_ist}
+                  </div>
+                </div>
+                <div className="rounded-xl bg-[#F8FAF8] border border-[#E7ECE8] p-3">
+                  <div className="text-[10px] font-bold text-[#748078] uppercase">Total Billable Orders</div>
+                  <div className="font-bold text-[#17211D] mt-0.5">
+                    {billingSummary.due_invoice?.total_billable_orders ?? billingSummary.current_cycle_orders} orders (₹{billingSummary.subscription.price_per_order}/order)
+                  </div>
+                </div>
+                <div className="rounded-xl bg-[#FFF4F4] border border-red-200 p-3">
+                  <div className="text-[10px] font-bold text-[#B42F2F] uppercase">Total Amount Payable</div>
+                  <div className="text-lg font-extrabold text-[#DC2626] mt-0.5 tabular-nums">
+                    ₹{billingSummary.decision.amount_due.toFixed(2)}
+                  </div>
+                </div>
+              </div>
+
+              <p className="text-[11px] font-medium text-[#991B1B] bg-[#FEF2F2] border border-[#FECACA] rounded-xl px-3.5 py-2.5">
+                Your restaurant account is temporarily restricted until payment is completed. Payment status: {(billingSummary.due_invoice?.payment_status || "unpaid").replace(/_/g, " ").toUpperCase()}.
+              </p>
+
+              <div className="flex flex-wrap items-center justify-between gap-2 pt-1">
+                <button
+                  type="button"
+                  onClick={() => setHelpOpen(true)}
+                  className="dineos-btn dineos-btn-secondary text-xs"
+                >
+                  Contact Support
+                </button>
+                <Link
+                  href="/dashboard/billing"
+                  className="dineos-btn dineos-btn-primary text-sm px-6 py-2.5"
+                >
+                  Pay Now
+                </Link>
+              </div>
             </div>
           ) : blockedCode ? (
             <div className="dineos-panel max-w-lg mx-auto mt-12 p-8 text-center space-y-4">
@@ -903,7 +1083,9 @@ export function DashboardShell({ children }: { children: React.ReactNode }) {
                 key={pathname}
                 className="animate-[dashPageEnter_90ms_ease-out]"
               >
-                {children}
+                <BillingSummaryContext.Provider value={billingSummary}>
+                  {children}
+                </BillingSummaryContext.Provider>
               </div>
               <style>{`
                 @keyframes dashPageEnter {
@@ -1025,59 +1207,6 @@ export function DashboardShell({ children }: { children: React.ReactNode }) {
                   </button>
                 );
               })}
-            </div>
-          </div>
-        </div>
-      )}
-
-      {isBillingOverdue && !billingPopupDismissed && !isRestrictedRole && (
-        <div className="fixed inset-0 z-50 bg-black/50 backdrop-blur-xs flex items-center justify-center p-4">
-          <div className="w-full max-w-md rounded-2xl bg-white border border-red-200 shadow-2xl overflow-hidden">
-            <div className="bg-[#DC2626] text-white px-6 py-4 flex items-center justify-between">
-              <div className="flex items-center gap-2.5">
-                <Wallet size={18} />
-                <span className="font-bold text-sm">30-Day Software Bill Due</span>
-              </div>
-              <button
-                onClick={() => setBillingPopupDismissed(true)}
-                className="text-white/80 hover:text-white"
-                aria-label="Close billing reminder"
-              >
-                <X size={16} />
-              </button>
-            </div>
-            <div className="p-6 space-y-4">
-              <p className="text-xs text-[#6f7b72] leading-relaxed">
-                Your 30-day billing cycle (<strong>{daysSinceBillingCycle} days</strong>) has completed. Please settle your ₹1 per order software bill to reset your Wallet to green.
-              </p>
-              <div className="rounded-xl bg-red-50 border border-red-100 p-4 flex items-center justify-between">
-                <span className="text-xs font-semibold text-red-900">
-                  Total Software Bill Due
-                </span>
-                <span className="text-xl font-bold text-[#DC2626] tabular-nums">
-                  ₹{outstandingPlatformFee.toFixed(2)}
-                </span>
-              </div>
-              <div className="flex flex-wrap items-center justify-end gap-2 pt-1">
-                <button
-                  onClick={() => {
-                    setBillingPopupDismissed(true);
-                    router.push("/dashboard/billing");
-                  }}
-                  className="px-4 py-2 rounded-lg border border-[#e3e7df] text-xs font-semibold text-[#24342a] hover:bg-[#f7faf7] transition"
-                >
-                  View Bill Details
-                </button>
-                <button
-                  onClick={() => {
-                    setBillingPopupDismissed(true);
-                    router.push("/dashboard/billing");
-                  }}
-                  className="px-4 py-2 rounded-lg bg-[#176B50] text-white text-xs font-semibold hover:bg-[#115E43] transition"
-                >
-                  Review &amp; Settle ₹{outstandingPlatformFee.toFixed(2)}
-                </button>
-              </div>
             </div>
           </div>
         </div>

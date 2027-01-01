@@ -248,6 +248,12 @@ export async function POST(req: NextRequest) {
         { status: 403 }
       );
     }
+    const effectiveCode = reqTenantCode || session?.tenant_code || "";
+    if (!adminOk && effectiveCode && effectiveCode !== "FN-000000") {
+      const { enforceOperationalAccessGuard } = await import("@/lib/saasBillingEngine");
+      const guard = await enforceOperationalAccessGuard(effectiveCode);
+      if (!guard.allowed) return guard.response;
+    }
     const apiUrl = body?.youpi_api_url
       ? String(body.youpi_api_url).trim().replace(/\/$/, "")
       : "";

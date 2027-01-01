@@ -14,6 +14,7 @@ import { computeCouponDiscount, computeOrderTotals, mulMoney, addMoney } from "@
 import { validateOrderInventory } from "@/lib/qrGrowthEngine";
 import type { Ingredient, MenuItem, RecipeItem } from "@/types/dineos";
 import { SESSION_COOKIE_NAME, verifySessionToken } from "@/lib/sessionCookie";
+import { enforceOperationalAccessGuard } from "@/lib/saasBillingEngine";
 
 const MENU_FILE = path.join(os.tmpdir(), "findine_menu.json");
 
@@ -103,6 +104,13 @@ export async function POST(req: NextRequest) {
         { ok: false, error: "Could not resolve restaurant tenant_code" },
         { status: 404 }
       );
+    }
+
+    // Enforce server-side billing & admin access control for BOTH staff and public QR ordering
+    // (Never allow restricted/expired accounts to create new billable orders via QR or stale sessions)
+    const guard = await enforceOperationalAccessGuard(tenantCode);
+    if (!guard.allowed) {
+      return guard.response;
     }
 
     // Require either a verified staff session for this tenant OR a valid QR token
