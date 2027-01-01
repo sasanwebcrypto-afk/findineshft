@@ -12,6 +12,17 @@ export default function AppError({
 }) {
   useEffect(() => {
     console.error("Findine route error:", error);
+    fetch("/api/monitoring/error", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        module: "app_route",
+        message: error?.message || "Unhandled route error",
+        digest: error?.digest,
+        pathname: typeof window !== "undefined" ? window.location.pathname : "",
+        severity: "high",
+      }),
+    }).catch(() => {});
   }, [error]);
 
   return (

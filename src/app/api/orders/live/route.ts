@@ -342,6 +342,14 @@ export async function POST(req: NextRequest) {
       duplicate: Boolean(pushed.duplicate),
     });
   } catch (err) {
+    const { logSystemError } = await import("@/lib/errorMonitor");
+    await logSystemError({
+      module: "orders_live",
+      severity: "high",
+      eventType: "order_ingestion_error",
+      message: err instanceof Error ? err.message : "Failed to push live KOT",
+      statusCode: 500,
+    });
     return NextResponse.json(
       {
         ok: false,

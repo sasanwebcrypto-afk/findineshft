@@ -83,8 +83,8 @@ export default function GrowthStudioPage() {
 
   // New Time Window Form
   const [winName, setWinName] = useState("");
-  const [winStart, setWinStart] = useState("08:00");
-  const [winEnd, setWinEnd] = useState("11:30");
+  const [winStart, setWinStart] = useState("");
+  const [winEnd, setWinEnd] = useState("");
 
   const flashSaved = (msg: string) => {
     setSavedNotice(msg);
@@ -465,7 +465,7 @@ export default function GrowthStudioPage() {
               <input
                 value={ruleReason}
                 onChange={(e) => setRuleReason(e.target.value)}
-                placeholder="Display Label (e.g. Pairs with Burger)"
+                placeholder="Display label"
                 className="rounded-lg bg-[#f8f9f5] border border-[#e9ede7] px-3 py-2"
               />
             </div>
@@ -683,7 +683,7 @@ export default function GrowthStudioPage() {
               <input
                 value={winName}
                 onChange={(e) => setWinName(e.target.value)}
-                placeholder="Window Name (e.g. Breakfast)"
+                placeholder="Time window name"
                 className="rounded-lg bg-[#f8f9f5] border border-[#e9ede7] px-3 py-2"
               />
               <input

@@ -12,6 +12,17 @@ export default function DashboardError({
 }) {
   useEffect(() => {
     console.error("Dashboard error:", error);
+    fetch("/api/monitoring/error", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        module: "restaurant_dashboard",
+        message: error?.message || "Dashboard module error",
+        digest: error?.digest,
+        pathname: typeof window !== "undefined" ? window.location.pathname : "",
+        severity: "high",
+      }),
+    }).catch(() => {});
   }, [error]);
 
   return (

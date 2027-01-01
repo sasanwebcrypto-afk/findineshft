@@ -95,6 +95,14 @@ export async function POST(req: NextRequest) {
       summary: result.summary || null,
     });
   } catch (err) {
+    const { logSystemError } = await import("@/lib/errorMonitor");
+    await logSystemError({
+      module: "billing_webhook",
+      severity: "critical",
+      eventType: "webhook_exception",
+      message: err instanceof Error ? err.message : "Webhook processing error.",
+      statusCode: 500,
+    });
     return NextResponse.json(
       { ok: false, error: err instanceof Error ? err.message : "Webhook processing error." },
       { status: 500 }

@@ -26,8 +26,8 @@ export default function TablesPage() {
     transferTableSession,
   } = useDineos();
   const [tableNum, setTableNum] = useState("");
-  const [floorName, setFloorName] = useState("Main Floor");
-  const [capacity, setCapacity] = useState("4");
+  const [floorName, setFloorName] = useState("");
+  const [capacity, setCapacity] = useState("");
   const [downloadedId, setDownloadedId] = useState<string | null>(null);
   const [settleModal, setSettleModal] = useState<{
     table: DiningTable;

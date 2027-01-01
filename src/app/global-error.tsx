@@ -1,6 +1,6 @@
 "use client";
 
-import React from "react";
+import React, { useEffect } from "react";
 import Link from "next/link";
 
 export default function GlobalError({
@@ -10,6 +10,18 @@ export default function GlobalError({
   error: Error & { digest?: string };
   reset: () => void;
 }) {
+  useEffect(() => {
+    fetch("/api/monitoring/error", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        module: "global_boundary",
+        message: error?.message || "Global error boundary triggered",
+        digest: error?.digest,
+        severity: "critical",
+      }),
+    }).catch(() => {});
+  }, [error]);
   return (
     <html lang="en">
       <body className="min-h-screen bg-[#f5f6f2] text-[#202a24] flex items-center justify-center p-6">

@@ -28,8 +28,8 @@ export default function InventoryPage() {
   const [name, setName] = useState("");
   const [stock, setStock] = useState("");
   const [unit, setUnit] = useState("g");
-  const [minAlert, setMinAlert] = useState("100");
-  const [costPerUnit, setCostPerUnit] = useState("1");
+  const [minAlert, setMinAlert] = useState("");
+  const [costPerUnit, setCostPerUnit] = useState("");
   const [search, setSearch] = useState("");
   const [lowOnly, setLowOnly] = useState(false);
   const [notice, setNotice] = useState("");

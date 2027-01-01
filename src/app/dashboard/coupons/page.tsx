@@ -9,9 +9,9 @@ export default function CouponsPage() {
   const { coupons, addCoupon, toggleCoupon } = useDineos();
   const [code, setCode] = useState("");
   const [type, setType] = useState<"percent" | "flat">("percent");
-  const [value, setValue] = useState("15");
-  const [minOrder, setMinOrder] = useState("300");
-  const [maxDisc, setMaxDisc] = useState("150");
+  const [value, setValue] = useState("");
+  const [minOrder, setMinOrder] = useState("");
+  const [maxDisc, setMaxDisc] = useState("");
 
   const handleCreate = (e: React.FormEvent) => {
     e.preventDefault();
@@ -25,6 +25,9 @@ export default function CouponsPage() {
       is_active: true,
     });
     setCode("");
+    setValue("");
+    setMinOrder("");
+    setMaxDisc("");
   };
 
   const sampleSubtotal = 500;

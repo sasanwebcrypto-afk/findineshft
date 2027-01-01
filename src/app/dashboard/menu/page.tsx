@@ -86,7 +86,7 @@ export default function MenuManagementPage() {
   const [itemPrice, setItemPrice] = useState("");
   const [itemCat, setItemCat] = useState(branchCategories[0]?.id || "");
   const [itemVegType, setItemVegType] = useState<"veg" | "non_veg" | "egg">("veg");
-  const [itemStation, setItemStation] = useState("Main Kitchen");
+  const [itemStation, setItemStation] = useState("");
   const [itemImageUrl, setItemImageUrl] = useState("");
   const [itemError, setItemError] = useState("");
   const [itemSuccess, setItemSuccess] = useState("");
@@ -97,7 +97,7 @@ export default function MenuManagementPage() {
     { name: string; quantity: number; unit: "g" | "ml" | "pcs" | "kg" }[]
   >([]);
   const [draftIngName, setDraftIngName] = useState("");
-  const [draftIngQty, setDraftIngQty] = useState("15");
+  const [draftIngQty, setDraftIngQty] = useState("");
   const [draftIngUnit, setDraftIngUnit] = useState<"g" | "ml" | "pcs" | "kg">("g");
   const [recipeNotes, setRecipeNotes] = useState("");
 
@@ -111,7 +111,7 @@ export default function MenuManagementPage() {
   const [editStation, setEditStation] = useState("");
   const [editImage, setEditImage] = useState("");
   const [editIngName, setEditIngName] = useState("");
-  const [editIngQty, setEditIngQty] = useState("15");
+  const [editIngQty, setEditIngQty] = useState("");
   const [editIngUnit, setEditIngUnit] = useState<"g" | "ml" | "pcs" | "kg">("g");
 
   // Add-ons

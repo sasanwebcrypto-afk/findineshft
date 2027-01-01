@@ -174,16 +174,16 @@ export default function AdminBillingAccessPage() {
   const [blockReason, setBlockReason] = useState("");
   const [blockNotes, setBlockNotes] = useState("");
   const [blockImmediate, setBlockImmediate] = useState(true);
-  const [blockSchedDate, setBlockSchedDate] = useState(() => defaultIstFutureInputs(1).date);
-  const [blockSchedTime, setBlockSchedTime] = useState("23:59");
+  const [blockSchedDate, setBlockSchedDate] = useState("");
+  const [blockSchedTime, setBlockSchedTime] = useState("");
 
   const [unblockTarget, setUnblockTarget] = useState<BillingAccessRow | null>(null);
   const [unblockReason, setUnblockReason] = useState("");
 
   const [tempTarget, setTempTarget] = useState<BillingAccessRow | null>(null);
-  const [tempStartDate, setTempStartDate] = useState(() => isoToIstInputs(new Date().toISOString()).date);
-  const [tempExpDate, setTempExpDate] = useState(() => defaultIstFutureInputs(2).date);
-  const [tempExpTime, setTempExpTime] = useState("23:59");
+  const [tempStartDate, setTempStartDate] = useState("");
+  const [tempExpDate, setTempExpDate] = useState("");
+  const [tempExpTime, setTempExpTime] = useState("");
   const [tempReason, setTempReason] = useState("");
   const [tempNotes, setTempNotes] = useState("");
 
@@ -640,7 +640,7 @@ export default function AdminBillingAccessPage() {
                                 type="button"
                                 onClick={() => {
                                   setUnblockTarget(r);
-                                  setUnblockReason("Account reviewed and unblocked by admin");
+                                  setUnblockReason("");
                                 }}
                                 className="px-2.5 py-1 rounded-md bg-[#176B50] text-white text-[11px] font-medium hover:bg-[#124B3B] inline-flex items-center gap-1"
                               >
@@ -668,18 +668,16 @@ export default function AdminBillingAccessPage() {
                               onClick={() => {
                                 const def = r.decision.temp_access_expires_at
                                   ? isoToIstInputs(r.decision.temp_access_expires_at)
-                                  : defaultIstFutureInputs(2);
+                                  : { date: "", time: "" };
                                 setTempTarget(r);
                                 setTempStartDate(
-                                  isoToIstInputs(
-                                    r.access_control.access_start_at || new Date().toISOString()
-                                  ).date
+                                  r.access_control.access_start_at
+                                    ? isoToIstInputs(r.access_control.access_start_at).date
+                                    : ""
                                 );
                                 setTempExpDate(def.date);
                                 setTempExpTime(def.time);
-                                setTempReason(
-                                  r.access_control.access_reason || "Payment promised — temporary extension"
-                                );
+                                setTempReason(r.access_control.access_reason || "");
                                 setTempNotes(r.access_control.admin_note || "");
                               }}
                               className="px-2.5 py-1 rounded-md border border-[#E7ECE8] bg-white hover:bg-[#F7F9F8] text-[#17211D] text-[11px] font-medium inline-flex items-center gap-1"
@@ -983,7 +981,7 @@ export default function AdminBillingAccessPage() {
                 <input
                   value={tempReason}
                   onChange={(e) => setTempReason(e.target.value)}
-                  placeholder="e.g., Payment promised in two days"
+                  placeholder="Reason for temporary access"
                   className="w-full h-9 px-3 rounded-lg border border-[#E7ECE8]"
                 />
               </div>

@@ -31,8 +31,8 @@ export default function BranchesPage() {
   const [address, setAddress] = useState("");
   const [phone, setPhone] = useState("");
   const [gstin, setGstin] = useState("");
-  const [cgst, setCgst] = useState("2.5");
-  const [sgst, setSgst] = useState("2.5");
+  const [cgst, setCgst] = useState("");
+  const [sgst, setSgst] = useState("");
   const [printer, setPrinter] = useState<"80mm" | "58mm">("80mm");
   const [createdOutletId, setCreatedOutletId] = useState<string | null>(null);
   const [notice, setNotice] = useState("");

@@ -59,10 +59,10 @@ export default function OnboardingPage() {
   }, []);
   const [menuCatName, setMenuCatName] = useState("");
   const [prodName, setProdName] = useState("");
-  const [prodPrice, setProdPrice] = useState("240");
+  const [prodPrice, setProdPrice] = useState("");
   const [ingName, setIngName] = useState("");
   const [staffEmail, setStaffEmail] = useState("");
-  const [stationName, setStationName] = useState("Main Kitchen");
+  const [stationName, setStationName] = useState("");
   const [tableNum, setTableNum] = useState("");
 
   const saveAndNext = (skip = false) => {

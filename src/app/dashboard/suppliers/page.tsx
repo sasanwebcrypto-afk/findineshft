@@ -19,7 +19,7 @@ export default function SuppliersPage() {
   const [supPhone, setSupPhone] = useState("");
   const [poSupId, setPoSupId] = useState("");
   const [poIngId, setPoIngId] = useState("");
-  const [poQty, setPoQty] = useState("500");
+  const [poQty, setPoQty] = useState("");
 
   const effectivePoSupId = suppliers.some((s) => s.id === poSupId)
     ? poSupId
