@@ -107,8 +107,10 @@ export default function QrOrderingPage() {
 
   const storageKey = `dineos_qr_session_${params?.token || "default"}`;
   const enteredKey = `dineos_qr_entered_${params?.token || "default"}`;
+  const navKey = `findine_qr_nav_${params?.token || "default"}`;
 
   const [screen, setScreen] = useState<QrScreen>("home");
+  const [restoredProductId, setRestoredProductId] = useState<string | null>(null);
   const [redirecting, setRedirecting] = useState(true);
   const [selectedProduct, setSelectedProduct] = useState<MenuItem | null>(null);
   const [editingCartLine, setEditingCartLine] = useState<QrCartItem | null>(null);
@@ -450,6 +452,19 @@ export default function QrOrderingPage() {
       // ignore
     }
 
+    let savedNav: {
+      screen?: QrScreen;
+      confirmedOrderId?: string | null;
+      trackingOrderId?: string | null;
+      selectedProductId?: string | null;
+    } | null = null;
+    try {
+      const rawNav = sessionStorage.getItem(navKey);
+      if (rawNav) savedNav = JSON.parse(rawNav);
+    } catch {
+      // ignore
+    }
+
     Promise.resolve().then(() => {
       if (cancelled) return;
       setVisitSessionKey(vKey);
@@ -467,7 +482,14 @@ export default function QrOrderingPage() {
         }
       }
       if (alreadyReviewed) setHasReviewed(true);
-      setScreen("home");
+      if (savedNav?.confirmedOrderId) setConfirmedOrderId(savedNav.confirmedOrderId);
+      if (savedNav?.trackingOrderId) setTrackingOrderId(savedNav.trackingOrderId);
+      if (savedNav?.selectedProductId) setRestoredProductId(savedNav.selectedProductId);
+      if (savedNav?.screen && savedNav.screen !== "welcome" && savedNav.screen !== "register") {
+        setScreen(savedNav.screen);
+      } else {
+        setScreen("home");
+      }
     });
 
     const sessionUrl = savedPhone
@@ -494,7 +516,24 @@ export default function QrOrderingPage() {
     return () => {
       cancelled = true;
     };
-  }, [storageKey, rawToken, org.id]);
+  }, [storageKey, navKey, rawToken, org.id]);
+
+  useEffect(() => {
+    if (redirecting) return;
+    try {
+      sessionStorage.setItem(
+        navKey,
+        JSON.stringify({
+          screen,
+          confirmedOrderId,
+          trackingOrderId,
+          selectedProductId: selectedProduct?.id || restoredProductId || null,
+        })
+      );
+    } catch {
+      // ignore
+    }
+  }, [navKey, redirecting, screen, confirmedOrderId, trackingOrderId, selectedProduct?.id, restoredProductId]);
 
   useEffect(() => {
     try {
