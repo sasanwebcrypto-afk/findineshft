@@ -166,12 +166,7 @@ export function CartScreen({
     <div className="h-full min-h-0 overflow-hidden flex flex-col p-3 gap-2">
       {/* Header */}
       <div className="shrink-0 flex items-center justify-between">
-        <div>
-          <h2 className="text-base font-bold text-[#111827]">Your Order ({cart.length})</h2>
-          <p className="text-[11px] text-[#6B7280]">
-            {org.name} (Table {tableNumber})
-          </p>
-        </div>
+        <h2 className="text-base font-bold text-[#111827]">Your Order ({cart.length})</h2>
         <button
           type="button"
           onClick={() => onNavigate("home")}
@@ -1052,9 +1047,6 @@ export function ConfirmationScreen({
           <CheckCircle2 className="w-6 h-6" />
         </div>
         <h2 className="text-xl font-bold text-[#111827]">Order is Done</h2>
-        <p className="text-[11px] text-[#6B7280]">
-          Sent to {restaurantName}&apos;s kitchen (KOT). Live status updates below.
-        </p>
       </div>
 
       {/* Live Order Status Tracker */}
@@ -1149,21 +1141,10 @@ export function ConfirmationScreen({
             Order More
           </button>
         )}
-        {onViewBill && bill && (
-          <button
-            type="button"
-            onClick={onViewBill}
-            className="min-h-[40px] rounded-lg bg-white border border-[#E5E7EB] text-[#111827] text-xs font-semibold"
-          >
-            Table Bill ({formatINR(bill.total_amount)})
-          </button>
-        )}
         <button
           type="button"
           onClick={onBackHome}
-          className={`min-h-[40px] rounded-lg bg-white border border-[#E5E7EB] text-[#111827] text-xs font-semibold ${
-            onViewBill && bill ? "" : "col-span-2"
-          }`}
+          className="col-span-2 min-h-[40px] rounded-lg bg-white border border-[#E5E7EB] text-[#111827] text-xs font-semibold"
         >
           Order More Items
         </button>

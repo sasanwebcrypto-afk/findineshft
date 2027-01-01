@@ -402,61 +402,6 @@ export function HomeMenuScreen({
 
   return (
     <div className="h-full min-h-0 w-full overflow-hidden flex flex-col px-3 pt-2 pb-1.5 gap-2">
-      {/* Compact Context Bar */}
-      <div className="shrink-0 flex items-center justify-between gap-2 rounded-xl bg-white border border-[#E5E7EB] px-3 py-2">
-        <div className="min-w-0">
-          <div className="text-xs font-semibold text-[#111827] truncate">{outlet.name}</div>
-          <div className="text-[11px] text-[#6B7280] truncate">
-            {orderType === "dine_in" ? `Dine-In Table ${tableNumber}` : "Takeaway"}
-            {recentSessionCount > 0 ? ` (${recentSessionCount} placed)` : ""}
-          </div>
-        </div>
-
-        {activeBill && activeBill.total_amount > 0 && (
-          <button
-            type="button"
-            onClick={() => onNavigate("table_bill")}
-            className="px-2.5 py-1.5 rounded-lg bg-[#F3F4F6] border border-[#E5E7EB] text-[11px] font-semibold font-mono tabular-nums text-[#111827] shrink-0 transition-colors duration-150 hover:bg-[#E5E7EB]"
-          >
-            Bill {formatINR(activeBill.total_amount)}
-          </button>
-        )}
-      </div>
-
-      {/* Minimalist Filter Tabs */}
-      <div className="shrink-0 flex items-center gap-1.5 overflow-x-auto [&::-webkit-scrollbar]:hidden [-ms-overflow-style:none] [scrollbar-width:none]">
-        {[
-          { id: "all" as const, label: "All" },
-          { id: "veg" as const, label: "Veg" },
-          { id: "egg" as const, label: "Egg" },
-          { id: "non_veg" as const, label: "Non-Veg" },
-          { id: "bestsellers" as const, label: "Popular" },
-          ...(showBundlesOnHome && resolvedBundles && resolvedBundles.length > 0
-            ? [{ id: "combos" as const, label: `Combos (${resolvedBundles.length})` }]
-            : []),
-        ].map((f) => {
-          const active = dietFilter === f.id;
-          return (
-            <button
-              key={f.id}
-              type="button"
-              onClick={() => {
-                setDietFilter(f.id);
-                setCurrentPage(0);
-                carouselRef.current?.scrollTo({ left: 0, behavior: "auto" });
-              }}
-              className={`px-2.5 py-1.5 rounded-lg text-[11px] font-semibold shrink-0 border transition-colors duration-150 ${
-                active
-                  ? "bg-[#111827] border-[#111827] text-white"
-                  : "bg-white border-[#E5E7EB] text-[#374151] hover:bg-[#F3F4F6]"
-              }`}
-            >
-              {f.label}
-            </button>
-          );
-        })}
-      </div>
-
       {/* Horizontal Category Navigation */}
       <div className="shrink-0 flex items-center gap-1.5 overflow-x-auto [&::-webkit-scrollbar]:hidden [-ms-overflow-style:none] [scrollbar-width:none]">
         <button

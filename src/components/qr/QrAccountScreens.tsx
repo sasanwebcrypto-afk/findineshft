@@ -163,36 +163,7 @@ export function OrderHistoryScreen({
     <div className="h-full min-h-0 overflow-hidden flex flex-col p-3.5 gap-2.5">
       <div className="shrink-0 flex items-center justify-between">
         <h2 className="text-base font-bold text-[#111827]">My Orders ({orders.length})</h2>
-        {activeBill && onViewTableBill && (
-          <button
-            type="button"
-            onClick={onViewTableBill}
-            className="px-3 py-1.5 rounded-lg bg-[#111827] text-white text-xs font-semibold font-mono"
-          >
-            Bill {formatINR(activeBill.total_amount)}
-          </button>
-        )}
       </div>
-
-      {activeBill && activeBill.total_amount > 0 && onViewTableBill && (
-        <button
-          type="button"
-          onClick={onViewTableBill}
-          className="shrink-0 w-full text-left rounded-xl bg-white border border-[#E5E7EB] p-3 flex items-center justify-between"
-        >
-          <div>
-            <div className="text-xs font-semibold text-[#111827] font-mono">
-              Table Bill {activeBill.bill_number}
-            </div>
-            <div className="text-[11px] text-[#6B7280] mt-0.5">
-              {activeBill.submission_count} round{activeBill.submission_count === 1 ? "" : "s"}
-            </div>
-          </div>
-          <span className="text-sm font-bold font-mono text-[#111827]">
-            {formatINR(activeBill.total_amount)}
-          </span>
-        </button>
-      )}
 
       {orders.length === 0 ? (
         <div className="flex-1 min-h-0 rounded-xl bg-white border border-[#E5E7EB] flex items-center justify-center p-6 text-center text-xs text-[#6B7280]">

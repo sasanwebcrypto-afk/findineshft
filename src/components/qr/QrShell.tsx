@@ -12,7 +12,6 @@ import {
   User,
 } from "lucide-react";
 import { formatINR } from "@/lib/utils";
-import { RealtimeStatusBadge } from "@/components/RealtimeStatusBadge";
 import type { QrBrandTheme, TableBill } from "@/types/dineos";
 import type { QrScreen } from "./QrTypes";
 
@@ -36,7 +35,6 @@ const FONT_STACK = "var(--font-inter), Inter, system-ui, -apple-system, sans-ser
 const MAIN_TABS: { key: QrScreen; label: string; icon: React.ComponentType<{ className?: string }> }[] = [
   { key: "home", label: "Menu", icon: Home },
   { key: "history", label: "Orders", icon: ReceiptText },
-  { key: "table_bill", label: "Bill", icon: FileSpreadsheet },
   { key: "cart", label: "Cart", icon: ShoppingBag },
 ];
 
@@ -93,32 +91,13 @@ export function QrShell({
               <div className="text-sm font-semibold truncate text-[#111827]">
                 {restaurantName}
               </div>
-              <div className="flex items-center gap-2">
-                <span className="text-[11px] font-medium font-mono tabular-nums text-[#6B7280]">
-                  Table {tableNumber}
-                </span>
-                <img
-                  src="/findine-logo.png"
-                  alt="Findine"
-                  className="h-3 w-auto object-contain opacity-85"
-                />
+              <div className="text-[11px] font-medium font-mono tabular-nums text-[#6B7280]">
+                Table {tableNumber}
               </div>
             </div>
           </div>
 
           <div className="flex items-center gap-1.5 shrink-0">
-            <RealtimeStatusBadge compact />
-            {isGuest && (
-              <button
-                type="button"
-                onClick={() => onNavigate("profile")}
-                className="h-9 px-2.5 rounded-lg bg-white border border-[#E5E7EB] text-[11px] font-medium text-[#111827] inline-flex items-center gap-1 transition-colors duration-150 hover:bg-[#F3F4F6]"
-                aria-label="Guest profile"
-              >
-                <User className="w-3.5 h-3.5 text-[#6B7280]" />
-                <span className="hidden min-[360px]:inline">Profile</span>
-              </button>
-            )}
             <button
               type="button"
               onClick={() => onNavigate("search")}
