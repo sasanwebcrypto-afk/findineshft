@@ -6,6 +6,7 @@ import os from "os";
 import { getSupabaseAdmin } from "@/lib/supabase/admin";
 import { getCached, invalidateCache, setCached } from "@/lib/fastCache";
 import { normalizeTenantCode, pushCustomerAtomic } from "@/lib/tenantStateStore";
+import { emitWorkspaceDomainMutation } from "@/lib/realtimeBus";
 
 export interface IpCustomerRecord {
   name: string;
@@ -296,6 +297,12 @@ export async function POST(req: NextRequest) {
         email: record.email,
         tags: ["QR Guest"],
       });
+      await emitWorkspaceDomainMutation({
+        tenantCode: tc,
+        entityId: record.phone,
+        eventType: "customer_registered",
+        payload: { name: record.name },
+      }).catch(() => {});
     }
 
     const res = NextResponse.json({ ok: true, registered: true, ip, customer: record });

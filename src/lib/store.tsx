@@ -45,6 +45,7 @@ import {
   toPaise,
 } from "@/lib/billingEngine";
 import { appendLiveOrderToState, mutateTableSessionAction, type LooseKot, type LooseOrder } from "@/lib/tenantStateMerge";
+import { realtimeManager } from "@/lib/realtimeClient";
 import {
   SEED_ORG,
   SEED_OUTLETS,
@@ -241,6 +242,7 @@ interface DineosContextValue extends DineosState {
   daysSinceBillingCycle: number;
   isBillingOverdue: boolean;
   supabaseConnected: boolean;
+  syncNow: () => void;
   // Branch-scoped slices (keep org-wide ledger for ₹1 billing integrity)
   branchCategories: MenuCategory[];
   branchMenuItems: MenuItem[];
@@ -737,66 +739,117 @@ export function DineosProvider({ children }: { children: React.ReactNode }) {
     };
   }, [state, hydrated]);
 
-  // Cross-device real-time sync poll (runs on /dashboard and /mobile; /qr/* manages its own single poll)
+  // Real-time event-driven state synchronization (zero recurring polling loops)
+  const syncInFlightRef = useRef(false);
+  const syncDebounceRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  const performStateSync = useCallback((codeToSync: string) => {
+    if (!codeToSync || codeToSync === "FN-000000") return;
+    if (syncInFlightRef.current) return;
+    if (dirtyVersionRef.current > savedVersionRef.current) return;
+
+    syncInFlightRef.current = true;
+    fetch(`/api/tenant-state?tenant_code=${encodeURIComponent(codeToSync)}`, {
+      cache: "no-store",
+      headers: remoteEtagRef.current
+        ? { "If-None-Match": remoteEtagRef.current }
+        : undefined,
+    })
+      .then(async (r) => {
+        if (r.status === 304) return null;
+        const et = r.headers.get("etag");
+        if (et) remoteEtagRef.current = et;
+        if (!r.ok) {
+          if ((r.status === 402 || r.status === 403) && typeof window !== "undefined") {
+            window.dispatchEvent(
+              new CustomEvent("findine:access_restricted", { detail: { status: r.status } })
+            );
+          }
+          return null;
+        }
+        return r.json().catch(() => null);
+      })
+      .then((d) => {
+        if (!d?.found || !d?.state?.org?.id) return;
+        if (dirtyVersionRef.current > savedVersionRef.current) return;
+        const remote = d.state as DineosState;
+        setState((prev) => {
+          if (prev.org?.tenant_code !== remote.org?.tenant_code) return prev;
+          const syncedState = mergeClientAndRemoteState(prev, remote);
+          lastRemoteStateRef.current = syncedState;
+          return syncedState;
+        });
+      })
+      .catch(() => {})
+      .finally(() => {
+        syncInFlightRef.current = false;
+      });
+  }, []);
+
+  const syncNow = useCallback(() => {
+    const code = stateRef.current.org?.tenant_code;
+    if (code) performStateSync(code);
+  }, [performStateSync]);
+
   useEffect(() => {
-    if (!hydrated) return;
+    if (!hydrated || typeof window === "undefined") return;
     const code = state.org?.tenant_code;
     if (!code || code === "FN-000000") return;
+    const p = window.location.pathname;
+    if (!p.startsWith("/dashboard") && !p.startsWith("/mobile")) return;
 
-    let cancelled = false;
-    let inFlight = false;
+    const scheduleSync = () => {
+      if (syncDebounceRef.current) clearTimeout(syncDebounceRef.current);
+      syncDebounceRef.current = setTimeout(() => {
+        syncDebounceRef.current = null;
+        performStateSync(code);
+      }, 60);
+    };
 
-    const interval = setInterval(() => {
-      if (typeof window === "undefined" || typeof document === "undefined") return;
-      if (document.visibilityState !== "visible") return;
-      const p = window.location.pathname;
-      if (!p.startsWith("/dashboard") && !p.startsWith("/mobile")) return;
-      if (inFlight) return;
-      // Do not overwrite unsaved local edits with a stale server poll response
-      if (dirtyVersionRef.current > savedVersionRef.current) return;
-
-      inFlight = true;
-      fetch(`/api/tenant-state?tenant_code=${encodeURIComponent(code)}`, {
-        cache: "no-store",
-        headers: remoteEtagRef.current
-          ? { "If-None-Match": remoteEtagRef.current }
-          : undefined,
-      })
-        .then(async (r) => {
-          if (r.status === 304) return null;
-          const et = r.headers.get("etag");
-          if (et) remoteEtagRef.current = et;
-          if (!r.ok) {
-            if ((r.status === 402 || r.status === 403) && typeof window !== "undefined") {
-              window.dispatchEvent(
-                new CustomEvent("findine:access_restricted", { detail: { status: r.status } })
-              );
-            }
-            return null;
-          }
-          return r.json().catch(() => null);
-        })
-        .then((d) => {
-          if (cancelled || !d?.found || !d?.state?.org?.id) return;
-          if (dirtyVersionRef.current > savedVersionRef.current) return;
-          const remote = d.state as DineosState;
-          setState((prev) => {
-            const syncedState = mergeClientAndRemoteState(prev, remote);
-            lastRemoteStateRef.current = syncedState;
-            return syncedState;
-          });
-        })
-        .catch(() => {})
-        .finally(() => {
-          inFlight = false;
-        });
-    }, 3000);
+    const unsubscribe = realtimeManager.subscribe({
+      authScope: "restaurant",
+      tenantCode: code,
+      outletId: state.activeOutletId,
+      onEvent: (ev) => {
+        if (ev.event_type === "order_created") {
+          window.dispatchEvent(
+            new CustomEvent("findine:realtime_new_order", { detail: ev })
+          );
+        }
+        if (
+          ev.event_type === "billing_updated" ||
+          ev.event_type === "invoice_generated" ||
+          ev.event_type === "access_status_changed" ||
+          ev.event_type === "account_blocked" ||
+          ev.event_type === "account_unblocked" ||
+          ev.event_type === "temp_access_updated" ||
+          ev.event_type === "payment_confirmed" ||
+          ev.event_type === "payment_failed"
+        ) {
+          window.dispatchEvent(
+            new CustomEvent("findine:billing_realtime", { detail: ev })
+          );
+        }
+        scheduleSync();
+      },
+      onReconcile: () => {
+        scheduleSync();
+      },
+      onRestricted: () => {
+        window.dispatchEvent(
+          new CustomEvent("findine:access_restricted", { detail: { status: 403 } })
+        );
+      },
+    });
 
     return () => {
-      cancelled = true;
-      clearInterval(interval);
+      unsubscribe();
+      if (syncDebounceRef.current) {
+        clearTimeout(syncDebounceRef.current);
+        syncDebounceRef.current = null;
+      }
     };
-  }, [hydrated, state.org?.tenant_code]);
+  }, [hydrated, state.org?.tenant_code, state.activeOutletId, performStateSync]);
 
   useEffect(() => {
     let ch: BroadcastChannel | null = null;
@@ -2796,6 +2849,7 @@ export function DineosProvider({ children }: { children: React.ReactNode }) {
       branchTableBills,
       branchInventoryTransactions,
       branchLedger,
+      syncNow,
       setActiveOutletId,
       updateOrg,
       updateOutlet,
@@ -2867,6 +2921,7 @@ export function DineosProvider({ children }: { children: React.ReactNode }) {
       branchTableBills,
       branchInventoryTransactions,
       branchLedger,
+      syncNow,
       setActiveOutletId,
       updateOrg,
       updateOutlet,

@@ -17,6 +17,7 @@ import {
   X,
 } from "lucide-react";
 import { useAdmin } from "@/components/admin/AdminContext";
+import { realtimeManager } from "@/lib/realtimeClient";
 import {
   ErrorState,
   KpiCard,
@@ -215,7 +216,35 @@ export default function AdminBillingAccessPage() {
     const t = setTimeout(() => {
       void loadData();
     }, 150);
-    return () => clearTimeout(t);
+    let rtTimer: ReturnType<typeof setTimeout> | null = null;
+    const unsub = realtimeManager.subscribe({
+      authScope: "admin",
+      onEvent: (ev) => {
+        if (
+          ev.event_type === "billing_updated" ||
+          ev.event_type === "invoice_generated" ||
+          ev.event_type === "payment_confirmed" ||
+          ev.event_type === "payment_failed" ||
+          ev.event_type === "account_blocked" ||
+          ev.event_type === "account_unblocked" ||
+          ev.event_type === "temp_access_updated" ||
+          ev.event_type === "tenant_registered" ||
+          ev.event_type === "admin_overview_dirty"
+        ) {
+          if (rtTimer) clearTimeout(rtTimer);
+          rtTimer = setTimeout(() => {
+            rtTimer = null;
+            void loadData();
+          }, 200);
+        }
+      },
+      onReconcile: () => void loadData(),
+    });
+    return () => {
+      clearTimeout(t);
+      unsub();
+      if (rtTimer) clearTimeout(rtTimer);
+    };
   }, [loadData]);
 
   const rows = useMemo(() => data?.restaurants || [], [data]);

@@ -15,6 +15,7 @@ import { validateOrderInventory } from "@/lib/qrGrowthEngine";
 import type { Ingredient, MenuItem, RecipeItem } from "@/types/dineos";
 import { SESSION_COOKIE_NAME, verifySessionToken } from "@/lib/sessionCookie";
 import { enforceOperationalAccessGuard } from "@/lib/saasBillingEngine";
+import { emitWorkspaceDomainMutation } from "@/lib/realtimeBus";
 
 const MENU_FILE = path.join(os.tmpdir(), "findine_menu.json");
 
@@ -300,6 +301,32 @@ export async function POST(req: NextRequest) {
         { ok: false, error: pushed.error },
         { status: 409 }
       );
+    }
+
+    if (!pushed.duplicate && pushed.order) {
+      await emitWorkspaceDomainMutation({
+        tenantCode,
+        outletId: pushed.order.outlet_id ? String(pushed.order.outlet_id) : undefined,
+        tableId: pushed.order.table_id ? String(pushed.order.table_id) : undefined,
+        entityId: String(pushed.order.id || ""),
+        eventType: "order_created",
+        payload: {
+          order_id: pushed.order.id,
+          order_number: pushed.order.order_number,
+          table_number: pushed.order.table_number || null,
+          source: pushed.order.source || "qr",
+          total_amount: pushed.order.total_amount || 0,
+          kot_number: pushed.kotNumber,
+        },
+        publicQrPayload: {
+          order_id: pushed.order.id,
+          order_number: pushed.order.order_number,
+          status: pushed.order.status || "new",
+          table_id: pushed.order.table_id || null,
+          bill_id: pushed.bill?.id || pushed.order.bill_id || null,
+          submission_number: pushed.order.submission_number || 1,
+        },
+      });
     }
 
     return NextResponse.json({

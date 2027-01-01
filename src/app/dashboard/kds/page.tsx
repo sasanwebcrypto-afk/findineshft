@@ -1,13 +1,12 @@
 "use client";
 
 import React, { useEffect, useState } from "react";
-import { useRouter } from "next/navigation";
 import { ChefHat, Check, Play, Printer, Clock, RefreshCw } from "lucide-react";
 import { useDineos } from "@/lib/store";
 import { TimeAgo } from "@/components/TimeAgo";
+import { RealtimeStatusBadge } from "@/components/RealtimeStatusBadge";
 
 export default function KdsPage() {
-  const router = useRouter();
   const {
     org,
     branchKots: kots,
@@ -16,25 +15,20 @@ export default function KdsPage() {
     updateOrderStatus,
     markAllKotsReady,
     incrementKotPrint,
+    syncNow,
   } = useDineos();
   const [tab, setTab] = useState<"active" | "ready">("active");
-  const [secondsLeft, setSecondsLeft] = useState(60);
   const [nowMs, setNowMs] = useState(0);
 
-  // Silently refresh KOT data every 1 minute (60s) & track prep SLA timers
+  // Pure local UI elapsed-minute clock for SLA wait badges (no auto-refresh polling)
   useEffect(() => {
-    const tick = setInterval(() => {
-      setNowMs(Date.now());
-      setSecondsLeft((prev) => {
-        if (prev <= 1) {
-          router.refresh();
-          return 60;
-        }
-        return prev - 1;
-      });
-    }, 1000);
-    return () => clearInterval(tick);
-  }, [router]);
+    const t0 = setTimeout(() => setNowMs(Date.now()), 0);
+    const tick = setInterval(() => setNowMs(Date.now()), 15_000);
+    return () => {
+      clearTimeout(t0);
+      clearInterval(tick);
+    };
+  }, []);
 
   const handlePrintThermalKot = (kot: (typeof kots)[number]) => {
     if (typeof window === "undefined" || typeof document === "undefined") return;
@@ -133,13 +127,14 @@ export default function KdsPage() {
         </div>
 
         <div className="flex flex-wrap items-center gap-2">
+          <RealtimeStatusBadge />
           <button
             type="button"
-            onClick={() => window.location.reload()}
+            onClick={() => syncNow()}
             className="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg bg-[#eaf3ec] border border-[#dce9df] text-[11px] font-bold text-[#246c4f] hover:bg-[#dcecdf] transition"
-            title="Auto-refreshes every 1 minute"
+            title="Reconcile latest kitchen tickets"
           >
-            <RefreshCw className="w-3.5 h-3.5" /> Refresh ({secondsLeft}s)
+            <RefreshCw className="w-3.5 h-3.5" /> Sync
           </button>
           {activeKots.length > 0 && (
             <button

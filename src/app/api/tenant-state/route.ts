@@ -9,6 +9,7 @@ import { TenantStateBlob } from "@/lib/tenantStateMerge";
 import { SESSION_COOKIE_NAME, verifySessionToken } from "@/lib/sessionCookie";
 import { requireAdminAuth } from "@/lib/adminAuth";
 import { enforceOperationalAccessGuard } from "@/lib/saasBillingEngine";
+import { emitTenantStateDiffEvents } from "@/lib/realtimeBus";
 
 async function authorizeTenant(req: NextRequest, code: string) {
   const session = await verifySessionToken(
@@ -109,6 +110,7 @@ export async function POST(req: NextRequest) {
       if (!guard.allowed) return guard.response;
     }
 
+    const prevRes = await getTenantStateCached(code);
     const saved = await saveDashboardTenantStateAtomic(
       code,
       body.state as TenantStateBlob
@@ -119,6 +121,12 @@ export async function POST(req: NextRequest) {
         { status: 500 }
       );
     }
+
+    await emitTenantStateDiffEvents(
+      code,
+      (prevRes.state as Record<string, unknown>) || null,
+      saved.nextState as Record<string, unknown>
+    ).catch(() => {});
 
     return NextResponse.json(
       { ok: true, updated_at: saved.updated_at },

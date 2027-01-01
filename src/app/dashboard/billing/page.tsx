@@ -12,6 +12,7 @@ import {
 } from "lucide-react";
 import { useDineos } from "@/lib/store";
 import { useBillingSummary } from "@/components/dashboard/DashboardShell";
+import { realtimeManager } from "@/lib/realtimeClient";
 import type { TenantBillingSummary } from "@/lib/saasBillingEngine";
 
 export default function BillingPage() {
@@ -58,8 +59,44 @@ export default function BillingPage() {
     const t = setTimeout(() => {
       void loadSummary();
     }, 0);
-    return () => clearTimeout(t);
-  }, [loadSummary]);
+    const onRealtimeBilling = (e: Event) => {
+      const ev = (e as CustomEvent<{ event_type?: string }>).detail;
+      if (ev?.event_type === "payment_confirmed") {
+        setStatusMessage("Payment successful! Your Findine account is active again.");
+      }
+      void loadSummary();
+    };
+    window.addEventListener("findine:billing_realtime", onRealtimeBilling);
+    const unsub =
+      org.tenant_code && org.tenant_code !== "FN-000000"
+        ? realtimeManager.subscribe({
+            authScope: "restaurant",
+            tenantCode: org.tenant_code,
+            onEvent: (ev) => {
+              if (ev.event_type === "payment_confirmed") {
+                setStatusMessage("Payment successful! Your Findine account is active again.");
+              }
+              if (
+                ev.event_type === "payment_confirmed" ||
+                ev.event_type === "payment_failed" ||
+                ev.event_type === "billing_updated" ||
+                ev.event_type === "invoice_generated" ||
+                ev.event_type === "access_status_changed" ||
+                ev.event_type === "account_unblocked" ||
+                ev.event_type === "temp_access_updated"
+              ) {
+                void loadSummary();
+              }
+            },
+            onReconcile: () => void loadSummary(),
+          })
+        : () => {};
+    return () => {
+      clearTimeout(t);
+      window.removeEventListener("findine:billing_realtime", onRealtimeBilling);
+      unsub();
+    };
+  }, [loadSummary, org.tenant_code]);
 
   const effectiveStatus = summary?.decision.effective_status || "ACTIVE";
   const isPaymentDue = effectiveStatus === "PAYMENT_DUE";

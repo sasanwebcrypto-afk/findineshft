@@ -43,6 +43,8 @@ import {
   RefreshCw,
 } from "lucide-react";
 import { useAdmin } from "./AdminContext";
+import { RealtimeStatusBadge } from "@/components/RealtimeStatusBadge";
+import { realtimeManager } from "@/lib/realtimeClient";
 import { ROLE_LABELS, type AdminPermission } from "@/lib/adminTypes";
 
 export interface AdminNavItem {
@@ -112,12 +114,21 @@ export function AdminShell({ children }: { children: React.ReactNode }) {
 
   useEffect(() => {
     if (!session) return;
-    fetch("/api/admin/notifications", { cache: "no-store" })
-      .then((r) => (r.ok ? r.json().catch(() => null) : null))
-      .then((d) => {
-        if (typeof d?.unread_count === "number") setUnreadNotifs(d.unread_count);
-      })
-      .catch(() => {});
+    const fetchNotifs = () => {
+      fetch("/api/admin/notifications", { cache: "no-store" })
+        .then((r) => (r.ok ? r.json().catch(() => null) : null))
+        .then((d) => {
+          if (typeof d?.unread_count === "number") setUnreadNotifs(d.unread_count);
+        })
+        .catch(() => {});
+    };
+    fetchNotifs();
+    const unsub = realtimeManager.subscribe({
+      authScope: "admin",
+      onEvent: () => fetchNotifs(),
+      onReconcile: () => fetchNotifs(),
+    });
+    return () => unsub();
   }, [session, pathname]);
 
   useEffect(() => {
@@ -308,6 +319,7 @@ export function AdminShell({ children }: { children: React.ReactNode }) {
           </div>
 
           <div className="flex items-center gap-2 shrink-0">
+            <RealtimeStatusBadge />
             <button
               type="button"
               onClick={() => setSearchOpen(true)}

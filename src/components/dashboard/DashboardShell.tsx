@@ -33,10 +33,15 @@ import {
   LogOut,
   Lock,
   Sparkles,
+  Volume2,
+  VolumeX,
 } from "lucide-react";
 import { useDineos } from "@/lib/store";
 import { getGoogleReviewWriteUrl, loadReviewGreedConfig } from "@/lib/reviewGreed";
 import { FindineLoader } from "@/components/FindineLoader";
+import { RealtimeStatusBadge } from "@/components/RealtimeStatusBadge";
+import { realtimeManager } from "@/lib/realtimeClient";
+import { playNewOrderChime, type RealtimeDomainEvent } from "@/lib/realtimeTypes";
 import type { TenantBillingSummary } from "@/lib/saasBillingEngine";
 import "@/app/dashboard/dashboard.css";
 
@@ -97,6 +102,21 @@ export function DashboardShell({
     initialBillingSummary
   );
   const [pendingNav, setPendingNav] = useState<{ from: string; to: string } | null>(null);
+  const [soundMuted, setSoundMuted] = useState<boolean>(() => {
+    if (typeof window === "undefined") return false;
+    try {
+      return localStorage.getItem("findine_order_sound_muted") === "1";
+    } catch {
+      return false;
+    }
+  });
+  const [liveOrderBanner, setLiveOrderBanner] = useState<{
+    id: string;
+    orderNumber: string;
+    tableLabel: string;
+    total: number;
+  } | null>(null);
+  const seenOrderAlertsRef = useRef<Set<string>>(new Set());
   const [initialLoading, setInitialLoading] = useState(true);
   const [authChecked, setAuthChecked] = useState(false);
   const [isAdminViewing, setIsAdminViewing] = useState(false);
@@ -256,7 +276,12 @@ export function DashboardShell({
     if (sessionRole === "waiter" || sessionRole === "kitchen") return;
 
     let cancelled = false;
+    let nextTimer: ReturnType<typeof setTimeout> | null = null;
     const runCheck = () => {
+      if (nextTimer) {
+        clearTimeout(nextTimer);
+        nextTimer = null;
+      }
       const curOrg = orgRef.current;
       const greed = loadReviewGreedConfig(curOrg.id);
       if (!greed.enabled) return;
@@ -286,7 +311,26 @@ export function DashboardShell({
             return Number.isFinite(elapsed) && elapsed >= 15 * 60 * 1000;
           });
 
-          if (due.length === 0) return;
+          if (due.length === 0) {
+            // Schedule exact single-shot timer for earliest upcoming 15-min review window
+            let soonestWait = Infinity;
+            for (const c of data.customers as {
+              phone?: string;
+              registeredAt?: string;
+              reviewLinkSent?: boolean;
+              hasReviewed?: boolean;
+            }[]) {
+              if (!c?.phone || !c.registeredAt || c.reviewLinkSent || c.hasReviewed) continue;
+              const wait = new Date(c.registeredAt).getTime() + 15 * 60 * 1000 - now;
+              if (wait > 0 && wait < soonestWait) soonestWait = wait;
+            }
+            if (Number.isFinite(soonestWait) && soonestWait < 24 * 60 * 60 * 1000) {
+              nextTimer = setTimeout(() => {
+                if (!cancelled) runCheck();
+              }, Math.max(1000, soonestWait + 250));
+            }
+            return;
+          }
           const c = due[0];
           const norm = c.phone.replace(/\D/g, "").slice(-10);
           sentReviewPhonesRef.current.add(norm);
@@ -359,10 +403,18 @@ export function DashboardShell({
     };
 
     runCheck();
-    const timer = setInterval(runCheck, 30_000);
+    const unsubCust = realtimeManager.subscribe({
+      authScope: "restaurant",
+      tenantCode: org.tenant_code,
+      onEvent: (ev) => {
+        if (ev.event_type === "customer_registered") runCheck();
+      },
+      onReconcile: () => runCheck(),
+    });
     return () => {
       cancelled = true;
-      clearInterval(timer);
+      if (nextTimer) clearTimeout(nextTimer);
+      unsubCust();
     };
   }, [authChecked, org.id, org.tenant_code, sessionRole, pushNotification]);
 
@@ -485,15 +537,57 @@ export function DashboardShell({
         .catch(() => {});
     };
     fetchLiveBillingStatus();
-    const timer = setInterval(fetchLiveBillingStatus, 60_000);
     const onRestricted = () => fetchLiveBillingStatus();
+    const onBillingEvt = () => fetchLiveBillingStatus();
+    const onNewOrderEvt = (e: Event) => {
+      const ev = (e as CustomEvent<RealtimeDomainEvent>).detail;
+      if (!ev?.event_id || seenOrderAlertsRef.current.has(ev.event_id)) return;
+      seenOrderAlertsRef.current.add(ev.event_id);
+      if (seenOrderAlertsRef.current.size > 200) {
+        seenOrderAlertsRef.current.clear();
+        seenOrderAlertsRef.current.add(ev.event_id);
+      }
+
+      const ordNum = String(ev.payload?.order_number || "New Order");
+      const tbl = ev.payload?.table_number
+        ? `Table ${ev.payload.table_number}`
+        : String(ev.payload?.source || "QR / POS").toUpperCase();
+      const total = Number(ev.payload?.total_amount || 0);
+
+      setLiveOrderBanner({ id: ev.event_id, orderNumber: ordNum, tableLabel: tbl, total });
+      setTimeout(() => {
+        setLiveOrderBanner((cur) => (cur?.id === ev.event_id ? null : cur));
+      }, 6000);
+
+      if (!soundMuted) {
+        playNewOrderChime();
+      }
+      if (
+        typeof Notification !== "undefined" &&
+        Notification.permission === "granted" &&
+        document.visibilityState !== "visible"
+      ) {
+        try {
+          new Notification(`New Order ${ordNum} • ${tbl}`, {
+            body: total > 0 ? `₹${total.toFixed(2)} received live` : "New kitchen order received",
+          });
+        } catch {
+          // ignore
+        }
+      }
+      fetchLiveBillingStatus();
+    };
+
     window.addEventListener("findine:access_restricted", onRestricted);
+    window.addEventListener("findine:billing_realtime", onBillingEvt);
+    window.addEventListener("findine:realtime_new_order", onNewOrderEvt);
     return () => {
       cancelled = true;
-      clearInterval(timer);
       window.removeEventListener("findine:access_restricted", onRestricted);
+      window.removeEventListener("findine:billing_realtime", onBillingEvt);
+      window.removeEventListener("findine:realtime_new_order", onNewOrderEvt);
     };
-  }, [authChecked, org.tenant_code, isAdminViewing, pathname, router]);
+  }, [authChecked, org.tenant_code, isAdminViewing, pathname, router, soundMuted]);
 
   useEffect(() => {
     let cancelled = false;
@@ -850,6 +944,33 @@ export function DashboardShell({
               )}
             </div>
 
+            <RealtimeStatusBadge />
+
+            <button
+              type="button"
+              onClick={() => {
+                const next = !soundMuted;
+                setSoundMuted(next);
+                try {
+                  localStorage.setItem("findine_order_sound_muted", next ? "1" : "0");
+                } catch {
+                  // ignore
+                }
+                if (!next && typeof Notification !== "undefined" && Notification.permission === "default") {
+                  Notification.requestPermission().catch(() => {});
+                }
+              }}
+              className={`h-8 w-8 rounded-lg border flex items-center justify-center transition shrink-0 ${
+                soundMuted
+                  ? "bg-white border-[#e3e7df] text-[#8a948c]"
+                  : "bg-[#eaf3ec] border-[#dce9df] text-[#176B50]"
+              }`}
+              title={soundMuted ? "Unmute live order alerts" : "Mute live order sound alerts"}
+              aria-label="Toggle live order alert sound"
+            >
+              {soundMuted ? <VolumeX size={15} /> : <Volume2 size={15} />}
+            </button>
+
             <Link
               href="/dashboard/billing"
               className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border text-xs font-bold transition whitespace-nowrap shadow-xs ${
@@ -875,6 +996,31 @@ export function DashboardShell({
         </header>
 
         <div className="page-content">
+          {liveOrderBanner && (
+            <div className="mb-3 rounded-xl bg-[#176B50] text-white px-4 py-2.5 flex items-center justify-between gap-3 shadow-md">
+              <div className="text-xs font-semibold">
+                Live Order Received: <strong>{liveOrderBanner.orderNumber}</strong> ·{" "}
+                {liveOrderBanner.tableLabel}
+                {liveOrderBanner.total > 0 ? ` · ₹${liveOrderBanner.total.toFixed(2)}` : ""}
+              </div>
+              <div className="flex items-center gap-2">
+                <Link
+                  href="/dashboard/kds"
+                  className="px-2.5 py-1 rounded-lg bg-white/15 hover:bg-white/25 text-[11px] font-bold transition"
+                >
+                  View KDS
+                </Link>
+                <button
+                  type="button"
+                  onClick={() => setLiveOrderBanner(null)}
+                  className="text-white/80 hover:text-white"
+                  aria-label="Dismiss new order toast"
+                >
+                  <X size={14} />
+                </button>
+              </div>
+            </div>
+          )}
           {!isAdminViewing &&
           billingSummary?.decision.effective_status === "TEMPORARY_ACCESS" && (
             <div className="mb-4 rounded-xl border border-[#E9A23B]/45 bg-[#FFF8EB] px-4 py-2.5 flex flex-wrap items-center justify-between gap-2 text-xs">

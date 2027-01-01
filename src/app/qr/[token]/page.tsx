@@ -4,6 +4,7 @@ import React, { useEffect, useMemo, useRef, useState } from "react";
 import { useParams, useRouter } from "next/navigation";
 import { AnimatePresence, motion } from "framer-motion";
 import { useDineos } from "@/lib/store";
+import { realtimeManager } from "@/lib/realtimeClient";
 import { downloadConsolidatedBill, downloadOrderInvoice } from "@/lib/invoice";
 import { computeCouponDiscount, computeOrderTotals, toPaise, fromPaise } from "@/lib/billingEngine";
 import {
@@ -14,6 +15,7 @@ import {
   isDessertItem,
   mergeGrowthConfig,
   resolveEligibleBundles,
+  validateOrderInventory,
   type ResolvedMealBundle,
   type SmartRecommendation,
 } from "@/lib/qrGrowthEngine";
@@ -168,8 +170,6 @@ export default function QrOrderingPage() {
   const hasMenuRef = useRef(false);
   const loggedDedupRef = useRef<Set<string>>(new Set());
   const eventSeqRef = useRef<number>(0);
-  const isTrackingActive =
-    screen === "tracking" || screen === "confirmation" || screen === "table_bill";
 
   useEffect(() => {
     let cancelled = false;
@@ -252,6 +252,10 @@ export default function QrOrderingPage() {
             .then((d) => {
               if (!cancelled && d?.found) {
                 setRemoteTenant({
+                  restaurantRestricted: Boolean(d.restaurantRestricted),
+                  accessStatus: d.accessStatus || undefined,
+                  restrictionTitle: d.restrictionTitle || undefined,
+                  restrictionMessage: d.restrictionMessage || undefined,
                   invalidQr: Boolean(d.invalidQr),
                   qrErrorReason: d.qrErrorReason || null,
                   org: d.org,
@@ -283,16 +287,44 @@ export default function QrOrderingPage() {
     };
 
     loadMenu(true);
-    const pollMs = isTrackingActive ? 2500 : remoteTenant?.activeBill ? 6000 : 20000;
-    const interval = setInterval(() => loadMenu(!isTrackingActive), pollMs);
-    const onFocus = () => loadMenu(true);
-    window.addEventListener("focus", onFocus);
-    document.addEventListener("visibilitychange", onFocus);
+    let menuDebounce: ReturnType<typeof setTimeout> | null = null;
+    const scheduleSync = (refreshMenuToo: boolean) => {
+      if (menuDebounce) clearTimeout(menuDebounce);
+      menuDebounce = setTimeout(() => {
+        menuDebounce = null;
+        loadMenu(refreshMenuToo);
+      }, 60);
+    };
+
+    const effectiveTc =
+      tokenTenantCode ||
+      remoteMenu?.tenant_code ||
+      (org?.tenant_code !== "FN-000000" ? org?.tenant_code : "");
+
+    const unsubscribe =
+      effectiveTc || rawToken
+        ? realtimeManager.subscribe({
+            authScope: "qr",
+            qrToken: rawToken,
+            tenantCode: effectiveTc || undefined,
+            onEvent: (ev) => {
+              const isMenu =
+                ev.event_type === "menu_updated" ||
+                ev.event_type === "product_updated" ||
+                ev.event_type === "stock_updated" ||
+                ev.event_type === "inventory_updated" ||
+                ev.event_type === "coupon_updated";
+              scheduleSync(isMenu);
+            },
+            onReconcile: () => scheduleSync(true),
+            onRestricted: () => scheduleSync(false),
+          })
+        : () => {};
+
     return () => {
       cancelled = true;
-      clearInterval(interval);
-      window.removeEventListener("focus", onFocus);
-      document.removeEventListener("visibilitychange", onFocus);
+      unsubscribe();
+      if (menuDebounce) clearTimeout(menuDebounce);
     };
   }, [
     rawToken,
@@ -300,11 +332,9 @@ export default function QrOrderingPage() {
     remoteMenu?.tenant_code,
     org?.id,
     org?.tenant_code,
-    isTrackingActive,
     confirmedOrderId,
     trackingOrderId,
     refreshTick,
-    remoteTenant?.activeBill,
   ]);
 
   const effectiveOrg: Organization = remoteTenant?.org || {
@@ -721,6 +751,80 @@ export default function QrOrderingPage() {
     abVariant,
   ]);
 
+  // Detect real-time menu availability, stockout, and price changes against existing cart items
+  // WITHOUT silently removing items from the customer's cart.
+  const cartSyncIssues = useMemo(() => {
+    const unavailable: { key: string; name: string; reason: string }[] = [];
+    const priceChanged: {
+      key: string;
+      name: string;
+      oldPrice: number;
+      newPrice: number;
+    }[] = [];
+
+    if (!remoteMenu?.menuItems?.length && !remoteTenant?.menuItems?.length) {
+      return { unavailable, priceChanged };
+    }
+
+    for (const line of cart) {
+      const m = effectiveMenuItems.find((x) => x.id === line.menu_item_id);
+      if (!m || !m.is_available) {
+        unavailable.push({
+          key: line.key,
+          name: line.name,
+          reason: "Item is currently unavailable",
+        });
+        continue;
+      }
+      const stockCheck = validateOrderInventory({
+        orderItems: [{ menu_item_id: line.menu_item_id, name: line.name, quantity: line.quantity }],
+        menuItems: effectiveMenuItems,
+        recipes: effectiveRecipes,
+        ingredients: effectiveIngredients,
+      });
+      if (!stockCheck.ok) {
+        unavailable.push({
+          key: line.key,
+          name: line.name,
+          reason: stockCheck.reason || "Out of stock",
+        });
+        continue;
+      }
+      if (!line.key.includes("_bundle_")) {
+        let liveUnit = Number(m.price || 0);
+        if (line.variant_name && Array.isArray(m.variants)) {
+          const v = m.variants.find((vr) => vr.name === line.variant_name);
+          if (v) liveUnit += Number(v.price_delta || 0);
+        }
+        if (Array.isArray(line.addons)) {
+          for (const a of line.addons) {
+            const matchedA = effectiveAddons.find((ad) => ad.id === a.id || ad.name === a.name);
+            liveUnit += matchedA ? Number(matchedA.price || 0) : Number(a.price || 0);
+          }
+        }
+        const roundedLive = Number(liveUnit.toFixed(2));
+        if (Math.abs(roundedLive - line.unit_price) >= 0.01) {
+          priceChanged.push({
+            key: line.key,
+            name: line.name,
+            oldPrice: line.unit_price,
+            newPrice: roundedLive,
+          });
+        }
+      }
+    }
+
+    return { unavailable, priceChanged };
+  }, [
+    cart,
+    effectiveMenuItems,
+    effectiveAddons,
+    effectiveRecipes,
+    effectiveIngredients,
+    remoteMenu?.menuItems,
+    remoteTenant?.menuItems,
+  ]);
+
   if (redirecting) {
     return null;
   }
@@ -900,6 +1004,13 @@ export default function QrOrderingPage() {
 
   const handlePlaceOrder = async (method: PaymentMethod = "cash", paymentTxId?: string) => {
     if (cart.length === 0 || submittingOrder) return;
+    if (
+      cartSyncIssues.unavailable.length > 0 ||
+      cartSyncIssues.priceChanged.length > 0
+    ) {
+      setScreen("cart");
+      return;
+    }
     setSubmittingOrder(true);
     try {
       const now = new Date().toISOString();
@@ -1145,6 +1256,70 @@ export default function QrOrderingPage() {
       theme={effectiveGrowth.theme}
       isGuest={!customer.phone?.trim()}
     >
+      {screen !== "welcome" &&
+        screen !== "register" &&
+        (cartSyncIssues.unavailable.length > 0 ||
+          cartSyncIssues.priceChanged.length > 0) && (
+          <div className="mx-3 mt-3 rounded-2xl border border-[#E9A23B]/60 bg-[#FFF8EB] p-3.5 space-y-2 shadow-sm">
+            <div className="text-xs font-bold text-[#74480A]">
+              Menu Updated Live — Action Needed for Your Cart
+            </div>
+            {cartSyncIssues.unavailable.map((u) => (
+              <div
+                key={u.key}
+                className="flex items-center justify-between gap-2 text-[11px] text-[#875814] bg-white/80 rounded-xl px-2.5 py-2 border border-[#E9A23B]/30"
+              >
+                <span>
+                  <strong>{u.name}</strong> ({u.reason})
+                </span>
+                <button
+                  type="button"
+                  onClick={() =>
+                    setCart((prev) => prev.filter((c) => c.key !== u.key))
+                  }
+                  className="px-2.5 py-1 rounded-lg bg-[#DC4C4C] text-white font-semibold shrink-0"
+                >
+                  Remove
+                </button>
+              </div>
+            ))}
+            {cartSyncIssues.priceChanged.map((p) => (
+              <div
+                key={p.key}
+                className="flex items-center justify-between gap-2 text-[11px] text-[#875814] bg-white/80 rounded-xl px-2.5 py-2 border border-[#E9A23B]/30"
+              >
+                <span>
+                  <strong>{p.name}</strong> price updated: ₹{p.oldPrice.toFixed(2)} →{" "}
+                  <strong>₹{p.newPrice.toFixed(2)}</strong>
+                </span>
+                <div className="flex items-center gap-1.5 shrink-0">
+                  <button
+                    type="button"
+                    onClick={() =>
+                      setCart((prev) =>
+                        prev.map((c) =>
+                          c.key === p.key ? { ...c, unit_price: p.newPrice } : c
+                        )
+                      )
+                    }
+                    className="px-2.5 py-1 rounded-lg bg-[#176B50] text-white font-semibold"
+                  >
+                    Accept
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() =>
+                      setCart((prev) => prev.filter((c) => c.key !== p.key))
+                    }
+                    className="px-2 py-1 rounded-lg border border-[#E9A23B]/40 text-[#74480A] font-semibold"
+                  >
+                    Remove
+                  </button>
+                </div>
+              </div>
+            ))}
+          </div>
+        )}
       <AnimatePresence mode="wait">
         <motion.div
           key={screen}

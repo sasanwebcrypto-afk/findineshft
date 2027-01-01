@@ -172,13 +172,34 @@ export default function ReviewsPage() {
         .catch(() => {});
     };
     refreshCustomers();
-    const timer = setInterval(() => {
-      refreshCustomers();
-      setNowMs(Date.now());
-    }, 6000);
+    let timer: ReturnType<typeof setTimeout> | null = null;
+    const scheduleNextClock = () => {
+      timer = setTimeout(() => {
+        if (!cancelled) setNowMs(Date.now());
+      }, 30_000);
+    };
+    scheduleNextClock();
+
+    let unsub = () => {};
+    if (org.tenant_code && org.tenant_code !== "FN-000000") {
+      import("@/lib/realtimeClient").then(({ realtimeManager }) => {
+        if (cancelled) return;
+        unsub = realtimeManager.subscribe({
+          authScope: "restaurant",
+          tenantCode: org.tenant_code,
+          onEvent: (ev) => {
+            if (ev.event_type === "customer_registered") {
+              refreshCustomers();
+            }
+          },
+          onReconcile: () => refreshCustomers(),
+        });
+      });
+    }
     return () => {
       cancelled = true;
-      clearInterval(timer);
+      if (timer) clearTimeout(timer);
+      unsub();
     };
   }, [org.id, org.name, org.tenant_code]);
 

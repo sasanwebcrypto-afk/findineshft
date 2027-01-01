@@ -12,6 +12,7 @@ import {
 } from "lucide-react";
 import { useDineos } from "@/lib/store";
 import { formatINR } from "@/lib/utils";
+import { realtimeManager } from "@/lib/realtimeClient";
 
 interface RemoteQrCustomer {
   name: string;
@@ -65,17 +66,28 @@ export default function CustomersPage() {
 
   useEffect(() => {
     const t0 = setTimeout(() => {
-      fetchQrCustomers(false);
+      void fetchQrCustomers(false);
     }, 0);
-    const timer = setInterval(() => fetchQrCustomers(false), 6000);
-    const onFocus = () => fetchQrCustomers(false);
-    window.addEventListener("focus", onFocus);
+    const code = org.tenant_code && org.tenant_code !== "FN-000000" ? org.tenant_code : "";
+    const unsub = code
+      ? realtimeManager.subscribe({
+          authScope: "restaurant",
+          tenantCode: code,
+          onEvent: (ev) => {
+            if (ev.event_type === "customer_registered" || ev.event_type === "order_completed") {
+              void fetchQrCustomers(false);
+            }
+          },
+          onReconcile: () => {
+            void fetchQrCustomers(false);
+          },
+        })
+      : () => {};
     return () => {
       clearTimeout(t0);
-      clearInterval(timer);
-      window.removeEventListener("focus", onFocus);
+      unsub();
     };
-  }, [fetchQrCustomers]);
+  }, [fetchQrCustomers, org.tenant_code]);
 
   const mergedCustomers = useMemo(() => {
     const byKey = new Map<
@@ -199,7 +211,7 @@ export default function CustomersPage() {
             Customers &amp; Loyalty Rewards ({mergedCustomers.length})
           </h1>
           <p className="text-xs text-[#6f7b72]">
-            Auto-refreshed CRM combining POS guests, manually added customers, and all QR registered guests.
+            Real-time synchronized CRM combining POS guests, manually added customers, and all QR registered guests.
           </p>
         </div>
         <button

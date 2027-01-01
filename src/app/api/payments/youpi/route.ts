@@ -50,6 +50,7 @@ function writeAllYoupiTx(list: YoupiTransaction[]) {
 import { SESSION_COOKIE_NAME, verifySessionToken } from "@/lib/sessionCookie";
 import { requireAdminAuth } from "@/lib/adminAuth";
 import { enforceOperationalAccessGuard } from "@/lib/saasBillingEngine";
+import { emitWorkspaceDomainMutation } from "@/lib/realtimeBus";
 
 function isSafeHttpsUrl(raw?: string): boolean {
   if (!raw) return false;
@@ -353,6 +354,31 @@ export async function PATCH(req: NextRequest) {
 
     if (!updatedTx) {
       return NextResponse.json({ ok: false, error: "Transaction not found." }, { status: 404 });
+    }
+
+    if (updatedTx.tenant_code) {
+      const pEvt =
+        updatedTx.status === "VERIFIED"
+          ? "payment_confirmed"
+          : updatedTx.status === "FAILED"
+          ? "payment_failed"
+          : "payment_pending";
+      await emitWorkspaceDomainMutation({
+        tenantCode: updatedTx.tenant_code,
+        entityId: updatedTx.id,
+        eventType: pEvt,
+        payload: {
+          tx_id: updatedTx.id,
+          order_ref: updatedTx.order_ref,
+          amount: updatedTx.amount,
+          status: updatedTx.status,
+        },
+        publicQrPayload: {
+          tx_id: updatedTx.id,
+          order_ref: updatedTx.order_ref,
+          status: updatedTx.status,
+        },
+      }).catch(() => {});
     }
 
     return NextResponse.json({ ok: true, transaction: updatedTx });

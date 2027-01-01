@@ -7,6 +7,7 @@ import {
   signSessionToken,
   verifySessionToken,
 } from "@/lib/sessionCookie";
+import { publishRealtimeEvent } from "@/lib/realtimeBus";
 
 export async function POST(req: NextRequest) {
   try {
@@ -94,6 +95,18 @@ export async function POST(req: NextRequest) {
       city: savedAcct.city,
       phone: savedAcct.phone,
     });
+
+    await publishRealtimeEvent({
+      scope: "admin",
+      eventType: "tenant_registered",
+      tenantCode,
+      entityId: tenantCode,
+      payload: {
+        restaurant_name: savedAcct.restName,
+        owner_name: savedAcct.ownerName,
+        city: savedAcct.city || "",
+      },
+    }).catch(() => {});
 
     const token = await signSessionToken({
       email: cleanEmail,

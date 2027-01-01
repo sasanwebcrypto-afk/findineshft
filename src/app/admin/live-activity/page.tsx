@@ -2,6 +2,8 @@
 
 import React, { useCallback, useEffect, useState } from "react";
 import { RefreshCw, Radio } from "lucide-react";
+import { realtimeManager } from "@/lib/realtimeClient";
+import { RealtimeStatusBadge } from "@/components/RealtimeStatusBadge";
 import {
   EmptyState,
   ErrorState,
@@ -52,10 +54,22 @@ export default function LiveActivityPage() {
   useEffect(() => {
     const init = setTimeout(() => { void load(); }, 0);
     if (!autoPoll) return () => clearTimeout(init);
-    const t = setInterval(load, 8000);
+    let debounceTimer: ReturnType<typeof setTimeout> | null = null;
+    const unsub = realtimeManager.subscribe({
+      authScope: "admin",
+      onEvent: () => {
+        if (debounceTimer) clearTimeout(debounceTimer);
+        debounceTimer = setTimeout(() => {
+          debounceTimer = null;
+          void load();
+        }, 120);
+      },
+      onReconcile: () => void load(),
+    });
     return () => {
       clearTimeout(init);
-      clearInterval(t);
+      unsub();
+      if (debounceTimer) clearTimeout(debounceTimer);
     };
   }, [load, autoPoll]);
 
@@ -68,6 +82,7 @@ export default function LiveActivityPage() {
         description="Real-time operational, financial, SMS, authentication, and audit event stream."
         actions={
           <>
+            <RealtimeStatusBadge />
             <button
               type="button"
               onClick={() => setAutoPoll((v) => !v)}
@@ -78,7 +93,7 @@ export default function LiveActivityPage() {
               }`}
             >
               <Radio className={`w-3.5 h-3.5 ${autoPoll ? "animate-pulse" : ""}`} />
-              {autoPoll ? "Live (8s)" : "Paused"}
+              {autoPoll ? "Live Stream" : "Paused"}
             </button>
             <button
               type="button"

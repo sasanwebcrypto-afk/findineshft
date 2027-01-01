@@ -178,6 +178,15 @@ export async function POST(req: NextRequest) {
     const tenant = await upsertAdminTenantDb(safePayload);
     invalidateCache("admin:platform-snapshot", true);
 
+    const { publishRealtimeEvent } = await import("@/lib/realtimeBus");
+    await publishRealtimeEvent({
+      scope: "admin",
+      eventType: "admin_overview_dirty",
+      tenantCode: tenant.tenant_code,
+      entityId: tenant.tenant_code,
+      payload: { restaurant_name: tenant.restaurant_name },
+    }).catch(() => {});
+
     if (adminAuth.ok) {
       await logAuditEvent({
         admin_id: adminAuth.session.sub,
@@ -324,6 +333,24 @@ export async function PATCH(req: NextRequest) {
     }
 
     invalidateCache("admin:platform-snapshot", true);
+
+    const { publishRealtimeEvent } = await import("@/lib/realtimeBus");
+    await Promise.allSettled([
+      publishRealtimeEvent({
+        scope: "billing",
+        eventType: nextBlocked ? "account_blocked" : "access_status_changed",
+        tenantCode: existing.tenant_code,
+        entityId: existing.tenant_code,
+        payload: { blocked: updated.blocked, account_status: updated.account_status },
+      }),
+      publishRealtimeEvent({
+        scope: "admin",
+        eventType: "admin_overview_dirty",
+        tenantCode: existing.tenant_code,
+        entityId: existing.tenant_code,
+        payload: { account_status: updated.account_status },
+      }),
+    ]);
 
     await logAuditEvent({
       admin_id: auth.session.sub,

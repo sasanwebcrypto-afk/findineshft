@@ -18,6 +18,7 @@ import {
   Wallet,
 } from "lucide-react";
 import { useAdmin } from "@/components/admin/AdminContext";
+import { realtimeManager } from "@/lib/realtimeClient";
 import {
   ChartCard,
   DateRangeSelector,
@@ -155,7 +156,23 @@ export default function AdminOverviewPage() {
       setLoading(true);
       void load(false);
     }, 0);
-    return () => clearTimeout(t);
+    let rtTimer: ReturnType<typeof setTimeout> | null = null;
+    const unsub = realtimeManager.subscribe({
+      authScope: "admin",
+      onEvent: () => {
+        if (rtTimer) clearTimeout(rtTimer);
+        rtTimer = setTimeout(() => {
+          rtTimer = null;
+          void load(false);
+        }, 250);
+      },
+      onReconcile: () => void load(false),
+    });
+    return () => {
+      clearTimeout(t);
+      unsub();
+      if (rtTimer) clearTimeout(rtTimer);
+    };
   }, [load]);
 
   if (loading) {

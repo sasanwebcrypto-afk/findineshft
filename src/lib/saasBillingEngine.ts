@@ -15,6 +15,7 @@ import {
   saveDashboardTenantStateAtomic,
 } from "@/lib/tenantStateStore";
 import { fromPaise, toPaise } from "@/lib/billingEngine";
+import { publishRealtimeEvent } from "@/lib/realtimeBus";
 import type { AdminTenantRecord } from "@/lib/tenantAdminStore";
 import type { LooseOrder, TenantStateBlob } from "@/lib/tenantStateMerge";
 
@@ -1270,6 +1271,40 @@ export async function reconcileTenantBilling(
         charges: newCharges,
         audit: auditEntry,
       });
+      if (newCharges.length > 0 || createdInvoice || evalRes.scheduledBlockActivated || evalRes.tempAccessJustExpired) {
+        const evt = createdInvoice
+          ? "invoice_generated"
+          : evalRes.scheduledBlockActivated
+          ? "account_blocked"
+          : evalRes.tempAccessJustExpired
+          ? "temp_access_updated"
+          : "billing_updated";
+        await Promise.allSettled([
+          publishRealtimeEvent({
+            scope: "billing",
+            eventType: evt,
+            tenantCode: code,
+            entityId: createdInvoice?.id || sub.id,
+            payload: {
+              effective_status: evalRes.decision.effective_status,
+              current_cycle_orders: currentCycleOrders,
+              current_cycle_amount: currentCycleAmount,
+              amount_due: evalRes.decision.amount_due,
+            },
+          }),
+          publishRealtimeEvent({
+            scope: "admin",
+            eventType: evt,
+            tenantCode: code,
+            entityId: createdInvoice?.id || sub.id,
+            payload: {
+              tenant_code: code,
+              effective_status: evalRes.decision.effective_status,
+              amount_due: evalRes.decision.amount_due,
+            },
+          }),
+        ]);
+      }
     }
 
     const tenantTxs = store.transactions
@@ -1839,6 +1874,32 @@ export async function settleOrUpdateBillingTransaction(params: {
       transaction: tx,
       audit,
     });
+    await Promise.allSettled([
+      publishRealtimeEvent({
+        scope: "billing",
+        eventType: fullPaid ? "payment_confirmed" : "billing_updated",
+        tenantCode: code,
+        entityId: inv.id,
+        payload: {
+          unlocked,
+          invoice_id: inv.id,
+          payment_status: inv.payment_status,
+          effective_status: accessCtrl?.access_status || (unlocked ? "ACTIVE" : "PAYMENT_DUE"),
+        },
+      }),
+      publishRealtimeEvent({
+        scope: "admin",
+        eventType: fullPaid ? "payment_confirmed" : "billing_updated",
+        tenantCode: code,
+        entityId: inv.id,
+        payload: {
+          tenant_code: code,
+          unlocked,
+          amount: tx.amount,
+          payment_status: inv.payment_status,
+        },
+      }),
+    ]);
 
     return {
       ok: true,
@@ -1934,6 +1995,31 @@ export async function adminBlockRestaurant(params: {
     writeBillingStoreLocal(store);
     invalidateBillingStoreCache();
     await syncBillingEntitiesToSupabase({ accessControl: updated, audit });
+    if (isImmediate) {
+      await Promise.allSettled([
+        publishRealtimeEvent({
+          scope: "billing",
+          eventType: "account_blocked",
+          tenantCode: code,
+          entityId: code,
+          payload: { effective_status: "ADMIN_BLOCKED", reason: params.reason.trim() },
+        }),
+        publishRealtimeEvent({
+          scope: "tenant",
+          eventType: "account_blocked",
+          tenantCode: code,
+          entityId: code,
+          payload: { effective_status: "ADMIN_BLOCKED", reason: params.reason.trim() },
+        }),
+        publishRealtimeEvent({
+          scope: "admin",
+          eventType: "account_blocked",
+          tenantCode: code,
+          entityId: code,
+          payload: { tenant_code: code, effective_status: "ADMIN_BLOCKED" },
+        }),
+      ]);
+    }
   });
 
   return reconcileTenantBilling(code, { nowMs: params.nowMs });
@@ -2025,6 +2111,22 @@ export async function adminUnblockRestaurant(params: {
     writeBillingStoreLocal(store);
     invalidateBillingStoreCache();
     await syncBillingEntitiesToSupabase({ accessControl: updated, audit });
+    await Promise.allSettled([
+      publishRealtimeEvent({
+        scope: "billing",
+        eventType: "account_unblocked",
+        tenantCode: code,
+        entityId: code,
+        payload: { effective_status: updated.access_status },
+      }),
+      publishRealtimeEvent({
+        scope: "admin",
+        eventType: "account_unblocked",
+        tenantCode: code,
+        entityId: code,
+        payload: { tenant_code: code, effective_status: updated.access_status },
+      }),
+    ]);
   });
 
   return reconcileTenantBilling(code, { nowMs: params.nowMs });
@@ -2100,6 +2202,25 @@ export async function adminSetTemporaryAccess(params: {
     writeBillingStoreLocal(store);
     invalidateBillingStoreCache();
     await syncBillingEntitiesToSupabase({ accessControl: updated, audit });
+    await Promise.allSettled([
+      publishRealtimeEvent({
+        scope: "billing",
+        eventType: "temp_access_updated",
+        tenantCode: code,
+        entityId: code,
+        payload: {
+          effective_status: updated.access_status,
+          expires_at: params.expiresAtUtc,
+        },
+      }),
+      publishRealtimeEvent({
+        scope: "admin",
+        eventType: "temp_access_updated",
+        tenantCode: code,
+        entityId: code,
+        payload: { tenant_code: code, effective_status: updated.access_status },
+      }),
+    ]);
   });
 
   return reconcileTenantBilling(code, { nowMs: params.nowMs });
@@ -2159,6 +2280,22 @@ export async function adminRemoveTemporaryAccess(params: {
     writeBillingStoreLocal(store);
     invalidateBillingStoreCache();
     await syncBillingEntitiesToSupabase({ accessControl: updated, audit });
+    await Promise.allSettled([
+      publishRealtimeEvent({
+        scope: "billing",
+        eventType: "temp_access_updated",
+        tenantCode: code,
+        entityId: code,
+        payload: { effective_status: updated.access_status },
+      }),
+      publishRealtimeEvent({
+        scope: "admin",
+        eventType: "temp_access_updated",
+        tenantCode: code,
+        entityId: code,
+        payload: { tenant_code: code, effective_status: updated.access_status },
+      }),
+    ]);
   });
 
   return reconcileTenantBilling(code, { nowMs: params.nowMs });

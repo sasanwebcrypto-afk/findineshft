@@ -49,6 +49,9 @@ function loadTsModule(relPath) {
     if (spec === "@/lib/supabase/admin") {
       return { getSupabaseAdmin: () => null };
     }
+    if (spec === "@/lib/realtimeBus") {
+      return { publishRealtimeEvent: async () => ({}) };
+    }
     if (spec === "@/lib/authStore") {
       return {
         escapeHtml: (s) => String(s),

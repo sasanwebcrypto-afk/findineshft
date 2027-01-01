@@ -1,7 +1,6 @@
 "use client";
 
-import React, { useEffect, useState } from "react";
-import { useRouter } from "next/navigation";
+import React, { useState } from "react";
 import {
   Bell,
   Phone,
@@ -18,9 +17,9 @@ import {
 } from "lucide-react";
 import { useDineos } from "@/lib/store";
 import { TimeAgo } from "@/components/TimeAgo";
+import { RealtimeStatusBadge } from "@/components/RealtimeStatusBadge";
 
 export default function NotificationsPage() {
-  const router = useRouter();
   const {
     notificationRecipients,
     notifications,
@@ -28,27 +27,13 @@ export default function NotificationsPage() {
     removeNotificationRecipient,
     sendDailyOwnerReport,
     markNotificationsRead,
+    syncNow,
   } = useDineos();
 
   const [name, setName] = useState("");
   const [phone, setPhone] = useState("");
   const [role, setRole] = useState<"owner" | "waiter">("owner");
   const [filter, setFilter] = useState<"all" | "owner" | "waiter">("all");
-  const [secondsLeft, setSecondsLeft] = useState(60);
-
-  // Silently refresh Notifications every 1 minute (60s) without jarring full-page reloads
-  useEffect(() => {
-    const tick = setInterval(() => {
-      setSecondsLeft((prev) => {
-        if (prev <= 1) {
-          router.refresh();
-          return 60;
-        }
-        return prev - 1;
-      });
-    }, 1000);
-    return () => clearInterval(tick);
-  }, [router]);
 
   const handleAdd = (e: React.FormEvent) => {
     e.preventDefault();
@@ -76,14 +61,15 @@ export default function NotificationsPage() {
             Notifications & SMS Alerts
           </h1>
         </div>
-        <div className="flex flex-wrap gap-2">
+        <div className="flex flex-wrap items-center gap-2">
+          <RealtimeStatusBadge />
           <button
             type="button"
-            onClick={() => window.location.reload()}
+            onClick={() => syncNow()}
             className="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg bg-[#eaf3ec] border border-[#dce9df] text-[11px] font-bold text-[#246c4f] hover:bg-[#dcecdf] transition"
-            title="Auto-refreshes every 1 minute"
+            title="Reconcile latest alerts"
           >
-            <RefreshCw className="w-3.5 h-3.5" /> Refresh ({secondsLeft}s)
+            <RefreshCw className="w-3.5 h-3.5" /> Sync
           </button>
           <button
             onClick={sendDailyOwnerReport}

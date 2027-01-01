@@ -982,3 +982,24 @@ CREATE TABLE IF NOT EXISTS admin_access_audit_log (
   metadata JSONB NOT NULL DEFAULT '{}'::jsonb,
   created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
 );
+
+-- ============================================================================
+-- SECTION 14: REAL-TIME EVENT ARCHITECTURE & PUBLICATION
+-- ============================================================================
+CREATE TABLE IF NOT EXISTS public.realtime_events (
+  seq BIGSERIAL,
+  event_id TEXT PRIMARY KEY,
+  channel_topic TEXT NOT NULL,
+  channel_scope TEXT NOT NULL
+    CHECK (channel_scope IN ('tenant', 'branch', 'billing', 'qr_menu', 'qr_order', 'admin')),
+  tenant_code TEXT,
+  outlet_id TEXT,
+  entity_id TEXT,
+  event_type TEXT NOT NULL,
+  version BIGINT NOT NULL,
+  payload JSONB NOT NULL DEFAULT '{}'::jsonb,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+
+CREATE INDEX IF NOT EXISTS idx_realtime_events_topic_version
+  ON public.realtime_events (channel_topic, version DESC);

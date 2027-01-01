@@ -14,6 +14,7 @@ import {
 import { SESSION_COOKIE_NAME, verifySessionToken } from "@/lib/sessionCookie";
 import { requireAdminAuth } from "@/lib/adminAuth";
 import { enforceOperationalAccessGuard } from "@/lib/saasBillingEngine";
+import { emitWorkspaceDomainMutation } from "@/lib/realtimeBus";
 
 const MENU_FILE = path.join(os.tmpdir(), "findine_menu.json");
 const MENU_CACHE_TTL_MS = 20_000;
@@ -283,6 +284,16 @@ export async function POST(req: NextRequest) {
       } catch {
         // ignore
       }
+    }
+
+    if (snapshot.tenant_code && snapshot.tenant_code !== "FN-000000") {
+      await emitWorkspaceDomainMutation({
+        tenantCode: snapshot.tenant_code,
+        entityId: "menu",
+        eventType: "menu_updated",
+        payload: { items_count: snapshot.menuItems.length },
+        publicQrPayload: { menu_updated: true },
+      }).catch(() => {});
     }
 
     return NextResponse.json({ ok: true });

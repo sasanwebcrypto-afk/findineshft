@@ -11,6 +11,7 @@ import {
 import { createBillingAdjustmentDb } from "@/lib/adminStore";
 import { resolveDateBounds } from "@/lib/adminTypes";
 import { invalidateCache } from "@/lib/fastCache";
+import { publishRealtimeEvent } from "@/lib/realtimeBus";
 
 export async function GET(req: NextRequest) {
   const auth = await requireAdminAuth(req, "billing:read");
@@ -231,6 +232,23 @@ export async function POST(req: NextRequest) {
     });
 
     invalidateCache("admin:platform-snapshot", true);
+
+    await Promise.allSettled([
+      publishRealtimeEvent({
+        scope: "billing",
+        eventType: "billing_updated",
+        tenantCode: body.tenant_code.toUpperCase(),
+        entityId: res.adjustment.id,
+        payload: { entry_type: body.entry_type, amount },
+      }),
+      publishRealtimeEvent({
+        scope: "admin",
+        eventType: "billing_updated",
+        tenantCode: body.tenant_code.toUpperCase(),
+        entityId: res.adjustment.id,
+        payload: { entry_type: body.entry_type, amount },
+      }),
+    ]);
 
     await logAuditEvent({
       admin_id: auth.session.sub,

@@ -3,6 +3,7 @@ import { SESSION_COOKIE_NAME, verifySessionToken } from "@/lib/sessionCookie";
 import { requireAdminAuth } from "@/lib/adminAuth";
 import { mutateTableSessionAtomic, normalizeTenantCode } from "@/lib/tenantStateStore";
 import { enforceOperationalAccessGuard } from "@/lib/saasBillingEngine";
+import { emitWorkspaceDomainMutation } from "@/lib/realtimeBus";
 import type { PaymentMethod } from "@/types/dineos";
 
 /**
@@ -86,6 +87,34 @@ export async function POST(req: NextRequest) {
         { ok: false, error: result.error || "Operation failed." },
         { status: 409 }
       );
+    }
+
+    if (!result.duplicate) {
+      const evtType =
+        body.type === "record_payment"
+          ? "payment_confirmed"
+          : body.type === "close_session" || body.type === "transfer_table"
+          ? "table_updated"
+          : "order_updated";
+      await emitWorkspaceDomainMutation({
+        tenantCode: code,
+        outletId: result.bill?.outlet_id || undefined,
+        tableId: result.session?.table_id || result.bill?.table_id || body.table_id || undefined,
+        entityId: result.bill?.id || body.bill_id || body.session_id || undefined,
+        eventType: evtType,
+        payload: {
+          action: body.type,
+          bill_id: result.bill?.id || null,
+          session_id: result.session?.id || null,
+          remaining_balance: result.bill?.remaining_balance ?? null,
+        },
+        publicQrPayload: {
+          action: body.type,
+          bill_id: result.bill?.id || null,
+          status: result.bill?.status || result.session?.status || null,
+          remaining_balance: result.bill?.remaining_balance ?? null,
+        },
+      });
     }
 
     return NextResponse.json({

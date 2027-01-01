@@ -12,6 +12,7 @@ import {
   User,
 } from "lucide-react";
 import { formatINR } from "@/lib/utils";
+import { RealtimeStatusBadge } from "@/components/RealtimeStatusBadge";
 import type { QrBrandTheme, TableBill } from "@/types/dineos";
 import type { QrScreen } from "./QrTypes";
 
@@ -134,6 +135,7 @@ export function QrShell({
           </div>
 
           <div className="flex items-center gap-1.5 shrink-0">
+            <RealtimeStatusBadge compact />
             {isGuest && (
               <button
                 onClick={() => onNavigate("profile")}
